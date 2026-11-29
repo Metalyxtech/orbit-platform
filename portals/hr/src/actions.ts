@@ -24,3 +24,6 @@ export async function saveLeaveTypeAction(input: In<typeof leave.saveLeaveType>)
 export async function saveRecordAction(input: In<typeof employees.saveRecord>) {
   return runPortalAction(PORTAL, (tx, ctx) => employees.saveRecord(tx, ctx, input));
 }
+export async function requestLeaveForAction(input: In<typeof leave.requestLeaveFor>) {
+  return runPortalAction(PORTAL, (tx, ctx) => leave.requestLeaveFor(tx, ctx, input));
+}

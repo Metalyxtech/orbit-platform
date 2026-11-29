@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { audit, isNoLogin, noLoginEmail, noLoginWorkosId, type ActionContext, type SessionContext } from '@orbit/core';
 import { assertCanAddPerson } from '@orbit/core/next';
 import { startWorkflow } from '@orbit/core/workflow';
-import { hrEmployees, memberPortals, memberships, timesheetEntries, timesheets, tsCrewEntries, tsCrewSettings, users, type Tx } from '@orbit/db';
+import { companyPortals, hrEmployees, memberPortals, memberships, timesheetEntries, timesheets, tsCrewEntries, tsCrewSettings, users, type Tx } from '@orbit/db';
 import {
   addDays,
   computeTotals,
@@ -83,6 +83,16 @@ async function canAddWorkers(tx: Tx, ctx: SessionContext) {
   if (isAdmin(ctx)) return true;
   if (ctx.role !== 'supervisor' && ctx.role !== 'project_manager') return false;
   return (await crewSettings(tx, ctx.companyId)).supervisorsAddWorkers;
+}
+
+/** Does the company use the HR portal (leave and attendance for the crew)? */
+async function hasHr(tx: Tx, companyId: string) {
+  const rows = await optional(
+    tx,
+    (sp) => sp.select({ p: companyPortals.portal }).from(companyPortals).where(and(eq(companyPortals.companyId, companyId), eq(companyPortals.portal, 'hr'), eq(companyPortals.enabled, true))),
+    [] as { p: string }[],
+  );
+  return rows.length > 0;
 }
 
 // ---------- People ----------
@@ -169,6 +179,8 @@ export interface CrewView {
   canAdd: boolean;
   isAdmin: boolean;
   supervisorsAddWorkers: boolean;
+  /** The company uses HR: leave for a worker is asked there (link on each row). */
+  hrEnabled: boolean;
   workers: CrewWorker[];
   options: Awaited<ReturnType<typeof options>>;
 }
@@ -256,6 +268,7 @@ export async function getCrew(tx: Tx, ctx: SessionContext, input: { weekStart?: 
     canAdd: lead === ctx.membershipId ? await canAddWorkers(tx, ctx) : isAdmin(ctx),
     isAdmin: isAdmin(ctx),
     supervisorsAddWorkers: settings.supervisorsAddWorkers,
+    hrEnabled: await hasHr(tx, ctx.companyId),
     workers,
     options: opts,
   };
@@ -478,6 +491,8 @@ export const addWorkerInput = z.object({
   title: z.string().trim().max(80).optional().nullable(),
   employeeCode: z.string().trim().max(40).optional().nullable(),
   phone: z.string().trim().max(30).optional().nullable(),
+  /** HR record: permanent or contract (most crew hired for a job are on contract). */
+  employmentType: z.enum(['permanent', 'contract', 'trainee', 'intern']).default('permanent'),
   /** Optional: with an email they can also sign in and see their own timesheets. */
   email: z
     .string()
@@ -525,19 +540,36 @@ export async function addWorker(tx: Tx, ctx: ActionContext, raw: z.input<typeof 
     .insert(memberships)
     .values({ companyId: ctx.companyId, userId, role: 'employee', title: input.title || null, supervisorId: lead, status: 'active' })
     .returning({ id: memberships.id });
-  // Workers only use Timesheet until an admin gives them more.
-  await optional(tx, (sp) => sp.insert(memberPortals).values({ companyId: ctx.companyId, membershipId: m.id, portal: 'timesheet', status: 'active' }).onConflictDoNothing(), undefined);
-  if (input.employeeCode || input.phone || input.title) {
-    await optional(
-      tx,
-      (sp) =>
-        sp
-          .insert(hrEmployees)
-          .values({ companyId: ctx.companyId, membershipId: m.id, employeeCode: input.employeeCode || null, phone: input.phone || null, designation: input.title || null })
-          .onConflictDoNothing(),
-      undefined,
-    );
-  }
+  // Workers use Timesheet, and HR when the company has it (leave and attendance), until an admin gives them more.
+  const hr = await hasHr(tx, ctx.companyId);
+  await optional(
+    tx,
+    (sp) =>
+      sp
+        .insert(memberPortals)
+        .values((hr ? ['timesheet', 'hr'] : ['timesheet']).map((portal) => ({ companyId: ctx.companyId, membershipId: m.id, portal, status: 'active' as const })))
+        .onConflictDoNothing(),
+    undefined,
+  );
+  // Every worker gets an HR record from day one: attendance counts from their joining date.
+  const joined = new Date().toLocaleDateString('en-CA', { timeZone: ctx.timezone });
+  await optional(
+    tx,
+    (sp) =>
+      sp
+        .insert(hrEmployees)
+        .values({
+          companyId: ctx.companyId,
+          membershipId: m.id,
+          employeeCode: input.employeeCode || null,
+          phone: input.phone || null,
+          designation: input.title || null,
+          employmentType: input.employmentType,
+          joiningDate: joined,
+        })
+        .onConflictDoNothing(),
+    undefined,
+  );
   await audit(tx, {
     companyId: ctx.companyId,
     actorId: ctx.membershipId,

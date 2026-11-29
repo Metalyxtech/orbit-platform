@@ -48,7 +48,8 @@ export function CrewClient({ view }: { view: CrewView }) {
   const [note, setNote] = useState('');
   const [result, setResult] = useState<CrewSubmitResult | null>(null);
   const [adding, setAdding] = useState(false);
-  const [worker, setWorker] = useState({ name: '', title: '', employeeCode: '', phone: '', email: '' });
+  const blank = { name: '', title: '', employeeCode: '', phone: '', email: '', employmentType: 'permanent' as 'permanent' | 'contract' | 'trainee' | 'intern' };
+  const [worker, setWorker] = useState(blank);
   const [login, setLogin] = useState<{ id: string; name: string; email: string } | null>(null);
 
   const of = view.lead.mine ? '' : `&of=${view.lead.membershipId}`;
@@ -171,7 +172,7 @@ export function CrewClient({ view }: { view: CrewView }) {
     setBusy(false);
     if (!res.ok) return toast(res.error, 'bad');
     setAdding(false);
-    setWorker({ name: '', title: '', employeeCode: '', phone: '', email: '' });
+    setWorker(blank);
     toast(res.data.noLogin ? `${worker.name} added to the crew. You enter their hours here.` : `${worker.name} added. They can also sign in with ${worker.email}.`);
     router.refresh();
   }
@@ -383,6 +384,14 @@ export function CrewClient({ view }: { view: CrewView }) {
                             <strong>{w.name}</strong>
                             <span className="muted">
                               {[w.title, w.noLogin ? 'No login' : null].filter(Boolean).join(' · ')}
+                              {view.hrEnabled && view.canEdit && (
+                                <>
+                                  {' · '}
+                                  <Link className="o-link" href={`/hr/leave?for=${w.membershipId}#team-leave`} title={`Ask leave for ${w.name} in HR`}>
+                                    Leave
+                                  </Link>
+                                </>
+                              )}
                               {w.noLogin && view.isAdmin && (
                                 <>
                                   {' · '}
@@ -536,11 +545,19 @@ export function CrewClient({ view }: { view: CrewView }) {
               <input className="o-input" value={worker.phone} maxLength={30} inputMode="tel" onChange={(e) => setWorker({ ...worker, phone: e.target.value })} />
             </Field>
           </div>
+          <Field label="Employment">
+            <select className="o-select" value={worker.employmentType} onChange={(e) => setWorker({ ...worker, employmentType: e.target.value as typeof worker.employmentType })}>
+              <option value="permanent">Permanent</option>
+              <option value="contract">Contract</option>
+              <option value="trainee">Trainee</option>
+              <option value="intern">Intern</option>
+            </select>
+          </Field>
           <Field label="Email (optional)" help="Leave empty for workers who don’t use the app: you enter their hours. With an email they can also sign in and see their own timesheets.">
             <input className="o-input" type="email" value={worker.email} maxLength={200} onChange={(e) => setWorker({ ...worker, email: e.target.value })} />
           </Field>
           <p className="muted" style={{ margin: 0, fontSize: 12 }}>
-            They join {view.lead.mine ? 'your' : `${view.lead.name}’s`} crew with the Timesheet portal. Workers without a login cost less: {CREW_PER_SEAT} of them share one seat on your company’s plan.
+            They join {view.lead.mine ? 'your' : `${view.lead.name}’s`} crew with the Timesheet portal{view.hrEnabled ? ' and an HR record (attendance and leave)' : ''}. Workers without a login cost less: {CREW_PER_SEAT} of them share one seat on your company’s plan.
           </p>
         </div>
       </ConfirmDialog>

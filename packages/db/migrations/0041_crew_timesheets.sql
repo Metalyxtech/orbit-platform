@@ -16,13 +16,22 @@ CREATE TABLE IF NOT EXISTS ts_crew_settings (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 --> statement-breakpoint
+-- Leave asked for on someone's behalf (a supervisor for a worker without a login, or HR): who asked.
+-- A supervisor cannot approve leave they asked for themselves; HR does.
+CREATE TABLE IF NOT EXISTS hr_leave_entered (
+  leave_id uuid PRIMARY KEY REFERENCES hr_leave_requests(id) ON DELETE CASCADE,
+  company_id uuid NOT NULL REFERENCES companies(id),
+  entered_by uuid NOT NULL REFERENCES memberships(id),
+  entered_at timestamptz NOT NULL DEFAULT now()
+);
+--> statement-breakpoint
 -- "Who reports to me" is read for every crew sheet.
 CREATE INDEX IF NOT EXISTS memberships_supervisor ON memberships (company_id, supervisor_id);
 --> statement-breakpoint
 DO $$
 DECLARE t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['ts_crew_entries', 'ts_crew_settings'] LOOP
+  FOREACH t IN ARRAY ARRAY['ts_crew_entries', 'ts_crew_settings', 'hr_leave_entered'] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format('DROP POLICY IF EXISTS tenant_isolation ON %I', t);

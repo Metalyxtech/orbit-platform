@@ -77,3 +77,15 @@ export const hrLeaveRequests = pgTable(
   },
   (t) => [index('hr_leave_person').on(t.companyId, t.membershipId, t.fromDate), index('hr_leave_status').on(t.companyId, t.status)],
 );
+
+/** Leave asked for on someone's behalf (migration 0041): who asked. They cannot approve it themselves. */
+export const hrLeaveEntered = pgTable('hr_leave_entered', {
+  leaveId: uuid('leave_id')
+    .primaryKey()
+    .references(() => hrLeaveRequests.id, { onDelete: 'cascade' }),
+  companyId: companyId(),
+  enteredBy: uuid('entered_by')
+    .notNull()
+    .references(() => memberships.id),
+  enteredAt: timestamp('entered_at', { withTimezone: true }).notNull().defaultNow(),
+});

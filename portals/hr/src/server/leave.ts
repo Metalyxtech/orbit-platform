@@ -2,7 +2,8 @@ import { and, asc, desc, eq, gte, inArray, lte } from 'drizzle-orm';
 import { z } from 'zod';
 import { audit, type ActionContext, type SessionContext } from '@orbit/core';
 import { attendanceFacts } from '@orbit/core/attendance';
-import { hrLeaveRequests, hrLeaveTypes, type Tx } from '@orbit/db';
+import { hrLeaveEntered, hrLeaveRequests, hrLeaveTypes, type Tx } from '@orbit/db';
+import { isNoLogin } from '@orbit/core/no-login';
 import { DEFAULT_LEAVE_TYPES, leaveDays } from '../config';
 import { activePeople, isHrStaff, myRole, requireHrStaff } from './shared';
 
@@ -67,7 +68,11 @@ const requestInput = z.object({
 });
 
 export async function requestLeave(tx: Tx, ctx: ActionContext, raw: z.input<typeof requestInput>) {
-  const v = requestInput.parse(raw);
+  return createLeave(tx, ctx, ctx.membershipId, requestInput.parse(raw), 'You');
+}
+
+/** Files a leave request for `who` (the signed-in person, or someone they ask for). */
+async function createLeave(tx: Tx, ctx: ActionContext, who: string, v: z.output<typeof requestInput>, whoName: string) {
   const to = v.halfDay ? v.from : v.to;
   if (to < v.from) throw new Error('The last day is before the first day');
   if (v.from < addDays(today(ctx), -30)) throw new Error('Leave can be asked for up to 30 days back');
@@ -76,17 +81,69 @@ export async function requestLeave(tx: Tx, ctx: ActionContext, raw: z.input<type
   const overlap = await tx
     .select({ id: hrLeaveRequests.id })
     .from(hrLeaveRequests)
-    .where(and(eq(hrLeaveRequests.membershipId, ctx.membershipId), inArray(hrLeaveRequests.status, ['pending', 'approved']), lte(hrLeaveRequests.fromDate, to), gte(hrLeaveRequests.toDate, v.from)));
-  if (overlap.length) throw new Error('You already have leave on some of these days');
+    .where(and(eq(hrLeaveRequests.membershipId, who), inArray(hrLeaveRequests.status, ['pending', 'approved']), lte(hrLeaveRequests.fromDate, to), gte(hrLeaveRequests.toDate, v.from)));
+  if (overlap.length) throw new Error(`${whoName} already ${whoName === 'You' ? 'have' : 'has'} leave on some of these days`);
   const facts = await attendanceFacts(tx, ctx.companyId, [], v.from, to);
   const days = leaveDays(v.from, to, v.halfDay, facts.weeklyOff, new Set(facts.holidays.keys()));
   if (days <= 0) throw new Error('These dates are all weekly off or holidays');
   if (type.paid) {
-    const bal = (await balances(tx, ctx, ctx.membershipId, Number(v.from.slice(0, 4)))).find((b) => b.id === type.id);
+    const bal = (await balances(tx, ctx, who, Number(v.from.slice(0, 4)))).find((b) => b.id === type.id);
     if (bal && bal.left !== null && days > bal.left) throw new Error(`Only ${bal.left} days of ${type.name} left this year`);
   }
-  await tx.insert(hrLeaveRequests).values({ companyId: ctx.companyId, membershipId: ctx.membershipId, leaveTypeId: type.id, fromDate: v.from, toDate: to, halfDay: v.halfDay, days, reason: v.reason });
-  return { ok: true as const, days };
+  const [created] = await tx.insert(hrLeaveRequests).values({ companyId: ctx.companyId, membershipId: who, leaveTypeId: type.id, fromDate: v.from, toDate: to, halfDay: v.halfDay, days, reason: v.reason }).returning({ id: hrLeaveRequests.id });
+  return { ok: true as const, days, id: created.id };
+}
+
+/** People I can ask leave for: HR staff and company admins everyone, a supervisor the people who report to them. */
+export async function teamForLeave(tx: Tx, ctx: SessionContext) {
+  const me = await myRole(tx, ctx);
+  const people = await activePeople(tx, ctx);
+  const mine = isHrStaff(me) || ctx.role === 'company_admin' ? people : people.filter((p) => p.supervisorId === ctx.membershipId);
+  return mine.filter((p) => p.membershipId !== ctx.membershipId).map((p) => ({ membershipId: p.membershipId, name: p.name, title: p.title, noLogin: isNoLogin(p.email) }));
+}
+
+const forInput = requestInput.extend({ membershipId: z.uuid() });
+
+/**
+ * Leave asked for on someone's behalf: a supervisor for a worker without a login (or one who is
+ * away), or HR. HR's request is approved at once (HR records it); a supervisor's waits for HR,
+ * because nobody approves leave they asked for themselves.
+ */
+export async function requestLeaveFor(tx: Tx, ctx: ActionContext, raw: z.input<typeof forInput>) {
+  const { membershipId, ...v } = forInput.parse(raw);
+  const person = (await teamForLeave(tx, ctx)).find((p) => p.membershipId === membershipId);
+  if (!person) throw new Error('You can ask leave only for the people who report to you.');
+  const created = await createLeave(tx, ctx, membershipId, v, person.name);
+  const hr = isHrStaff(await myRole(tx, ctx)) || ctx.role === 'company_admin';
+  try {
+    await tx.transaction((sp) => sp.insert(hrLeaveEntered).values({ leaveId: created.id, companyId: ctx.companyId, enteredBy: ctx.membershipId }));
+  } catch (err) {
+    // Before the database update a supervisor's request is still filed; only HR's is approved at once.
+    if (!/hr_leave_entered/.test(String(err)) && (err as { cause?: { code?: string } })?.cause?.code !== '42P01') throw err;
+  }
+  if (hr) {
+    await tx.update(hrLeaveRequests).set({ status: 'approved', decidedBy: ctx.membershipId, decidedAt: new Date(), decisionNote: 'Recorded by HR' }).where(eq(hrLeaveRequests.id, created.id));
+  }
+  await audit(tx, {
+    companyId: ctx.companyId,
+    actorId: ctx.membershipId,
+    action: hr ? 'hr.leave_approved' : 'hr.leave_asked',
+    entity: 'hr_leave_requests',
+    entityId: created.id,
+    data: { summary: [`${hr ? 'Recorded' : 'Asked for'} ${created.days} days leave for ${person.name} from ${v.from}`] },
+    requestId: ctx.requestId,
+  });
+  return { ok: true as const, days: created.days, approved: hr, name: person.name };
+}
+
+/** Who asked for this leave on someone's behalf, if anyone. */
+async function enteredBy(tx: Tx, leaveId: string) {
+  try {
+    const [r] = await tx.transaction((sp) => sp.select({ by: hrLeaveEntered.enteredBy }).from(hrLeaveEntered).where(eq(hrLeaveEntered.leaveId, leaveId)));
+    return r?.by ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export async function cancelLeave(tx: Tx, ctx: ActionContext, raw: { id: string }) {
@@ -160,6 +217,7 @@ export async function decideLeave(tx: Tx, ctx: ActionContext, raw: { id: string;
   if (!r || r.status !== 'pending') throw new Error('This request has already been decided');
   if (r.membershipId === ctx.membershipId) throw new Error('You cannot approve your own leave');
   if (!(await decidesFor(tx, ctx)).has(r.membershipId)) throw new Error('Only their supervisor or HR can decide this leave');
+  if ((await enteredBy(tx, r.id)) === ctx.membershipId) throw new Error('You asked for this leave, so HR approves it.');
   await tx.update(hrLeaveRequests).set({ status: v.approve ? 'approved' : 'rejected', decidedBy: ctx.membershipId, decidedAt: new Date(), decisionNote: v.note || null }).where(eq(hrLeaveRequests.id, r.id));
   await audit(tx, { companyId: ctx.companyId, actorId: ctx.membershipId, action: v.approve ? 'hr.leave_approved' : 'hr.leave_rejected', entity: 'hr_leave_requests', entityId: r.id, data: { summary: [`${v.approve ? 'Approved' : 'Rejected'} ${r.days} days leave from ${r.fromDate}`] }, requestId: ctx.requestId });
   return { ok: true as const };

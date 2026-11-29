@@ -167,18 +167,19 @@ export const PORTAL_PREVIEWS: Record<string, PortalPreview> = {
     },
   },
   timesheet: {
-    nav: ['Dashboard', 'My week', 'My history', 'Approvals', 'Team overview', 'Reports', 'Projects'],
+    nav: ['Dashboard', 'My week', 'My history', 'Approvals', 'Crew timesheets', 'Team overview', 'Roster', 'Reports'],
     workflow: {
       title: 'Week to payroll',
       steps: [
         { label: 'My week', role: 'Employee', note: 'Hours by day, project and cost code, on phone' },
+        { label: 'Crew entry', role: 'Supervisor', note: 'Fills the week for crew workers without a login', kind: 'branch' },
         { label: 'Submit', role: 'Employee', note: 'Reminder if not submitted by the deadline', kind: 'auto' },
         { label: 'Supervisor approval', role: 'Supervisor', note: 'Approve, return with a note, or reject', kind: 'approve' },
         { label: 'PM approval', role: 'Project manager', note: 'Only when overtime is above 6 h or a day above 12 h', kind: 'branch' },
         { label: 'Approved & locked', role: 'System', note: 'Changes need a correction request', kind: 'auto' },
         { label: 'Export', role: 'HR / Payroll', note: 'Excel export by project, person or week' },
       ],
-      rules: ['Overtime rules per company: by week or by day', 'Approvers get reminders and SLA escalations', 'Project hours feed job costing'],
+      rules: ['Overtime rules per company: by week or by day', 'Approvers get reminders and SLA escalations', 'Rosters, shifts and holidays set the expected hours', 'Approved hours feed HR attendance and job costing'],
     },
     dashboard: {
       kpis: [
@@ -197,6 +198,41 @@ export const PORTAL_PREVIEWS: Record<string, PortalPreview> = {
           { cells: ['A. George', 'W47', '48.0 h'], status: 'Supervisor', tone: 'info' },
           { cells: ['J. Thomas', 'W46', '52.0 h'], status: 'Returned', tone: 'bad' },
           { cells: ['V. Shenoy', 'W47', '45.0 h'], status: 'Approved', tone: 'ok' },
+        ],
+      },
+    },
+  },
+  hr: {
+    nav: ['My HR', 'Leave approvals', 'Attendance', 'Employees', 'Leave types', 'Holidays', 'HR settings'],
+    workflow: {
+      title: 'Leave request to attendance',
+      steps: [
+        { label: 'Request leave', role: 'Employee', note: 'Type, dates and half days, balance shown before sending' },
+        { label: 'Days counted', role: 'System', note: 'Weekly offs and public holidays left out', kind: 'auto' },
+        { label: 'Supervisor approval', role: 'Supervisor', note: 'Approve or reject with a note', kind: 'approve' },
+        { label: 'HR review', role: 'HR officer', note: 'Only for loss of pay or long leave', kind: 'branch' },
+        { label: 'Balance updated', role: 'System', note: 'Leave ledger and team calendar refreshed', kind: 'auto' },
+        { label: 'Attendance', role: 'HR / Payroll', note: 'Present, leave, holiday and absent marks for the month' },
+      ],
+      rules: ['Attendance is built from approved timesheets, leave and holidays', 'Supervisors apply leave for crew workers without a login', 'Every change to a record or balance is audited'],
+    },
+    dashboard: {
+      kpis: [
+        { label: 'Headcount', value: '186', delta: '+6 this month', good: true },
+        { label: 'On leave today', value: '11', delta: '6% of team', good: true },
+        { label: 'Leave requests waiting', value: '7', delta: '2 over 2 days', good: false },
+        { label: 'Attendance this month', value: '96.4%', delta: '+1.1 pts', good: true },
+      ],
+      chart: { title: 'Attendance rate by week', unit: '%', labels: ['W42', 'W43', 'W44', 'W45', 'W46', 'W47'], values: [94.1, 95.3, 93.8, 96.0, 96.8, 96.4], min: 90 },
+      split: { title: 'Leave taken by type', parts: [{ label: 'Casual', value: 41 }, { label: 'Sick', value: 27 }, { label: 'Earned', value: 24 }, { label: 'Loss of pay', value: 8 }] },
+      table: {
+        title: 'Leave requests',
+        cols: ['Employee', 'Type', 'Days'],
+        rows: [
+          { cells: ['S. Nair', 'Earned leave', '5'], status: 'Waiting', tone: 'warn' },
+          { cells: ['K. Pillai', 'Sick leave', '1'], status: 'Approved', tone: 'ok' },
+          { cells: ['M. Joseph', 'Casual leave', '0.5'], status: 'Approved', tone: 'ok' },
+          { cells: ['D. Varghese', 'Loss of pay', '3'], status: 'HR review', tone: 'info' },
         ],
       },
     },

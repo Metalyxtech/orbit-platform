@@ -14,6 +14,8 @@ import { portalRolesFor, queueCounts } from '@/portal-role';
 import { BRAND, portalModules } from '@/portals';
 import { setMyLanguageAction, switchCompanyAction } from '@/session-actions';
 import { navLabel } from '@/i18n/nav';
+import { canSearch } from '@/activity/access';
+import { GlobalSearch } from '@/activity/GlobalSearch';
 import { requireAgreement } from '@/legal/gate';
 import { PROJECT_DOCS_HREF, projectDocsOn } from '@/project-docs';
 
@@ -78,6 +80,7 @@ export default async function PortalLayout({ children, params }: { children: Rea
       language={language.lang}
       languageLabel={tr('Language')}
       onLanguage={setMyLanguageAction}
+      search={canSearch(ctx) ? <GlobalSearch /> : undefined}
     >
       <BillingBanner role={ctx.role} />
       {ctx.companyStage === 'sandbox' && (

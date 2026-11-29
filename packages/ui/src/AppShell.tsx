@@ -33,6 +33,8 @@ export interface AppShellProps {
   language?: string;
   languageLabel?: string;
   onLanguage?: (code: string) => Promise<unknown>;
+  /** Shown under the company name, e.g. the search for the GM and managers. */
+  search?: ReactNode;
   children: ReactNode;
 }
 
@@ -56,6 +58,7 @@ export function AppShell(props: AppShellProps) {
           </div>
           <NotificationCenter />
         </div>
+        {props.search}
         {props.portals.length > 1 && (
           <div className="o-switch">
             <select

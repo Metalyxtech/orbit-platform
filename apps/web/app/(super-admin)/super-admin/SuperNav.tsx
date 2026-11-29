@@ -8,6 +8,7 @@ const items = [
   { href: '/super-admin', label: 'Companies' },
   { href: '/super-admin/subscriptions', label: 'Subscriptions' },
   { href: '/super-admin/people', label: 'People' },
+  { href: '/super-admin/activity', label: 'Activity' },
   { href: '/super-admin/agreements', label: 'Agreements' },
   { href: '/super-admin/custom', label: 'Custom work' },
 ];

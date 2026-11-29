@@ -9,6 +9,9 @@ describe('sandbox email guard', () => {
   it('only allows listed testers for sandbox companies', () => {
     expect(guardRecipients(['a@x.com', 'b@y.com', 'C@Test.com'], 'sandbox', 'b@y.com, *@test.com')).toEqual(['b@y.com', 'C@Test.com']);
   });
+  it('never emails workers without a login', () => {
+    expect(guardRecipients(['a@x.com', 'worker-1@no-login.invalid'], 'live', '')).toEqual(['a@x.com']);
+  });
   it('blocks all sandbox mail with an empty allowlist', () => {
     expect(guardRecipients(['a@x.com'], 'sandbox', '')).toEqual([]);
   });

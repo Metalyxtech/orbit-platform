@@ -93,7 +93,7 @@ async function latestSheet(tx: Tx, ctx: SessionContext, weekStart: string) {
   return sheet;
 }
 
-async function loadRows(tx: Tx, timesheetId: string, weekStart: string): Promise<GridRow[]> {
+export async function loadRows(tx: Tx, timesheetId: string, weekStart: string): Promise<GridRow[]> {
   const entries = await tx
     .select()
     .from(timesheetEntries)
@@ -110,7 +110,7 @@ async function loadRows(tx: Tx, timesheetId: string, weekStart: string): Promise
   return [...rows.values()];
 }
 
-async function options(tx: Tx, ctx: SessionContext) {
+export async function options(tx: Tx, ctx: Pick<SessionContext, 'companyId'>) {
   const [p, c] = await Promise.all([
     tx
       .select({ id: projects.id, code: projects.code, name: projects.name })
@@ -126,10 +126,11 @@ async function options(tx: Tx, ctx: SessionContext) {
   return { projects: p, costCodes: c };
 }
 
-function contextFor(ctx: SessionContext, rows: GridRow[], rules: TsRules, plan?: DayPlan[], weekStart?: string) {
+/** Workflow values for a week. `submitter` is the person the timesheet belongs to. */
+export function contextFor(submitter: Pick<SessionContext, 'membershipId'>, rows: GridRow[], rules: TsRules, plan?: DayPlan[], weekStart?: string) {
   const t = computeTotals(rows, rules, plan, weekStart);
   return {
-    submitterId: ctx.membershipId,
+    submitterId: submitter.membershipId,
     totalHours: t.total,
     overtimeHours: t.overtime,
     maxDayHours: t.maxDay,

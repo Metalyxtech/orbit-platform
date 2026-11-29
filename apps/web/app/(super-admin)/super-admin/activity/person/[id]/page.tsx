@@ -9,6 +9,7 @@ import { asSuperAdmin, personCompanies } from '@/activity/platform';
 import { AREAS, timeline, type TimelineLine } from '@/activity/timeline';
 import { TimelineFilters, TimelineView } from '@/activity/TimelineView';
 import { requireSuperAdminPage } from '../../../data';
+import { shownEmail } from '@orbit/core/no-login';
 
 export const dynamic = 'force-dynamic';
 const PAGE = 80;
@@ -54,7 +55,7 @@ export default async function PersonActivity({ params, searchParams }: { params:
               {u.name} {u.isSuperAdmin && <Chip tone="steel">Super Admin</Chip>}
             </h1>
             <p>
-              {u.email} · signed up {u.createdAt.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+              {shownEmail(u.email)} · signed up {u.createdAt.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
             </p>
           </div>
         </div>

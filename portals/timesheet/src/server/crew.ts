@@ -1,0 +1,608 @@
+import { randomUUID } from 'node:crypto';
+import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { z } from 'zod';
+import { audit, isNoLogin, noLoginEmail, noLoginWorkosId, type ActionContext, type SessionContext } from '@orbit/core';
+import { assertCanAddPerson } from '@orbit/core/next';
+import { startWorkflow } from '@orbit/core/workflow';
+import { hrEmployees, memberPortals, memberships, timesheetEntries, timesheets, tsCrewEntries, tsCrewSettings, users, type Tx } from '@orbit/db';
+import {
+  addDays,
+  computeTotals,
+  dayLabel,
+  dayName,
+  dayOfWeek,
+  validateSubmit,
+  weekDates,
+  weekNumber,
+  weekRangeLabel,
+  weekStartFor,
+  type DayPlan,
+  type OtRates,
+  type TsRules,
+} from '../calc';
+import { messages } from '../messages';
+import { decide } from './approvals';
+import { otRates, weekPlans } from './roster';
+import { approverResolver, boundWorkflow, email, emit, loadSettings, rulesFrom } from './shared';
+import { contextFor, loadRows, options, type TimesheetStatus } from './week';
+
+// Crew timesheets: a supervisor enters the week for everyone who reports to them (20, 50 or more
+// workers) on one sheet. Each worker's hours go into the worker's own timesheet (row "crew"), so
+// totals, overtime, approvals, history, reports and payroll work exactly as if they had entered it
+// themselves. Submitting counts as the supervisor's own approval; any further step (a project
+// manager when overtime is high) follows the company's approval workflow as usual.
+
+/** The row of a worker's timesheet that the crew sheet writes. Rows the worker adds stay theirs. */
+export const CREW_ROW = 'crew';
+const EDITABLE: TimesheetStatus[] = ['draft', 'returned'];
+const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+/** Runs `fn` in a savepoint; a missing table (database update not run yet) gives `fallback`. */
+async function optional<T>(tx: Tx, fn: (sp: Tx) => Promise<T>, fallback: T): Promise<T> {
+  try {
+    return await tx.transaction((sp) => fn(sp as Tx));
+  } catch (err) {
+    const code = (err as { code?: string; cause?: { code?: string } })?.cause?.code ?? (err as { code?: string })?.code;
+    if (code === '42P01' || code === '42703') return fallback;
+    throw err;
+  }
+}
+
+// ---------- Who may do what ----------
+
+/** Everyone who may open the crew sheet. Management can look; the others can also enter hours. */
+const CREW_ROLES = ['supervisor', 'project_manager', 'company_admin', 'management'] as const;
+const canOpen = (ctx: Pick<SessionContext, 'role'>) => (CREW_ROLES as readonly string[]).includes(ctx.role);
+const isAdmin = (ctx: Pick<SessionContext, 'role'>) => ctx.role === 'company_admin';
+/** Admins and management may open any supervisor's crew; others only their own. */
+const seesEveryCrew = (ctx: Pick<SessionContext, 'role'>) => ctx.role === 'company_admin' || ctx.role === 'management';
+
+function assertCanOpen(ctx: SessionContext) {
+  if (!canOpen(ctx)) throw new Error('Crew timesheets are for supervisors and managers.');
+}
+
+/** The crew shown: the signed-in person's, or (admins and management) the supervisor picked. */
+function crewOf(ctx: SessionContext, picked?: string | null) {
+  if (picked && picked !== ctx.membershipId) {
+    if (!seesEveryCrew(ctx)) throw new Error('You can only open your own crew.');
+    return z.uuid().parse(picked);
+  }
+  return ctx.membershipId;
+}
+
+/** May this person change hours on this crew sheet? Management only looks. */
+const canEdit = (ctx: SessionContext, crewLead: string) => ctx.role !== 'management' && (crewLead === ctx.membershipId || isAdmin(ctx));
+
+export async function crewSettings(tx: Tx, companyId: string) {
+  const [row] = await optional(tx, (sp) => sp.select().from(tsCrewSettings).where(eq(tsCrewSettings.companyId, companyId)), [] as (typeof tsCrewSettings.$inferSelect)[]);
+  return { supervisorsAddWorkers: row?.supervisorsAddWorkers ?? true };
+}
+
+/** Admins always; supervisors and project managers when the company allows it (on by default). */
+async function canAddWorkers(tx: Tx, ctx: SessionContext) {
+  if (isAdmin(ctx)) return true;
+  if (ctx.role !== 'supervisor' && ctx.role !== 'project_manager') return false;
+  return (await crewSettings(tx, ctx.companyId)).supervisorsAddWorkers;
+}
+
+// ---------- People ----------
+
+interface CrewPerson {
+  membershipId: string;
+  name: string;
+  title: string | null;
+  email: string;
+}
+
+/** Active people who report to `lead`, by name. */
+async function crewPeople(tx: Tx, companyId: string, lead: string): Promise<CrewPerson[]> {
+  return tx
+    .select({ membershipId: memberships.id, name: users.name, title: memberships.title, email: users.email })
+    .from(memberships)
+    .innerJoin(users, eq(users.id, memberships.userId))
+    .where(and(eq(memberships.companyId, companyId), eq(memberships.supervisorId, lead), eq(memberships.status, 'active')))
+    .orderBy(asc(users.name));
+}
+
+/** People who lead a crew (anyone with someone reporting to them), for the admin's picker. */
+async function crewLeads(tx: Tx, companyId: string) {
+  const leads = await tx
+    .selectDistinct({ id: memberships.supervisorId })
+    .from(memberships)
+    .where(and(eq(memberships.companyId, companyId), eq(memberships.status, 'active')));
+  const ids = leads.map((l) => l.id).filter((x): x is string => !!x);
+  if (!ids.length) return [];
+  return tx
+    .select({ membershipId: memberships.id, name: users.name })
+    .from(memberships)
+    .innerJoin(users, eq(users.id, memberships.userId))
+    .where(and(eq(memberships.companyId, companyId), inArray(memberships.id, ids), eq(memberships.status, 'active')))
+    .orderBy(asc(users.name));
+}
+
+/** Latest revision of each worker's timesheet for the week. */
+async function latestSheets(tx: Tx, companyId: string, ids: string[], weekStart: string) {
+  if (!ids.length) return new Map<string, typeof timesheets.$inferSelect>();
+  const rows = await tx
+    .select()
+    .from(timesheets)
+    .where(and(eq(timesheets.companyId, companyId), inArray(timesheets.membershipId, ids), eq(timesheets.weekStart, weekStart)))
+    .orderBy(desc(timesheets.revision));
+  const out = new Map<string, typeof timesheets.$inferSelect>();
+  for (const r of rows) if (!out.has(r.membershipId)) out.set(r.membershipId, r);
+  return out;
+}
+
+// ---------- The crew sheet ----------
+
+export interface CrewWorker {
+  membershipId: string;
+  name: string;
+  title: string | null;
+  /** Has no login: the supervisor always enters their week. */
+  noLogin: boolean;
+  timesheetId: string | null;
+  status: TimesheetStatus;
+  editable: boolean;
+  /** Who entered this week on a crew sheet, if anyone. */
+  enteredBy: string | null;
+  /** The crew row: project, cost code and hours per day. */
+  row: { projectId: string | null; costCodeId: string | null; hours: number[] };
+  /** Hours on rows the worker added themselves (shown, counted in totals, not edited here). */
+  other: number[];
+  plan: DayPlan[];
+}
+
+export interface CrewView {
+  weekStart: string;
+  weekNumber: number;
+  prevWeek: string;
+  nextWeek: string;
+  rangeLabel: string;
+  days: { date: string; name: string; label: string; weeklyOff: boolean }[];
+  rules: TsRules;
+  otRates: OtRates;
+  lead: { membershipId: string; name: string; mine: boolean };
+  /** Crews an admin or manager can switch to (empty for supervisors). */
+  leads: { membershipId: string; name: string }[];
+  canEdit: boolean;
+  canAdd: boolean;
+  isAdmin: boolean;
+  supervisorsAddWorkers: boolean;
+  workers: CrewWorker[];
+  options: Awaited<ReturnType<typeof options>>;
+}
+
+export async function getCrew(tx: Tx, ctx: SessionContext, input: { weekStart?: string; of?: string | null }): Promise<CrewView> {
+  assertCanOpen(ctx);
+  const lead = crewOf(ctx, input.of);
+  const rules = rulesFrom(await loadSettings(tx, ctx.companyId));
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: ctx.timezone });
+  const weekStart = weekStartFor(input.weekStart ? dateSchema.parse(input.weekStart) : today, rules.weekStart);
+
+  const people = await crewPeople(tx, ctx.companyId, lead);
+  const ids = people.map((p) => p.membershipId);
+  const [sheets, plans, opts, rates, settings, leads] = await Promise.all([
+    latestSheets(tx, ctx.companyId, ids, weekStart),
+    weekPlans(tx, ctx.companyId, ids, weekStart),
+    options(tx, ctx),
+    otRates(tx, ctx.companyId),
+    crewSettings(tx, ctx.companyId),
+    seesEveryCrew(ctx) ? crewLeads(tx, ctx.companyId) : Promise.resolve([]),
+  ]);
+  const sheetIds = [...sheets.values()].map((s) => s.id);
+  const entries = sheetIds.length
+    ? await tx.select().from(timesheetEntries).where(inArray(timesheetEntries.timesheetId, sheetIds))
+    : [];
+  const entered = sheetIds.length
+    ? await optional(
+        tx,
+        (sp) =>
+          sp
+            .select({ timesheetId: tsCrewEntries.timesheetId, name: users.name })
+            .from(tsCrewEntries)
+            .innerJoin(memberships, eq(memberships.id, tsCrewEntries.enteredBy))
+            .innerJoin(users, eq(users.id, memberships.userId))
+            .where(inArray(tsCrewEntries.timesheetId, sheetIds)),
+        [] as { timesheetId: string; name: string }[],
+      )
+    : [];
+  const enteredBy = new Map(entered.map((e) => [e.timesheetId, e.name]));
+  const dates = weekDates(weekStart);
+  const editable = canEdit(ctx, lead);
+
+  const workers = people.map<CrewWorker>((p) => {
+    const sheet = sheets.get(p.membershipId);
+    const mine = sheet ? entries.filter((e) => e.timesheetId === sheet.id) : [];
+    const row = { projectId: null as string | null, costCodeId: null as string | null, hours: Array(7).fill(0) as number[] };
+    const other = Array(7).fill(0) as number[];
+    for (const e of mine) {
+      const d = dates.indexOf(e.workDate);
+      if (e.rowKey === CREW_ROW) {
+        row.projectId = e.projectId;
+        row.costCodeId = e.costCodeId;
+        if (d >= 0) row.hours[d] = e.hours;
+      } else if (d >= 0) other[d] += e.hours;
+    }
+    const status = sheet?.status ?? 'draft';
+    return {
+      membershipId: p.membershipId,
+      name: p.name,
+      title: p.title,
+      noLogin: isNoLogin(p.email),
+      timesheetId: sheet?.id ?? null,
+      status,
+      editable: editable && EDITABLE.includes(status),
+      enteredBy: sheet ? (enteredBy.get(sheet.id) ?? null) : null,
+      row,
+      other,
+      plan: plans.get(p.membershipId) ?? [],
+    };
+  });
+
+  const leadName = lead === ctx.membershipId ? ctx.name : (leads.find((l) => l.membershipId === lead)?.name ?? 'Supervisor');
+  return {
+    weekStart,
+    weekNumber: weekNumber(weekStart),
+    prevWeek: addDays(weekStart, -7),
+    nextWeek: addDays(weekStart, 7),
+    rangeLabel: weekRangeLabel(weekStart),
+    days: dates.map((date) => ({ date, name: dayName(date), label: dayLabel(date).split(' ')[0], weeklyOff: rules.weeklyOff.includes(dayOfWeek(date)) })),
+    rules,
+    otRates: rates,
+    lead: { membershipId: lead, name: leadName, mine: lead === ctx.membershipId },
+    leads,
+    canEdit: editable,
+    canAdd: lead === ctx.membershipId ? await canAddWorkers(tx, ctx) : isAdmin(ctx),
+    isAdmin: isAdmin(ctx),
+    supervisorsAddWorkers: settings.supervisorsAddWorkers,
+    workers,
+    options: opts,
+  };
+}
+
+/** The crew members this person may enter hours for, checked on every save and submit. */
+async function editableCrew(tx: Tx, ctx: SessionContext, of: string | null | undefined) {
+  assertCanOpen(ctx);
+  const lead = crewOf(ctx, of);
+  if (!canEdit(ctx, lead)) throw new Error('You can look at this crew, but not change it.');
+  const people = await crewPeople(tx, ctx.companyId, lead);
+  return { lead, people: new Map(people.map((p) => [p.membershipId, p])) };
+}
+
+const hoursSchema = z.array(z.number().min(0).max(24)).length(7);
+
+export const saveCrewInput = z.object({
+  weekStart: dateSchema,
+  of: z.uuid().nullable().optional(),
+  rows: z
+    .array(z.object({ membershipId: z.uuid(), projectId: z.uuid().nullable(), costCodeId: z.uuid().nullable(), hours: hoursSchema }))
+    .max(500),
+});
+
+/** Records that this timesheet was entered on a crew sheet (kept quietly if the table is not there yet). */
+async function markEntered(tx: Tx, ctx: SessionContext, timesheetId: string) {
+  await optional(
+    tx,
+    (sp) =>
+      sp
+        .insert(tsCrewEntries)
+        .values({ timesheetId, companyId: ctx.companyId, enteredBy: ctx.membershipId })
+        .onConflictDoUpdate({ target: tsCrewEntries.timesheetId, set: { enteredBy: ctx.membershipId, enteredAt: new Date() } }),
+    undefined,
+  );
+}
+
+/** Saves the crew sheet: each worker's crew row, then their week totals. Approved weeks are skipped. */
+export async function saveCrew(tx: Tx, ctx: SessionContext, raw: z.input<typeof saveCrewInput>) {
+  const input = saveCrewInput.parse(raw);
+  const { people } = await editableCrew(tx, ctx, input.of);
+  const rules = rulesFrom(await loadSettings(tx, ctx.companyId));
+  const weekStart = weekStartFor(input.weekStart, rules.weekStart);
+  const dates = weekDates(weekStart);
+  const ids = input.rows.map((r) => r.membershipId).filter((id) => people.has(id));
+  const sheets = await latestSheets(tx, ctx.companyId, ids, weekStart);
+  const plans = await weekPlans(tx, ctx.companyId, ids, weekStart);
+
+  let saved = 0;
+  const skipped: { name: string; reason: string }[] = [];
+  for (const r of input.rows) {
+    const person = people.get(r.membershipId);
+    if (!person) {
+      skipped.push({ name: 'Someone', reason: 'no longer in your crew' });
+      continue;
+    }
+    let sheet = sheets.get(r.membershipId);
+    const empty = r.hours.every((h) => h === 0) && !r.projectId && !r.costCodeId;
+    if (sheet && !EDITABLE.includes(sheet.status)) {
+      skipped.push({ name: person.name, reason: 'week already submitted' });
+      continue;
+    }
+    if (!sheet) {
+      if (empty) continue; // nothing entered: no timesheet needed
+      [sheet] = await tx
+        .insert(timesheets)
+        .values({ companyId: ctx.companyId, membershipId: r.membershipId, weekStart, createdStage: ctx.companyStage })
+        .returning();
+    }
+    await tx.delete(timesheetEntries).where(and(eq(timesheetEntries.timesheetId, sheet.id), eq(timesheetEntries.rowKey, CREW_ROW)));
+    if (!empty) {
+      const cells = r.hours.map((h, d) => ({ h, d })).filter(({ h, d }) => h > 0 || d === 0);
+      await tx.insert(timesheetEntries).values(
+        cells.map(({ h, d }) => ({
+          companyId: ctx.companyId,
+          timesheetId: sheet.id,
+          rowKey: CREW_ROW,
+          projectId: r.projectId,
+          costCodeId: r.costCodeId,
+          workDate: dates[d],
+          hours: h,
+        })),
+      );
+    }
+    const rows = await loadRows(tx, sheet.id, weekStart);
+    const t = computeTotals(rows, rules, plans.get(r.membershipId), weekStart);
+    await tx.update(timesheets).set({ totalHours: t.total, overtimeHours: t.overtime, maxDayHours: t.maxDay }).where(eq(timesheets.id, sheet.id));
+    await markEntered(tx, ctx, sheet.id);
+    saved++;
+  }
+  return { saved, skipped, savedAt: new Date().toISOString() };
+}
+
+export const submitCrewInput = z.object({
+  weekStart: dateSchema,
+  of: z.uuid().nullable().optional(),
+  membershipIds: z.array(z.uuid()).min(1).max(500),
+  /** Used for weeks that need a note (a long day) and have none. */
+  note: z.string().trim().max(2000).nullable().optional(),
+});
+
+export interface CrewSubmitResult {
+  submitted: { name: string; next: string }[];
+  failed: { name: string; problems: string[] }[];
+}
+
+type EffectLists = { events: unknown[]; timersToCreate: unknown[]; timersToDelete: unknown[]; after: unknown[] };
+
+/** Keeps after-commit effects in step with a savepoint that was rolled back. */
+function effectsMark(ctx: ActionContext) {
+  const e = ctx.effects as unknown as EffectLists;
+  const at = { events: e.events.length, timersToCreate: e.timersToCreate.length, timersToDelete: e.timersToDelete.length, after: e.after.length };
+  return () => {
+    e.events.length = at.events;
+    e.timersToCreate.length = at.timersToCreate;
+    e.timersToDelete.length = at.timersToDelete;
+    e.after.length = at.after;
+  };
+}
+
+/**
+ * Submits the chosen workers' weeks. Each goes into the approval workflow as the worker's own
+ * timesheet; a step that lands on the person submitting (the crew's supervisor) is approved at
+ * once ("entered and checked on the crew sheet"), so the week moves on to the next approver, or is
+ * approved when there is none. One worker's problem never stops the others.
+ */
+export async function submitCrew(tx: Tx, ctx: ActionContext, raw: z.input<typeof submitCrewInput>): Promise<CrewSubmitResult> {
+  const input = submitCrewInput.parse(raw);
+  const { people } = await editableCrew(tx, ctx, input.of);
+  const settings = await loadSettings(tx, ctx.companyId);
+  const rules = rulesFrom(settings);
+  const weekStart = weekStartFor(input.weekStart, rules.weekStart);
+  const ids = input.membershipIds.filter((id) => people.has(id));
+  const sheets = await latestSheets(tx, ctx.companyId, ids, weekStart);
+  const plans = await weekPlans(tx, ctx.companyId, ids, weekStart);
+  const def = await boundWorkflow(tx, ctx.companyId);
+  const week = weekNumber(weekStart);
+  const out: CrewSubmitResult = { submitted: [], failed: [] };
+
+  for (const id of input.membershipIds) {
+    const person = people.get(id);
+    if (!person) {
+      out.failed.push({ name: 'Someone', problems: ['No longer in your crew.'] });
+      continue;
+    }
+    const sheet = sheets.get(id);
+    if (!sheet) {
+      out.failed.push({ name: person.name, problems: ['No hours entered for this week.'] });
+      continue;
+    }
+    if (!EDITABLE.includes(sheet.status)) {
+      out.failed.push({ name: person.name, problems: [messages.lockedWeek] });
+      continue;
+    }
+    const plan = plans.get(id);
+    const rows = await loadRows(tx, sheet.id, weekStart);
+    const note = sheet.note?.trim() ? sheet.note : (input.note ?? null);
+    const issues = validateSubmit(rows, rules, note, weekStart, plan);
+    const errors = issues.filter((i) => i.level === 'error');
+    if (errors.length) {
+      out.failed.push({ name: person.name, problems: errors.map((e) => e.message) });
+      continue;
+    }
+
+    const undo = effectsMark(ctx);
+    try {
+      const next = await tx.transaction(async (sp) => {
+        const t = computeTotals(rows, rules, plan, weekStart);
+        await sp
+          .update(timesheets)
+          .set({ status: 'in_approval', note, submittedAt: new Date(), totalHours: t.total, overtimeHours: t.overtime, maxDayHours: t.maxDay })
+          .where(eq(timesheets.id, sheet.id));
+        await markEntered(sp as Tx, ctx, sheet.id);
+        const started = await startWorkflow(
+          sp as Tx,
+          { companyId: ctx.companyId, kind: 'timesheet.submit', subjectId: sheet.id, definitionId: def.id, definition: def.definition, context: contextFor({ membershipId: id }, rows, rules, plan, weekStart) },
+          approverResolver(sp as Tx, ctx.companyId),
+        );
+        const mine = started.createdTasks.filter((task) => task.approver.membershipId === ctx.membershipId);
+        for (const task of started.createdTasks.filter((x) => !mine.includes(x))) {
+          ctx.effects.timersToCreate.push(task);
+          await emit(sp as Tx, ctx, 'approval.task_created', {
+            taskId: task.id,
+            email: email([task.approver.email], 'task_created', {
+              approverName: task.approver.name,
+              employeeName: person.name,
+              week,
+              totalHours: t.total,
+              overtimeHours: t.overtime,
+              dueAt: task.dueAt?.toISOString(),
+              path: '/timesheet/approvals',
+            }),
+          });
+        }
+        await emit(sp as Tx, ctx, 'timesheet.submitted', { timesheetId: sheet.id });
+        let status = 'in_approval';
+        for (const task of mine) {
+          status = (await decide(sp as Tx, ctx, { taskId: task.id, action: 'approve', comment: `Entered and checked by ${ctx.name} on the crew sheet` })).status;
+        }
+        if (status === 'approved') return 'Approved';
+        const waiting = started.createdTasks.filter((x) => !mine.includes(x)).map((x) => x.approver.name);
+        return waiting.length ? `Waiting for ${waiting.join(' and ')}` : 'Sent to the next approver';
+      });
+      out.submitted.push({ name: person.name, next });
+    } catch (err) {
+      undo();
+      // Our own messages are safe to show; anything else stays in the server log.
+      const shown = err instanceof Error && err.constructor === Error && !('code' in err) ? err.message : "Couldn't submit. Try again.";
+      if (shown === "Couldn't submit. Try again.") console.error('crew submit failed', err);
+      out.failed.push({ name: person.name, problems: [shown] });
+    }
+  }
+  return out;
+}
+
+// ---------- Adding workers ----------
+
+export const addWorkerInput = z.object({
+  name: z.string().trim().min(2, 'Enter the worker’s full name').max(120),
+  title: z.string().trim().max(80).optional().nullable(),
+  employeeCode: z.string().trim().max(40).optional().nullable(),
+  phone: z.string().trim().max(30).optional().nullable(),
+  /** Optional: with an email they can also sign in and see their own timesheets. */
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .max(200)
+    .optional()
+    .nullable()
+    .transform((v) => v || null)
+    .pipe(z.email('Enter a valid email, or leave it empty').nullable()),
+  /** Admins can add to another supervisor's crew. */
+  of: z.uuid().nullable().optional(),
+});
+
+/**
+ * Adds a worker to a crew: a person in the company who reports to the supervisor. Without an email
+ * they have no login (the supervisor enters their week); a company admin can give them one later.
+ */
+export async function addWorker(tx: Tx, ctx: ActionContext, raw: z.input<typeof addWorkerInput>) {
+  const input = addWorkerInput.parse(raw);
+  assertCanOpen(ctx);
+  const lead = crewOf(ctx, input.of);
+  const allowed = lead === ctx.membershipId ? await canAddWorkers(tx, ctx) : isAdmin(ctx);
+  if (!allowed) throw new Error('Your company admin adds new workers. Ask them to add this person to your crew.');
+  await assertCanAddPerson(tx, ctx, 'employee');
+
+  let userId: string;
+  if (input.email) {
+    // users is identity (no RLS). A placeholder WorkOS id is replaced at first sign-in, matched by email.
+    await tx.insert(users).values({ workosUserId: `invited|${input.email}`, email: input.email, name: input.name }).onConflictDoNothing({ target: users.email });
+    const [u] = await tx.select({ id: users.id }).from(users).where(eq(users.email, input.email));
+    userId = u.id;
+  } else {
+    const key = randomUUID();
+    const [u] = await tx.insert(users).values({ workosUserId: noLoginWorkosId(key), email: noLoginEmail(key), name: input.name }).returning({ id: users.id });
+    userId = u.id;
+  }
+  const [existing] = await tx
+    .select({ id: memberships.id })
+    .from(memberships)
+    .where(and(eq(memberships.companyId, ctx.companyId), eq(memberships.userId, userId)));
+  if (existing) throw new Error(`${input.email} is already in this company. Ask your company admin to move them to your crew.`);
+
+  const [m] = await tx
+    .insert(memberships)
+    .values({ companyId: ctx.companyId, userId, role: 'employee', title: input.title || null, supervisorId: lead, status: 'active' })
+    .returning({ id: memberships.id });
+  // Workers only use Timesheet until an admin gives them more.
+  await optional(tx, (sp) => sp.insert(memberPortals).values({ companyId: ctx.companyId, membershipId: m.id, portal: 'timesheet', status: 'active' }).onConflictDoNothing(), undefined);
+  if (input.employeeCode || input.phone || input.title) {
+    await optional(
+      tx,
+      (sp) =>
+        sp
+          .insert(hrEmployees)
+          .values({ companyId: ctx.companyId, membershipId: m.id, employeeCode: input.employeeCode || null, phone: input.phone || null, designation: input.title || null })
+          .onConflictDoNothing(),
+      undefined,
+    );
+  }
+  await audit(tx, {
+    companyId: ctx.companyId,
+    actorId: ctx.membershipId,
+    action: 'membership.add',
+    entity: 'memberships',
+    entityId: m.id,
+    data: { summary: [`${input.name} added to the crew of ${lead === ctx.membershipId ? ctx.name : 'another supervisor'}${input.email ? '' : ' (no login)'}`], role: 'employee', crew: true },
+    requestId: ctx.requestId,
+  });
+  return { membershipId: m.id, noLogin: !input.email };
+}
+
+export const giveLoginInput = z.object({ membershipId: z.uuid(), email: z.string().trim().toLowerCase().pipe(z.email('Enter a valid email')) });
+
+/** Company admin: gives a worker without a login a real email, so they can sign in. */
+export async function giveLogin(tx: Tx, ctx: ActionContext, raw: z.input<typeof giveLoginInput>) {
+  if (!isAdmin(ctx)) throw new Error('Only a company admin can give someone a login.');
+  const input = giveLoginInput.parse(raw);
+  const [m] = await tx
+    .select({ userId: memberships.userId, email: users.email, name: users.name })
+    .from(memberships)
+    .innerJoin(users, eq(users.id, memberships.userId))
+    .where(and(eq(memberships.id, input.membershipId), eq(memberships.companyId, ctx.companyId)));
+  if (!m) throw new Error('Worker not found. Reload the page.');
+  if (!isNoLogin(m.email)) throw new Error(`${m.name} already has a login.`);
+  const [taken] = await tx.select({ id: users.id }).from(users).where(eq(users.email, input.email));
+  if (taken) throw new Error('That email already belongs to someone in SteelConnect360.');
+  await tx.update(users).set({ email: input.email, workosUserId: `invited|${input.email}` }).where(eq(users.id, m.userId));
+  await audit(tx, {
+    companyId: ctx.companyId,
+    actorId: ctx.membershipId,
+    action: 'membership.login',
+    entity: 'memberships',
+    entityId: input.membershipId,
+    data: { summary: [`${m.name} can now sign in with ${input.email}`] },
+    requestId: ctx.requestId,
+  });
+  return { ok: true as const };
+}
+
+/** Company admin: whether supervisors may add new workers to their crew themselves. */
+export async function setCrewSettings(tx: Tx, ctx: ActionContext, raw: { supervisorsAddWorkers: boolean }) {
+  if (!isAdmin(ctx)) throw new Error('Only a company admin can change this.');
+  const on = z.boolean().parse(raw.supervisorsAddWorkers);
+  const done = await optional(
+    tx,
+    async (sp) => {
+      await sp
+        .insert(tsCrewSettings)
+        .values({ companyId: ctx.companyId, supervisorsAddWorkers: on })
+        .onConflictDoUpdate({ target: tsCrewSettings.companyId, set: { supervisorsAddWorkers: on, updatedAt: new Date() } });
+      return true;
+    },
+    false,
+  );
+  if (!done) throw new Error('This option switches on after the latest database update.');
+  await audit(tx, {
+    companyId: ctx.companyId,
+    actorId: ctx.membershipId,
+    action: 'timesheet.crew_settings',
+    entity: 'ts_crew_settings',
+    entityId: ctx.companyId,
+    data: { summary: [on ? 'Supervisors can add new workers to their crew' : 'Only company admins add new workers'] },
+    requestId: ctx.requestId,
+  });
+  return { ok: true as const };
+}
+

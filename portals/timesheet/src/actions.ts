@@ -6,7 +6,7 @@ import { runPortalAction } from '@orbit/core/next';
 /** Every action here needs access to this portal (checked again server-side: actions can be called directly). */
 const PORTAL = 'timesheet';
 import type { GridRow } from './calc';
-import { admin, approvals, covers, forms, reports, roster, week } from './server';
+import { admin, approvals, covers, crew, forms, reports, roster, week } from './server';
 
 export async function saveEntriesAction(input: Parameters<typeof week.saveEntries>[2]) {
   return runPortalAction(PORTAL, (tx, ctx) => week.saveEntries(tx, ctx, input));
@@ -106,4 +106,21 @@ export async function deleteHolidayAction(input: { id: string }) {
 }
 export async function saveOtRatesAction(input: { workday: number; offday: number }) {
   return runPortalAction(PORTAL, (tx, ctx) => roster.saveOtRates(tx, ctx, input));
+}
+
+// Crew timesheets: a supervisor enters the week for the workers who report to them.
+export async function saveCrewAction(input: Parameters<typeof crew.saveCrew>[2]) {
+  return runPortalAction(PORTAL, (tx, ctx) => crew.saveCrew(tx, ctx, input));
+}
+export async function submitCrewAction(input: Parameters<typeof crew.submitCrew>[2]) {
+  return runPortalAction(PORTAL, (tx, ctx) => crew.submitCrew(tx, ctx, input));
+}
+export async function addWorkerAction(input: Parameters<typeof crew.addWorker>[2]) {
+  return runPortalAction(PORTAL, (tx, ctx) => crew.addWorker(tx, ctx, input));
+}
+export async function giveLoginAction(input: Parameters<typeof crew.giveLogin>[2]) {
+  return runPortalAction(PORTAL, (tx, ctx) => crew.giveLogin(tx, ctx, input));
+}
+export async function setCrewSettingsAction(input: { supervisorsAddWorkers: boolean }) {
+  return runPortalAction(PORTAL, (tx, ctx) => crew.setCrewSettings(tx, ctx, input));
 }

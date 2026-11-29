@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { Chip, EmptyState } from '@orbit/ui';
 import { asSuperAdmin, companyPage, peoplePage, platformFeed, type CompanySort } from '@/activity/platform';
 import { requireSuperAdminPage } from '../data';
+import { shownEmail } from '@orbit/core/no-login';
 
 export const dynamic = 'force-dynamic';
 
@@ -137,7 +138,7 @@ export default async function Activity({ searchParams }: { searchParams: Promise
                           </Link>
                           {p.superAdmin && <Chip tone="steel">Super Admin</Chip>}
                           <div className="muted" style={{ fontSize: 12 }}>
-                            {p.email}
+                            {shownEmail(p.email)}
                           </div>
                         </td>
                         <td>

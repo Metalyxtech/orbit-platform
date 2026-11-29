@@ -4,6 +4,7 @@ import type { SQSBatchResponse, SQSEvent } from 'aws-lambda';
 import { inArray } from 'drizzle-orm';
 import { createElement } from 'react';
 import type { EmailIntent, PlatformEvent } from '@orbit/core/events';
+import { isNoLogin } from '@orbit/core/no-login';
 import { emailSuppressions } from '@orbit/db';
 import { alreadyProcessed, markProcessed, workerDb } from '../shared/db';
 import { log } from '../shared/log';
@@ -16,7 +17,9 @@ const ses = new SESv2Client({});
  * Sandbox email guard: sandbox companies only email addresses on the allowlist
  * (/orbit/<env>/workers/sandboxAllowlist, comma separated; '*@domain' allowed).
  */
-export function guardRecipients(to: string[], stage: PlatformEvent['companyStage'], allowlist: string) {
+export function guardRecipients(all: string[], stage: PlatformEvent['companyStage'], allowlist: string) {
+  // Workers without a login have a placeholder address that can never receive mail.
+  const to = all.filter((addr) => !isNoLogin(addr));
   if (stage !== 'sandbox') return to;
   const allowed = allowlist
     .split(',')

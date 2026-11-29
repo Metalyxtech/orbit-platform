@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray } from 'drizzle-orm';
-import { newEvent, type ActionContext, type EmailIntent, type EventMap, type EventType } from '@orbit/core';
+import { isNoLogin, newEvent, type ActionContext, type EmailIntent, type EventMap, type EventType } from '@orbit/core';
 import { effectiveRule, type Approver, type ApproverResolver, type MemberRole, type WorkflowDefinition } from '@orbit/core/workflow';
 import {
   companyPortals,
@@ -196,7 +196,7 @@ export async function emit<K extends EventType>(tx: Tx, ctx: Pick<ActionContext,
 }
 
 export function email(to: (string | undefined)[], template: EmailIntent['template'], props: Record<string, unknown>): EmailIntent {
-  return { to: to.filter((t): t is string => !!t), template, props: { baseUrl: process.env.APP_BASE_URL ?? '', ...props } };
+  return { to: to.filter((t): t is string => !!t && !isNoLogin(t)), template, props: { baseUrl: process.env.APP_BASE_URL ?? '', ...props } };
 }
 
 export function assertRole(ctx: Pick<ActionContext, 'role'>, ...roles: MemberRole[]) {

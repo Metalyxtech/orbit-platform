@@ -4,6 +4,7 @@ import { approveMemberAction, setMemberBlockedAction } from '../actions';
 import { ROLE_LABEL, fmtDate, loadCompanies, loadMemberPortals, loadPeople, loadPortals, memberStatusChip, requireSuperAdminPage } from '../data';
 import { RemoveMemberButton } from '../RemoveMemberButton';
 import { MemberPortals } from '../MemberPortals';
+import { shownEmail } from '@orbit/core/no-login';
 
 const PAGE = 50;
 
@@ -91,7 +92,7 @@ export default async function People({
                 <tr key={m.id}>
                   <td>
                     {m.name}
-                    <div className="faint" style={{ fontSize: 11 }}>{m.email}</div>
+                    <div className="faint" style={{ fontSize: 11 }}>{shownEmail(m.email)}</div>
                   </td>
                   <td>
                     <Link href={`/super-admin/companies/${m.companyId}`}>{m.company}</Link>

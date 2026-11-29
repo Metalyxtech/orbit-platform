@@ -1,6 +1,7 @@
 import { and, eq } from 'drizzle-orm';
-import { billingPlans, memberships, seatAddons, subscriptionSeats, type Tx } from '@orbit/db';
-import { FREE_VIEWERS, MIN_SEATS, cycleOf, extraSeatsQuote, planOf, seatQuote, type Bundle, type Currency, type Cycle } from './plans';
+import { isNoLogin } from '@orbit/core/no-login';
+import { billingPlans, memberships, seatAddons, subscriptionSeats, users, type Tx } from '@orbit/db';
+import { FREE_VIEWERS, MIN_SEATS, crewSeats, cycleOf, extraSeatsQuote, planOf, seatQuote, type Bundle, type Currency, type Cycle } from './plans';
 import * as rz from './razorpay';
 
 // Per-user plans are bought as seats.
@@ -9,6 +10,7 @@ import * as rz from './razorpay';
 //  - Adding someone when every seat is taken needs more seats: a separate subscription for the extra
 //    seats, charged now for the rest of the current period and then renewing with the main plan.
 //  - Up to FREE_VIEWERS management people (GM, directors) do not take a seat.
+//  - Workers without a login share seats: CREW_PER_SEAT of them take one seat.
 
 const pgCode = (err: unknown) => (err as { code?: string; cause?: { code?: string } })?.code ?? (err as { cause?: { code?: string } })?.cause?.code;
 const tableMissing = (err: unknown) => pgCode(err) === '42P01' || /relation "(subscription_seats|seat_addons)" does not exist/.test(String(err));
@@ -46,15 +48,24 @@ export async function writeMainSeats(tx: Tx, companyId: string, seats: number) {
     .onConflictDoUpdate({ target: subscriptionSeats.companyId, set: { seats, updatedAt: new Date() } });
 }
 
-/** Seats a set of people takes: everyone active except up to FREE_VIEWERS management people. */
-export const seatsTaken = (active: number, management: number) => Math.max(0, active - Math.min(FREE_VIEWERS, management));
+/**
+ * Seats a set of people takes: everyone active who signs in, except up to FREE_VIEWERS management
+ * people, plus the shared seats of workers without a login (CREW_PER_SEAT to a seat).
+ */
+export const seatsTaken = (active: number, management: number, crew = 0) => Math.max(0, active - Math.min(FREE_VIEWERS, management)) + crewSeats(crew);
 
 /** Active people, how many are management, the seats they take, and the smallest plan that fits them. */
 export async function headcount(tx: Tx, companyId: string) {
-  const rows = await tx.select({ role: memberships.role }).from(memberships).where(and(eq(memberships.companyId, companyId), eq(memberships.status, 'active')));
+  const rows = await tx
+    .select({ role: memberships.role, email: users.email })
+    .from(memberships)
+    .innerJoin(users, eq(users.id, memberships.userId))
+    .where(and(eq(memberships.companyId, companyId), eq(memberships.status, 'active')));
+  const crew = rows.filter((r) => isNoLogin(r.email)).length;
   const management = rows.filter((r) => r.role === 'management').length;
-  const used = seatsTaken(rows.length, management);
-  return { active: rows.length, management, used, billable: Math.max(MIN_SEATS, used) };
+  const login = rows.length - crew;
+  const used = seatsTaken(login, management, crew);
+  return { active: rows.length, login, crew, management, used, billable: Math.max(MIN_SEATS, used) };
 }
 
 /** A Razorpay plan for an amount per cycle, created once and reused by its key. */

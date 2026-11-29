@@ -502,7 +502,7 @@ export async function addWorker(tx: Tx, ctx: ActionContext, raw: z.input<typeof 
   const lead = crewOf(ctx, input.of);
   const allowed = lead === ctx.membershipId ? await canAddWorkers(tx, ctx) : isAdmin(ctx);
   if (!allowed) throw new Error('Your company admin adds new workers. Ask them to add this person to your crew.');
-  await assertCanAddPerson(tx, ctx, 'employee');
+  await assertCanAddPerson(tx, ctx, { role: 'employee', noLogin: !input.email });
 
   let userId: string;
   if (input.email) {
@@ -565,6 +565,8 @@ export async function giveLogin(tx: Tx, ctx: ActionContext, raw: z.input<typeof 
   if (!isNoLogin(m.email)) throw new Error(`${m.name} already has a login.`);
   const [taken] = await tx.select({ id: users.id }).from(users).where(eq(users.email, input.email));
   if (taken) throw new Error('That email already belongs to someone in SteelConnect360.');
+  // With a login they take a full seat instead of a shared one.
+  await assertCanAddPerson(tx, ctx, { role: 'employee', fromNoLogin: true });
   await tx.update(users).set({ email: input.email, workosUserId: `invited|${input.email}` }).where(eq(users.id, m.userId));
   await audit(tx, {
     companyId: ctx.companyId,

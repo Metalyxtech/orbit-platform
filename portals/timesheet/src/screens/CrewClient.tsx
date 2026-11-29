@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { Button, ConfirmDialog, EmptyState, Field, StatusChip, Toggle, TopBar, useToast } from '@orbit/ui';
 import { addWorkerAction, giveLoginAction, saveCrewAction, setCrewSettingsAction, submitCrewAction } from '../actions';
+import { CREW_PER_SEAT } from '@orbit/core/no-login';
 import { computeTotals, round2 } from '../calc';
 import type { CrewSubmitResult, CrewView, CrewWorker } from '../server';
 
@@ -539,7 +540,7 @@ export function CrewClient({ view }: { view: CrewView }) {
             <input className="o-input" type="email" value={worker.email} maxLength={200} onChange={(e) => setWorker({ ...worker, email: e.target.value })} />
           </Field>
           <p className="muted" style={{ margin: 0, fontSize: 12 }}>
-            They join {view.lead.mine ? 'your' : `${view.lead.name}’s`} crew with the Timesheet portal. Each worker counts as a person on your company’s plan.
+            They join {view.lead.mine ? 'your' : `${view.lead.name}’s`} crew with the Timesheet portal. Workers without a login cost less: {CREW_PER_SEAT} of them share one seat on your company’s plan.
           </p>
         </div>
       </ConfirmDialog>

@@ -84,6 +84,9 @@ export async function billingStateFor(tx: Tx, companyId: string) {
     /** Smallest number of seats that fits today's people (never below the minimum). */
     billable: people.billable,
     managementPeople: people.management,
+    /** People who sign in, and workers without a login (they share seats, CREW_PER_SEAT to a seat). */
+    loginPeople: people.login,
+    crewPeople: people.crew,
     /** What the current standard plan charges each cycle, extra seats included (null: trial or custom plan). */
     price: plan && cycle ? priceFor(plan.bundle, plan.tier, cycle, settings.currency, seats ?? undefined) : null,
     cycle,
@@ -120,14 +123,25 @@ export const SEATS_FULL = 'Buy more seats in Plan and billing, or remove someone
  * not allowed. On a per-user plan the person needs a free seat, unless they are one of the free
  * management viewers.
  */
-export async function assertWithinPlan(tx: Tx, ctx: SessionContext, what: 'user' | 'portal', portal?: string, role?: string) {
+export async function assertWithinPlan(
+  tx: Tx,
+  ctx: SessionContext,
+  what: 'user' | 'portal',
+  portal?: string,
+  role?: string,
+  /** noLogin: the new person is a worker without a login. fromNoLogin: a worker without a login is given one. */
+  kind: { noLogin?: boolean; fromNoLogin?: boolean } = {},
+) {
   const s = await billingState(tx, ctx);
   if (!s.usable) throw new Error('Your SteelConnect360 plan has ended. Choose a plan in Plan and billing to keep adding people and portals.');
   if (what === 'user' && s.perUser && s.seats !== null && (s.status === 'active' || s.status === 'past_due')) {
-    const after = seatsTaken(s.usage.users + 1, s.managementPeople + (role === 'management' ? 1 : 0));
+    const login = s.loginPeople + (kind.noLogin ? 0 : 1);
+    const crew = s.crewPeople + (kind.noLogin ? 1 : 0) - (kind.fromNoLogin ? 1 : 0);
+    const after = seatsTaken(login, s.managementPeople + (role === 'management' ? 1 : 0), crew);
     if (after > s.seats) throw new Error(`All ${s.seats} seats are in use. ${SEATS_FULL}`);
   }
-  if (what === 'user' && s.usage.users >= s.limits.users) throw new Error(`Your plan includes ${s.limits.users} people. Upgrade in Plan and billing to add more.`);
+  // Giving a worker a login adds no one, so the people limit does not apply.
+  if (what === 'user' && !kind.fromNoLogin && s.usage.users >= s.limits.users) throw new Error(`Your plan includes ${s.limits.users} people. Upgrade in Plan and billing to add more.`);
   if (what === 'portal' && portal && !s.limits.portals.includes(portal)) {
     throw new Error(`Your ${s.planName ?? ''} plan does not include this portal. Switch to a plan with it in Plan and billing.`);
   }

@@ -20,7 +20,7 @@ export function registerSubscriptionGate() {
 
 /** Portals that add people (a supervisor adding a worker to their crew) use the plan's people and seat limits. */
 export function registerPersonLimitGate() {
-  registerPersonGate(async (tx, ctx, role) => {
-    await assertWithinPlan(tx, ctx, 'user', undefined, role);
+  registerPersonGate(async (tx, ctx, who) => {
+    await assertWithinPlan(tx, ctx, 'user', undefined, who.role, { noLogin: who.noLogin, fromNoLogin: who.fromNoLogin });
   });
 }

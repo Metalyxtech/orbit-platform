@@ -433,7 +433,12 @@ export function SeatCalculator({
             per {c.per} · {taxNote(currency)}
           </span>
         </div>
-        {c.months > 1 && <p className="faint" style={{ fontSize: 12, margin: '4px 0 0' }}>That is {m(roundMoney(q.total / c.months / q.seats, currency))} per person per month.</p>}
+        {c.months > 1 && (
+          <p className="faint" style={{ fontSize: 12, margin: '4px 0 0' }}>
+            That is {m(roundMoney(q.total / c.months / q.seats, currency))} per seat
+            {cq.crew > 0 && <> and {m(roundMoney(cq.total / c.months / cq.crew, currency))} per crew member</>} a month.
+          </p>
+        )}
         <div className="b-cta" style={{ marginTop: 14 }}>
           {action}
         </div>

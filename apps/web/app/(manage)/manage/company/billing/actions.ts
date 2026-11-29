@@ -2,7 +2,7 @@
 import { revalidatePath } from 'next/cache';
 import { runAction } from '@orbit/core/next';
 import { startCustomCheckout } from '@/billing/custom-checkout';
-import { confirmSeatsCheckout, startSeatsCheckout } from '@/billing/extra-seats';
+import { confirmCrewCheckout, confirmSeatsCheckout, startCrewCheckout, startSeatsCheckout } from '@/billing/extra-seats';
 import { cancelPlan, confirmCheckout, startCheckout } from '@/billing/state';
 
 type In<F> = F extends (tx: never, ctx: never, input: infer I) => unknown ? I : never;
@@ -28,6 +28,14 @@ export async function startSeatsCheckoutAction(input: { add: number }) {
 }
 export async function confirmSeatsCheckoutAction(input: In<typeof confirmSeatsCheckout>) {
   const res = await runAction((tx, ctx) => confirmSeatsCheckout(tx, ctx, input), { always: true });
+  revalidatePath('/manage', 'layout');
+  return res;
+}
+export async function startCrewCheckoutAction(input: { add: number }) {
+  return runAction((tx, ctx) => startCrewCheckout(tx, ctx, input), { always: true });
+}
+export async function confirmCrewCheckoutAction(input: In<typeof confirmCrewCheckout>) {
+  const res = await runAction((tx, ctx) => confirmCrewCheckout(tx, ctx, input), { always: true });
   revalidatePath('/manage', 'layout');
   return res;
 }

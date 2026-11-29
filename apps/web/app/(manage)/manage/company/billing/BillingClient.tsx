@@ -3,9 +3,9 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Button, Chip, ConfirmDialog, DataTable, EmptyState, useToast } from '@orbit/ui';
 import { BundlePicker, CycleSwitch, SeatCalculator, seatRules, trustFor } from '@/billing/PlanCards';
-import { CREW_PER_SEAT, FREE_VIEWERS, bundleFor, crewSeats, bundleName as nameOfBundle, currencyWords, cycleOf, extraSeatsQuote, money, planOf, portalName, portalsOutside, seatQuote, taxNote, type Bundle, type Cycle } from '@/billing/plans';
+import { CREW_PRICE, FREE_VIEWERS, bundleFor, crewQuote, extraCrewQuote, roundMoney, bundleName as nameOfBundle, currencyWords, cycleOf, extraSeatsQuote, money, planOf, portalName, portalsOutside, seatQuote, taxNote, type Bundle, type Cycle } from '@/billing/plans';
 import type { BillingState } from '@/billing/state';
-import { cancelPlanAction, confirmCheckoutAction, confirmSeatsCheckoutAction, startCheckoutAction, startCustomCheckoutAction, startSeatsCheckoutAction } from './actions';
+import { cancelPlanAction, confirmCheckoutAction, confirmCrewCheckoutAction, confirmSeatsCheckoutAction, startCheckoutAction, startCrewCheckoutAction, startCustomCheckoutAction, startSeatsCheckoutAction } from './actions';
 
 type CustomDeal = { label: string; monthlyPrice: number | null; yearlyPrice: number | null; maxUsers: number | null; credit: number; installment: number | null };
 type CustomCycle = 'monthly' | 'yearly' | 'yearly_monthly';
@@ -37,6 +37,8 @@ const EVENT: Record<string, string> = {
   'payment.failed': 'Payment failed',
   'seats.checkout_started': 'Extra seats: checkout started',
   'seats.added': 'Extra seats bought',
+  'crew.checkout_started': 'Crew places: checkout started',
+  'crew.added': 'Crew places bought',
 };
 
 function loadCheckout(): Promise<boolean> {
@@ -97,17 +99,17 @@ export function BillingClient({
   // Seats to buy: at least everyone who needs one today; more leaves room to add people later.
   const [seats, setSeats] = useState(Math.max(state.billable, state.seats ?? state.billable));
   const quote = seatQuote(bundle, seats, cycle, cur);
+  // Crew places (workers without a login): at least the crew the company has today.
+  const [crew, setCrew] = useState(Math.max(state.crewPeople, state.crewPlaces ?? state.crewPeople));
+  const crewQ = crewQuote(crew, cycle, cur);
+  const total = roundMoney(quote.total + crewQ.total, cur);
   const bundleName = nameOfBundle(bundle, companyType);
-  const onThisPlan = paid && !state.cancelAtPeriodEnd && state.plan === `${bundle}_users` && state.cycle === cycle && state.seats === quote.seats;
+  const onThisPlan = paid && !state.cancelAtPeriodEnd && state.plan === `${bundle}_users` && state.cycle === cycle && state.seats === quote.seats && (state.crewPlaces ?? 0) === crewQ.crew;
   const freeViewers = Math.min(FREE_VIEWERS, state.managementPeople);
   const peopleNote = (
     <>
       {state.seatsUsed} {state.seatsUsed === 1 ? 'seat is' : 'seats are'} needed today
-      {freeViewers ? ` (${freeViewers} management ${freeViewers === 1 ? 'viewer' : 'viewers'} free)` : ''}
-      {state.crewPeople
-        ? `, including ${state.crewPeople} ${state.crewPeople === 1 ? 'worker' : 'workers'} without a login on ${crewSeats(state.crewPeople)} shared ${crewSeats(state.crewPeople) === 1 ? 'seat' : 'seats'} (${CREW_PER_SEAT} to a seat)`
-        : ''}
-      . Buy more to leave room for new people. When someone leaves, their seat
+      {freeViewers ? ` (${freeViewers} management ${freeViewers === 1 ? 'viewer' : 'viewers'} free)` : ''}. Buy more to leave room for new people. When someone leaves, their seat
       stays yours to give to someone else.
     </>
   );
@@ -118,10 +120,14 @@ export function BillingClient({
   const extra = canBuySeats
     ? extraSeatsQuote(state.bundle as Bundle, state.seats!, addSeats, state.cycle as Cycle, cur, new Date(state.currentPeriodEnd!))
     : null;
+  // More crew places on the current plan, bought the same way.
+  const [addCrew, setAddCrew] = useState(10);
+  const freeCrew = state.crewPlaces !== null ? Math.max(0, state.crewPlaces - state.crewPeople) : 0;
+  const extraCrew = canBuySeats && state.crewPlaces !== null ? extraCrewQuote(state.crewPlaces, addCrew, state.cycle as Cycle, cur, new Date(state.currentPeriodEnd!)) : null;
 
   function pay(b: Bundle = bundle, c: Cycle = cycle) {
     setPick(false);
-    return run(() => startCheckoutAction({ bundle: b, cycle: c, seats: quote.seats }), async (r) => {
+    return run(() => startCheckoutAction({ bundle: b, cycle: c, seats: quote.seats, crew: crewQ.crew }), async (r) => {
       const done = await confirmCheckoutAction(r);
       if (!done.ok) return done;
       const paused = done.data.paused.length ? ` ${done.data.paused.join(' and ')} is paused; your data is kept.` : '';
@@ -134,6 +140,13 @@ export function BillingClient({
     return run(() => startSeatsCheckoutAction({ add: addSeats }), async (r) => {
       const done = await confirmSeatsCheckoutAction(r);
       return done.ok ? { ok: true as const, text: ` You now have ${(state.seats ?? 0) + done.data.seats} seats.` } : done;
+    });
+  }
+
+  function buyCrew() {
+    return run(() => startCrewCheckoutAction({ add: addCrew }), async (r) => {
+      const done = await confirmCrewCheckoutAction(r);
+      return done.ok ? { ok: true as const, text: ` You now have ${(state.crewPlaces ?? 0) + done.data.crew} crew places.` } : done;
     });
   }
 
@@ -226,7 +239,7 @@ export function BillingClient({
             {state.status === 'active' &&
               (state.cancelAtPeriodEnd
                 ? `${planLabel}, ${cycleText}. Ends on ${date(state.currentPeriodEnd)}; it will not renew.`
-                : `${planLabel}, ${cycleText}${state.perUser && state.seats ? `, ${state.seats} seats` : ''}${planPrice ? `, ${m(planPrice)}${tax}` : ''}. Renews on ${date(state.currentPeriodEnd)}.`)}
+                : `${planLabel}, ${cycleText}${state.perUser && state.seats ? `, ${state.seats} seats` : ''}${state.crewPlaces ? `, ${state.crewPlaces} crew places` : ''}${planPrice ? `, ${m(planPrice)}${tax}` : ''}. Renews on ${date(state.currentPeriodEnd)}.`)}
             {state.status === 'past_due' && 'Razorpay could not take the last payment and is retrying. Update your payment method from the link Razorpay emailed you.'}
             {state.status === 'cancelled' && 'Your subscription has ended. Choose a plan to continue.'}
           </p>
@@ -242,6 +255,14 @@ export function BillingClient({
               <span>Seats</span>
               <strong>
                 {state.seatsUsed} of {state.seats}
+              </strong>
+            </div>
+          )}
+          {state.perUser && state.crewPlaces !== null && (state.crewPlaces > 0 || state.crewPeople > 0) && (
+            <div>
+              <span>Crew places</span>
+              <strong>
+                {state.crewPeople} of {state.crewPlaces}
               </strong>
             </div>
           )}
@@ -285,6 +306,44 @@ export function BillingClient({
             </div>
             <Button variant="primary" disabled={busy} onClick={() => void buySeats()}>
               Buy {addSeats} {addSeats === 1 ? 'seat' : 'seats'}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {canBuySeats && extraCrew && (
+        <div className="o-panel">
+          <div className="o-panel-head">
+            <h2>Crew places</h2>
+            <Chip tone={freeCrew ? 'ok' : state.crewPlaces ? 'warn' : 'grey'}>{freeCrew ? `${freeCrew} free` : state.crewPlaces ? 'All in use' : 'None yet'}</Chip>
+          </div>
+          <p className="muted" style={{ fontSize: 13, margin: '0 0 12px' }}>
+            {state.crewPeople} of {state.crewPlaces} crew places in use{state.extraCrew ? ` (${state.extraCrew} bought later)` : ''}. Each worker without a login needs one, at{' '}
+            {m(CREW_PRICE[cur])} a month. Supervisors add them on the crew sheet and enter their hours.
+          </p>
+          <div className="o-row" style={{ gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+            <label className="o-field" style={{ margin: 0 }}>
+              More crew places
+              <input
+                className="o-input"
+                type="number"
+                min={1}
+                max={5000}
+                value={addCrew}
+                onChange={(e) => setAddCrew(Math.max(1, Math.min(5000, Math.floor(Number(e.target.value) || 1))))}
+                style={{ width: 110 }}
+              />
+            </label>
+            <div style={{ fontSize: 13 }}>
+              <strong>
+                {m(extraCrew.dueNow)}
+                {tax}
+              </strong>{' '}
+              now for the {extraCrew.daysLeft} days left until {date(state.currentPeriodEnd)}, then {m(extraCrew.perCycle)}
+              {tax} per {cycleOf(state.cycle!).per} with your plan.
+            </div>
+            <Button variant="primary" disabled={busy} onClick={() => void buyCrew()}>
+              Buy {addCrew} crew {addCrew === 1 ? 'place' : 'places'}
             </Button>
           </div>
         </div>
@@ -365,6 +424,15 @@ export function BillingClient({
           onSeats={(n) => setSeats(Math.max(state.billable, n))}
           minSeats={state.billable}
           peopleNote={peopleNote}
+          crew={crew}
+          onCrew={(n) => setCrew(Math.max(state.crewPeople, n))}
+          minCrew={state.crewPeople}
+          crewNote={
+            <>
+              <strong>{m(CREW_PRICE[cur])}</strong> per crew member / month, for workers without a login (their supervisor enters their hours).
+              {state.crewPeople ? ` You have ${state.crewPeople} today.` : ' Leave at 0 if you have none.'}
+            </>
+          }
           action={
             onThisPlan ? (
               <Button block disabled>
@@ -372,7 +440,7 @@ export function BillingClient({
               </Button>
             ) : (
               <Button block variant="primary" disabled={busy} onClick={() => setPick(true)}>
-                {paid ? `Switch to ${bundleName}` : `Subscribe: ${m(quote.total)} per ${cycleOf(cycle).per}`}
+                {paid ? `Switch to ${bundleName}` : `Subscribe: ${m(total)} per ${cycleOf(cycle).per}`}
               </Button>
             )
           }
@@ -423,8 +491,8 @@ export function BillingClient({
         onCancel={() => setPick(false)}
         onConfirm={() => void pay()}
       >
-        {m(quote.total)}
-        {tax} per {cycleOf(cycle).per}, for {quote.seats} seats.
+        {m(total)}
+        {tax} per {cycleOf(cycle).per}, for {quote.seats} seats{crewQ.crew ? ` and ${crewQ.crew} crew places` : ''}.
         {state.status === 'trial' && state.trialDaysLeft > 0
           ? ` Your ${cur === 'INR' ? 'card or UPI' : 'card'} is set up now; the first charge is on ${date(state.trialEndsAt)} when the trial ends.`
           : paid && state.currentPeriodEnd && new Date(state.currentPeriodEnd).getTime() > Date.now()

@@ -2,8 +2,8 @@ import { and, desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { audit, companyIndustry, type ActionContext, type SessionContext } from '@orbit/core';
 import { billingEvents, companies, companyBilling, companyPortals, companySubscriptions, memberships, type Tx } from '@orbit/db';
-import { BILLING_LAUNCH, CYCLES, isBundle, TRIAL_DAYS, TRIAL_LIMITS, asCurrency, cycleOf, planId, planNameFor, planOf, portalName, priceFor, type Bundle, type Currency, type Cycle } from './plans';
-import { endSeatAddons, headcount, readSeats, seatPlanId, seatsTaken, writeMainSeats } from './seats';
+import { BILLING_LAUNCH, CYCLES, crewQuote, isBundle, TRIAL_DAYS, TRIAL_LIMITS, asCurrency, cycleOf, planId, planNameFor, planOf, portalName, priceFor, type Bundle, type Currency, type Cycle } from './plans';
+import { endCrewAddons, endSeatAddons, headcount, readCrew, readSeats, seatPlanId, seatsTaken, writeMainCrew, writeMainSeats } from './seats';
 import { fitPortalsToPlan } from './portals';
 import { getCustomPlan } from '../custom/plan';
 import { markCreditUsed } from '../custom/plan';
@@ -63,6 +63,9 @@ export async function billingStateFor(tx: Tx, companyId: string) {
   const people = await headcount(tx, companyId);
   const bought = plan?.perUser ? await readSeats(tx, companyId) : { main: null, extra: 0, addons: [] };
   const seats = plan?.perUser ? (bought.main ?? people.billable) + bought.extra : null;
+  // Crew places (workers without a login) are bought as their own number next to the seats.
+  const crewBought = plan?.perUser ? await readCrew(tx, companyId) : { main: null, extra: 0, addons: [] };
+  const crewPlaces = plan?.perUser ? (crewBought.main ?? 0) + crewBought.extra : null;
   const cycle = (sub?.cycle as Cycle | undefined) ?? null;
   return {
     status,
@@ -84,11 +87,14 @@ export async function billingStateFor(tx: Tx, companyId: string) {
     /** Smallest number of seats that fits today's people (never below the minimum). */
     billable: people.billable,
     managementPeople: people.management,
-    /** People who sign in, and workers without a login (they share seats, CREW_PER_SEAT to a seat). */
+    /** People who sign in (they take seats), and workers without a login (they take crew places). */
     loginPeople: people.login,
     crewPeople: people.crew,
+    /** Crew places paid for (per-user plans): the main subscription's plus those bought later. */
+    crewPlaces,
+    extraCrew: crewBought.extra,
     /** What the current standard plan charges each cycle, extra seats included (null: trial or custom plan). */
-    price: plan && cycle ? priceFor(plan.bundle, plan.tier, cycle, settings.currency, seats ?? undefined) : null,
+    price: plan && cycle ? roundMoneyTotal(priceFor(plan.bundle, plan.tier, cycle, settings.currency, seats ?? undefined), crewQuote(crewPlaces ?? 0, cycle, settings.currency).total) : null,
     cycle,
     razorpayStatus: sub?.status ?? null,
     trialEndsAt: trialEnds.toISOString(),
@@ -115,6 +121,9 @@ export async function seatNote(tx: Tx, companyId: string) {
   }
 }
 
+/** The message shown when every crew place is taken. */
+export const CREW_FULL = 'Buy crew places in Plan and billing (each worker without a login needs one).';
+
 /** The message shown when every seat is taken. */
 export const SEATS_FULL = 'Buy more seats in Plan and billing, or remove someone to free a seat.';
 
@@ -135,15 +144,33 @@ export async function assertWithinPlan(
   const s = await billingState(tx, ctx);
   if (!s.usable) throw new Error('Your SteelConnect360 plan has ended. Choose a plan in Plan and billing to keep adding people and portals.');
   if (what === 'user' && s.perUser && s.seats !== null && (s.status === 'active' || s.status === 'past_due')) {
-    const login = s.loginPeople + (kind.noLogin ? 0 : 1);
-    const crew = s.crewPeople + (kind.noLogin ? 1 : 0) - (kind.fromNoLogin ? 1 : 0);
-    const after = seatsTaken(login, s.managementPeople + (role === 'management' ? 1 : 0), crew);
-    if (after > s.seats) throw new Error(`All ${s.seats} seats are in use. ${SEATS_FULL}`);
+    if (kind.noLogin) {
+      // A worker without a login takes a crew place, not a seat.
+      const places = s.crewPlaces ?? 0;
+      if (s.crewPeople + 1 > places) throw new Error(places ? `All ${places} crew places are in use. ${CREW_FULL}` : `Your plan has no crew places yet. ${CREW_FULL}`);
+    } else {
+      // Giving a worker a login moves them from a crew place to a seat.
+      const after = seatsTaken(s.loginPeople + 1, s.managementPeople + (role === 'management' ? 1 : 0));
+      if (after > s.seats) throw new Error(`All ${s.seats} seats are in use. ${SEATS_FULL}`);
+    }
   }
   // Giving a worker a login adds no one, so the people limit does not apply.
   if (what === 'user' && !kind.fromNoLogin && s.usage.users >= s.limits.users) throw new Error(`Your plan includes ${s.limits.users} people. Upgrade in Plan and billing to add more.`);
   if (what === 'portal' && portal && !s.limits.portals.includes(portal)) {
     throw new Error(`Your ${s.planName ?? ''} plan does not include this portal. Switch to a plan with it in Plan and billing.`);
+  }
+}
+
+/** Plan price plus crew places, kept to whole cents or rupees. */
+const roundMoneyTotal = (a: number, b: number) => Math.round((a + b) * 100) / 100;
+
+/** True once migration 0042 (crew places) has run. */
+async function crewReady(tx: Tx, companyId: string) {
+  try {
+    await tx.transaction((sp) => sp.execute(sql`select 1 from subscription_crew where company_id = ${companyId} limit 1`));
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -157,6 +184,8 @@ const startInput = z.object({
   cycle: z.enum(CYCLES.map((c) => c.id) as [Cycle, ...Cycle[]]),
   /** Seats to buy; at least the people in the company today (and the minimum). */
   seats: z.number().int().min(1).max(100_000).optional(),
+  /** Crew places to buy (workers without a login); at least the crew in the company today. */
+  crew: z.number().int().min(0).max(100_000).optional(),
 });
 
 /**
@@ -171,13 +200,15 @@ export async function startCheckout(tx: Tx, ctx: ActionContext, raw: z.input<typ
   const currency = state.currency;
   const id = planId(input.bundle, 'users');
   const plan = planOf(id)!;
-  const { billable } = await headcount(tx, ctx.companyId);
+  const { billable, crew: crewNow } = await headcount(tx, ctx.companyId);
   const seats = Math.max(billable, input.seats ?? state.seats ?? billable);
+  const crew = Math.max(crewNow, input.crew ?? state.crewPlaces ?? crewNow);
   // A plan without a portal the company uses is allowed: that portal is paused once payment is confirmed.
-  if (state.status === 'active' && !state.cancelAtPeriodEnd && state.plan === id && state.cycle === input.cycle && state.seats === seats) {
+  if (state.status === 'active' && !state.cancelAtPeriodEnd && state.plan === id && state.cycle === input.cycle && state.seats === seats && (state.crewPlaces ?? 0) === crew) {
     throw new Error('You are already on this plan.');
   }
-  const rzPlan = await seatPlanId(tx, input.bundle, seats, input.cycle, currency);
+  if (crew > 0 && !(await crewReady(tx, ctx.companyId))) throw new Error('Crew places switch on after the latest database update. Ask SteelConnect360, or choose 0 crew places for now.');
+  const rzPlan = await seatPlanId(tx, input.bundle, seats, input.cycle, currency, crew);
   // First charge after the trial or after the period already paid for; the current plan is untouched until payment.
   const { startAt, paidUntil, replaces } = await switchTiming(tx, ctx.companyId, state);
   const sub = await rz.createSubscription({
@@ -186,9 +217,9 @@ export async function startCheckout(tx: Tx, ctx: ActionContext, raw: z.input<typ
     notes: { company_id: ctx.companyId, company: ctx.companyName, plan: id, cycle: input.cycle, currency },
     startAt,
   });
-  const amount = priceFor(input.bundle, 'users', input.cycle, currency, seats);
-  await recordCheckout(tx, ctx.companyId, sub.id, Math.round(amount * 100), { plan: id, cycle: input.cycle, currency, replaces, seats });
-  return { subscriptionId: sub.id, keyId: await rz.publicKeyId(), planName: `${planNameFor(id, state.companyType) ?? plan.name}, ${seats} seats`, amount, currency, cycle: cycleOf(input.cycle).label, email: ctx.email, name: ctx.name, paidUntil };
+  const amount = roundMoneyTotal(priceFor(input.bundle, 'users', input.cycle, currency, seats), crewQuote(crew, input.cycle, currency).total);
+  await recordCheckout(tx, ctx.companyId, sub.id, Math.round(amount * 100), { plan: id, cycle: input.cycle, currency, replaces, seats, crew });
+  return { subscriptionId: sub.id, keyId: await rz.publicKeyId(), planName: `${planNameFor(id, state.companyType) ?? plan.name}, ${seats} seats${crew ? `, ${crew} crew` : ''}`, amount, currency, cycle: cycleOf(input.cycle).label, email: ctx.email, name: ctx.name, paidUntil };
 }
 
 const confirmInput = z.object({ paymentId: z.string().min(5).max(80), subscriptionId: z.string().min(5).max(80), signature: z.string().min(10).max(200) });
@@ -235,6 +266,9 @@ async function finishCheckout(tx: Tx, actor: BillingActor, subId: string, sub: P
   if (sub.seats) {
     await writeMainSeats(tx, actor.companyId, sub.seats);
     await endSeatAddons(tx, actor.companyId);
+    // The new plan also pays for its crew places; crew places bought on the old plan stop too.
+    await writeMainCrew(tx, actor.companyId, sub.crew ?? 0);
+    await endCrewAddons(tx, actor.companyId);
   }
   if (sub.credit) await markCreditUsed(tx, actor.companyId);
   const fit = await fitPortalsToPlan(tx, actor, sub.plan);
@@ -279,6 +313,7 @@ export async function cancelPlan(tx: Tx, ctx: ActionContext) {
   await tx.update(companySubscriptions).set({ cancelAtPeriodEnd: true, status: live.status === 'cancelled' ? 'cancelled' : sub.status, updatedAt: new Date() }).where(eq(companySubscriptions.companyId, ctx.companyId));
   // Extra seats stop with the plan; they count until Razorpay reports them ended.
   await endSeatAddons(tx, ctx.companyId, false);
+  await endCrewAddons(tx, ctx.companyId, false);
   await tx.insert(billingEvents).values({ companyId: ctx.companyId, type: 'subscription.cancel_requested', razorpayId: sub.razorpaySubscriptionId });
   await audit(tx, { companyId: ctx.companyId, actorId: ctx.membershipId, action: 'billing.cancel', entity: 'company_subscriptions', entityId: ctx.companyId, data: { summary: ['Subscription set to end at the end of the paid period'] }, requestId: ctx.requestId });
   return { ok: true as const };

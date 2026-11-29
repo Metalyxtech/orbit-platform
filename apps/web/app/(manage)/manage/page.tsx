@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSession, query } from '@orbit/core/next';
-import { DataTable } from '@orbit/ui';
+import { DataTable, Icon, menuIcon } from '@orbit/ui';
 import { inboxItems } from '@/inbox';
 import { CompanyGlance } from '@/management/CompanyGlance';
 import { companyGlance } from '@/management/glance';
@@ -26,18 +26,55 @@ export default async function Overview() {
   }));
   const glance = await query(async (tx, ctx) => companyGlance(tx, ctx, d.portals));
   const unread = d.inbox.data.filter((m) => !m.readAt);
+  const urgent = d.tasks.filter((t) => t.urgent).length;
+  const late = glance.rows.reduce((n, r) => n + r.late, 0);
+  const lateIn = glance.rows.find((r) => r.late > 0);
+  const things = [d.tasks.length > 0, late > 0, unread.length > 0].filter(Boolean).length;
+  const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: s.ctx.timezone });
   return (
     <>
       <header className="o-top">
         <strong>Overview</strong>
       </header>
       <div className="o-page">
-        <div>
-          <h1>Hello, {d.name}</h1>
-          <p className="muted" style={{ fontSize: 12, margin: '4px 0 0' }}>
-            {d.company} at a glance, across every portal.
-          </p>
-        </div>
+        {/* Needs you today: the three things a manager acts on, each one click from the work. */}
+        <section className="o-today" aria-label="Needs you today">
+          <div className="o-today-hello">
+            <span className="date">{today}</span>
+            <h1>Hello, {d.name}</h1>
+            <p>
+              {things === 0
+                ? `You are all caught up. ${d.company} at a glance below.`
+                : `${things} ${things === 1 ? 'thing needs' : 'things need'} you today. ${d.company} at a glance below.`}
+            </p>
+          </div>
+          <div className="o-today-list">
+            <Link className={`o-today-item ${urgent || d.tasks.length ? 'hot' : 'clear'}`} href="/manage/approvals">
+              <span className="n">{d.tasks.length}</span>
+              <span className="t">Waiting for your approval</span>
+              <span className="s">{d.tasks.length ? (urgent ? `${urgent} need action now` : 'Oldest first') : 'Nothing waiting'}</span>
+              <span className="o-today-go">
+                Open approvals <Icon name="right" size={14} />
+              </span>
+            </Link>
+            <Link className={`o-today-item ${late ? 'hot' : 'clear'}`} href={lateIn ? `/manage/${lateIn.portal}` : '/manage'}>
+              <span className="n">{late}</span>
+              <span className="t">Past their date</span>
+              <span className="s">{late ? `Most in ${lateIn?.name ?? 'one portal'}` : 'Everything on time'}</span>
+              <span className="o-today-go">
+                {late ? 'See what is late' : 'View portals'} <Icon name="right" size={14} />
+              </span>
+            </Link>
+            <Link className={`o-today-item ${unread.length ? 'hot' : 'clear'}`} href="/manage/messages">
+              <span className="n">{unread.length}</span>
+              <span className="t">Unread messages</span>
+              <span className="s">{unread.length ? `From ${unread[0].otherName}${unread.length > 1 ? ' and others' : ''}` : 'Inbox read'}</span>
+              <span className="o-today-go">
+                Open messages <Icon name="right" size={14} />
+              </span>
+            </Link>
+          </div>
+        </section>
         <CompanyGlance labels={glance.labels} rows={glance.rows} waiting={d.tasks.length} />
         <div className="o-half">
           <div className="o-panel flush">
@@ -82,8 +119,12 @@ export default async function Overview() {
           const Headline = mod.overview ?? mod.headline;
           return (
             <section key={p} className="o-stack" style={{ gap: 12 }}>
-              <div className="o-row" style={{ justifyContent: 'space-between' }}>
-                <h2 style={{ margin: 0 }}>{portalModules[p].manifest.name}</h2>
+              <div className="o-sec-title">
+                <span className="o-sec-ico" aria-hidden>
+                  <Icon name={menuIcon(portalModules[p].manifest.name)} size={16} />
+                </span>
+                <h2>{portalModules[p].manifest.name}</h2>
+                <span className="rule" />
                 <Link className="o-btn small" href={`/manage/${p}`}>
                   Open details
                 </Link>

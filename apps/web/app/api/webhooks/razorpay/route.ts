@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { getDb } from '@orbit/core/next';
 import { billingEvents, withTenant } from '@orbit/db';
-import { applySeatAddonEvent } from '@/billing/extra-seats';
+import { applyCrewAddonEvent, applySeatAddonEvent } from '@/billing/extra-seats';
 import { adoptPaidCheckout, applyRazorpay } from '@/billing/state';
 import { verifyWebhookSignature, type RzSubscription } from '@/billing/razorpay';
 
@@ -28,8 +28,9 @@ export async function POST(req: NextRequest) {
   if (!sub || !companyId || !UUID.test(companyId)) return NextResponse.json({ ok: true, ignored: true });
   const db = await getDb();
   await withTenant(db, { companyId, userId: SYSTEM_USER }, async (tx) => {
-    // Extra seats are their own subscriptions; everything else is the company's main subscription.
+    // Extra seats and extra crew places are their own subscriptions; everything else is the company's main subscription.
     if (sub.notes?.kind === 'seats') await applySeatAddonEvent(tx, companyId, sub);
+    else if (sub.notes?.kind === 'crew') await applyCrewAddonEvent(tx, companyId, sub);
     else {
       await applyRazorpay(tx, companyId, sub);
       // Paid, but the customer closed the window before coming back: finish the switch here.

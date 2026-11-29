@@ -15,10 +15,10 @@ export function CompanyGlance({ labels, rows, waiting }: { labels: string[]; row
     <section className="o-stack" style={{ gap: 16 }}>
       <KpiStrip
         items={[
-          { value: String(open), label: rows.length === 1 ? `${rows[0].unit[0].toUpperCase()}${rows[0].unit.slice(1)}` : 'Open items, all portals' },
-          { value: String(late), label: 'Past their date', tone: late ? 'hivis' : undefined },
-          { value: String(waiting), label: 'Waiting for you', tone: waiting ? 'hivis' : undefined },
-          { value: String(thisMonth), label: 'Started this month' },
+          { value: String(open), label: rows.length === 1 ? `${rows[0].unit[0].toUpperCase()}${rows[0].unit.slice(1)}` : 'Open items, all portals', icon: 'folder', tone: 'steel' },
+          { value: String(late), label: 'Past their date', tone: late ? 'hivis' : 'ok', icon: 'clock', hint: late ? 'Follow up first' : 'All on time' },
+          { value: String(waiting), label: 'Waiting for you', tone: waiting ? 'hivis' : 'ok', icon: 'inbox', href: '/manage/approvals', hint: waiting ? 'Open your approvals' : 'Up to date' },
+          { value: String(thisMonth), label: 'Started this month', icon: 'trend' },
         ]}
       />
       <div className="o-chart-grid">

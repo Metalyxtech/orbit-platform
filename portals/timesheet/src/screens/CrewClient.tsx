@@ -3,10 +3,9 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { Button, ConfirmDialog, EmptyState, Field, StatusChip, Toggle, TopBar, useToast } from '@orbit/ui';
-import { addWorkerAction, giveLoginAction, saveCrewAction, setCrewSettingsAction, submitCrewAction } from '../actions';
-import { CREW_PER_SEAT } from '@orbit/core/no-login';
+import { addWorkerAction, findWorkersAction, giveLoginAction, linkWorkerAction, saveCrewAction, setCrewSettingsAction, submitCrewAction, unlinkWorkerAction } from '../actions';
 import { computeTotals, round2 } from '../calc';
-import type { CrewSubmitResult, CrewView, CrewWorker } from '../server';
+import type { CrewSubmitResult, CrewView, CrewWorker, WorkerMatch } from '../server';
 
 type Row = CrewWorker['row'];
 
@@ -22,6 +21,12 @@ function dayHint(w: CrewWorker, d: number, weeklyOff: boolean) {
   if (p?.kind === 'shift') return p.shiftName ?? 'Shift';
   return weeklyOff ? 'Weekly off' : '';
 }
+
+/** Hours someone else entered for this worker on a day: other supervisors, or the worker. */
+const elsewhere = (w: CrewWorker, d: number) => w.own[d] + w.others.reduce((s, o) => s + o.hours[d], 0);
+/** Who else entered hours on a day, in words ("Sreeja Das 8 h, the worker 2 h"). */
+const whoElse = (w: CrewWorker, d: number) =>
+  [...w.others.filter((o) => o.hours[d] > 0).map((o) => `${o.by} ${fmt(o.hours[d])} h`), ...(w.own[d] > 0 ? [`the worker ${fmt(w.own[d])} h`] : [])].join(', ');
 
 /** A day with no work planned: holiday, leave, day off, or weekly off with nothing rostered. */
 const restDay = (w: CrewWorker, d: number, weeklyOff: boolean) => {
@@ -51,6 +56,27 @@ export function CrewClient({ view }: { view: CrewView }) {
   const blank = { name: '', title: '', employeeCode: '', phone: '', email: '', employmentType: 'permanent' as 'permanent' | 'contract' | 'trainee' | 'intern' };
   const [worker, setWorker] = useState(blank);
   const [login, setLogin] = useState<{ id: string; name: string; email: string } | null>(null);
+  const [splitOk, setSplitOk] = useState(false);
+  const [matches, setMatches] = useState<WorkerMatch[]>([]);
+  const [confirmNew, setConfirmNew] = useState(false);
+  const ofId = view.lead.mine ? null : view.lead.membershipId;
+
+  // As the supervisor types a name in Add worker, show people already in the company with that
+  // name, so the same worker is shared between supervisors instead of being added twice.
+  useEffect(() => {
+    const q = worker.name.trim();
+    if (!adding || q.length < 2) return setMatches([]);
+    let live = true;
+    const t = setTimeout(async () => {
+      const res = await findWorkersAction({ q, of: ofId });
+      if (live && res.ok) setMatches(res.data);
+    }, 250);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [worker.name, adding, ofId]);
+  const sameName = matches.some((m) => m.name.trim().toLowerCase() === worker.name.trim().toLowerCase());
 
   const of = view.lead.mine ? '' : `&of=${view.lead.membershipId}`;
   const editable = view.workers.filter((w) => w.editable);
@@ -67,7 +93,8 @@ export function CrewClient({ view }: { view: CrewView }) {
   const totalsOf = (w: CrewWorker) => {
     const r = rows[w.membershipId];
     const grid = [{ key: 'crew', projectId: r.projectId, costCodeId: r.costCodeId, hours: r.hours }];
-    if (w.other.some((h) => h > 0)) grid.push({ key: 'own', projectId: null, costCodeId: null, hours: w.other });
+    if (w.own.some((h) => h > 0)) grid.push({ key: 'own', projectId: null, costCodeId: null, hours: w.own });
+    w.others.forEach((o, i) => grid.push({ key: `other${i}`, projectId: null, costCodeId: null, hours: o.hours }));
     return computeTotals(grid, view.rules, w.plan, view.weekStart);
   };
 
@@ -140,13 +167,18 @@ export function CrewClient({ view }: { view: CrewView }) {
       return false;
     }
     setDirty(new Set());
-    if (res.data.skipped.length) toast(`Saved ${res.data.saved}. Not changed: ${res.data.skipped.map((s) => `${s.name} (${s.reason})`).join(', ')}.`, 'bad');
+    if (res.data.clashes.length) toast(`Saved. Check possible double entry: ${res.data.clashes.map((c) => `${c.name} (${c.days.join('; ')})`).join(' · ')}`, 'bad');
+    else if (res.data.skipped.length) toast(`Saved ${res.data.saved}. Not changed: ${res.data.skipped.map((s) => `${s.name} (${s.reason})`).join(', ')}.`, 'bad');
     else if (!quiet) toast(`Saved ${res.data.saved} ${res.data.saved === 1 ? 'timesheet' : 'timesheets'}.`);
     router.refresh();
     return true;
   }
 
-  const submittable = view.workers.filter((w) => w.editable && (picked.size ? picked.has(w.membershipId) : true) && total(rows[w.membershipId].hours) + total(w.other) > 0);
+  const submittable = view.workers.filter((w) => w.editable && (picked.size ? picked.has(w.membershipId) : true) && total(rows[w.membershipId].hours) + total(w.own) + total(w.others.flatMap((o) => o.hours)) > 0);
+  /** Days on which this worker's hours were also entered by someone else (possible double entry). */
+  const clashDays = (w: CrewWorker) => view.days.filter((_, d) => rows[w.membershipId].hours[d] > 0 && elsewhere(w, d) > 0);
+  const clashing = view.workers.filter((w) => clashDays(w).length > 0);
+  const submitClashes = submittable.filter((w) => clashDays(w).length > 0 || w.others.some((o) => o.hours.some((h, d) => h > 0 && w.own[d] > 0)));
 
   async function submit() {
     setSubmitOpen(false);
@@ -157,7 +189,9 @@ export function CrewClient({ view }: { view: CrewView }) {
       of: view.lead.mine ? null : view.lead.membershipId,
       membershipIds: submittable.map((w) => w.membershipId),
       note: note.trim() || null,
+      splitOk,
     });
+    setSplitOk(false);
     setBusy(false);
     if (!res.ok) return toast(res.error, 'bad');
     setResult(res.data);
@@ -168,12 +202,34 @@ export function CrewClient({ view }: { view: CrewView }) {
 
   async function addWorker() {
     setBusy(true);
-    const res = await addWorkerAction({ ...worker, of: view.lead.mine ? null : view.lead.membershipId });
+    const res = await addWorkerAction({ ...worker, of: ofId, confirmNew });
     setBusy(false);
     if (!res.ok) return toast(res.error, 'bad');
     setAdding(false);
     setWorker(blank);
+    setConfirmNew(false);
     toast(res.data.noLogin ? `${worker.name} added to the crew. You enter their hours here.` : `${worker.name} added. They can also sign in with ${worker.email}.`);
+    router.refresh();
+  }
+
+  /** Puts a worker another supervisor already has on this sheet too. */
+  async function share(m: WorkerMatch) {
+    setBusy(true);
+    const res = await linkWorkerAction({ membershipId: m.membershipId, of: ofId });
+    setBusy(false);
+    if (!res.ok) return toast(res.error, 'bad');
+    setAdding(false);
+    setWorker(blank);
+    toast(`${m.name} is now on your sheet too${m.lead ? ` (still in ${m.lead}’s crew)` : ''}. Days you both fill in are highlighted.`);
+    router.refresh();
+  }
+
+  async function unshare(w: CrewWorker) {
+    setBusy(true);
+    const res = await unlinkWorkerAction({ membershipId: w.membershipId, of: ofId });
+    setBusy(false);
+    if (!res.ok) return toast(res.error, 'bad');
+    toast(`${w.name} taken off your sheet. Hours already entered stay on their timesheet.`);
     router.refresh();
   }
 
@@ -279,6 +335,14 @@ export function CrewClient({ view }: { view: CrewView }) {
           </div>
         )}
 
+        {clashing.length > 0 && (
+          <div className="o-banner bad">
+            <strong>Possible double entry:</strong>{' '}
+            {clashing.map((w) => `${w.name} (${clashDays(w).map((d) => `${d.name.slice(0, 3)} ${d.label}`).join(', ')})`).join('; ')}. Someone else also entered hours on these days. Agree with
+            them who keeps the hours and clear the other, or confirm split days when you submit.
+          </div>
+        )}
+
         {result && (
           <div className={`o-banner ${result.failed.length ? 'bad' : 'ok'}`}>
             {result.submitted.length > 0 && (
@@ -372,7 +436,7 @@ export function CrewClient({ view }: { view: CrewView }) {
                   <tbody>
                     {crew.map(({ w, t }, i) => {
                       const r = rows[w.membershipId];
-                      const own = total(w.other);
+                      const own = round2(view.days.reduce((s, _, d) => s + elsewhere(w, d), 0));
                       return (
                         <tr key={w.membershipId} className={dirty.has(w.membershipId) ? 'dirty' : ''}>
                           {view.canEdit && (
@@ -383,7 +447,15 @@ export function CrewClient({ view }: { view: CrewView }) {
                           <td className="who">
                             <strong>{w.name}</strong>
                             <span className="muted">
-                              {[w.title, w.noLogin ? 'No login' : null].filter(Boolean).join(' · ')}
+                              {[w.title, w.noLogin ? 'No login' : null, w.linked ? `shared, ${w.homeLead ? `${w.homeLead}’s crew` : 'another crew'}` : null].filter(Boolean).join(' · ')}
+                              {w.linked && view.canEdit && (
+                                <>
+                                  {' · '}
+                                  <button type="button" className="o-link" disabled={busy} onClick={() => void unshare(w)} title={`Take ${w.name} off this sheet`}>
+                                    Remove
+                                  </button>
+                                </>
+                              )}
                               {view.hrEnabled && view.canEdit && (
                                 <>
                                   {' · '}
@@ -434,13 +506,15 @@ export function CrewClient({ view }: { view: CrewView }) {
                           </td>
                           {view.days.map((d, di) => {
                             const h = r.hours[di];
-                            const dayTotal = h + w.other[di];
+                            const away = elsewhere(w, di);
+                            const dayTotal = h + away;
                             const hint = dayHint(w, di, d.weeklyOff);
                             const long = dayTotal > view.rules.stdDayHours;
+                            const clash = h > 0 && away > 0;
                             return (
-                              <td key={d.date} className={`day${restDay(w, di, d.weeklyOff) ? ' off' : ''}`}>
+                              <td key={d.date} className={`day${restDay(w, di, d.weeklyOff) ? ' off' : ''}`} title={away > 0 ? `Also entered: ${whoElse(w, di)}` : undefined}>
                                 <input
-                                  className={`o-input${long ? ' long' : ''}`}
+                                  className={`o-input${clash ? ' clash' : long ? ' long' : ''}`}
                                   inputMode="decimal"
                                   data-cell={`${i}-${di}`}
                                   disabled={!w.editable}
@@ -451,10 +525,10 @@ export function CrewClient({ view }: { view: CrewView }) {
                                   onFocus={(e) => e.target.select()}
                                   onKeyDown={(e) => nextCell(e, i, di)}
                                 />
-                                {(hint || w.other[di] > 0) && (
-                                  <span className="hint">
-                                    {hint}
-                                    {w.other[di] > 0 ? `${hint ? ' · ' : ''}+${fmt(w.other[di])} own` : ''}
+                                {(hint || away > 0) && (
+                                  <span className={`hint${clash ? ' bad' : ''}`}>
+                                    {clash ? `Also ${whoElse(w, di)}` : hint}
+                                    {!clash && away > 0 ? `${hint ? ' · ' : ''}+${fmt(away)} by others` : ''}
                                   </span>
                                 )}
                               </td>
@@ -462,7 +536,7 @@ export function CrewClient({ view }: { view: CrewView }) {
                           })}
                           <td className="num">
                             <strong>{t.total.toFixed(1)}</strong>
-                            {own > 0 && <span className="hint">incl. {fmt(own)} own</span>}
+                            {own > 0 && <span className="hint">incl. {fmt(own)} by others</span>}
                           </td>
                           <td className="num">{t.overtime ? <strong className="hivis">{t.overtime.toFixed(1)}</strong> : <span className="muted">0.0</span>}</td>
                           <td>
@@ -483,7 +557,7 @@ export function CrewClient({ view }: { view: CrewView }) {
                       </td>
                       {view.days.map((d, di) => (
                         <td key={d.date} className="num">
-                          {fmt(round2(crew.reduce((s, x) => s + rows[x.w.membershipId].hours[di] + x.w.other[di], 0)))}
+                          {fmt(round2(crew.reduce((s, x) => s + rows[x.w.membershipId].hours[di] + elsewhere(x.w, di), 0)))}
                         </td>
                       ))}
                       <td className="num">
@@ -520,20 +594,65 @@ export function CrewClient({ view }: { view: CrewView }) {
         <Field label="Note for long days (optional)" help={`Used where a day is over ${view.rules.noteOverHours} h and the week has no note yet.`}>
           <textarea className="o-textarea" rows={2} value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Shutdown work at the plant" />
         </Field>
+        {submitClashes.length > 0 && (
+          <div className="o-banner bad" style={{ marginTop: 10 }}>
+            <p style={{ margin: '0 0 6px' }}>
+              <strong>Possible double entry</strong> for {submitClashes.map((w) => w.name).join(', ')}: someone else entered hours on the same days. These weeks are not
+              submitted unless you confirm.
+            </p>
+            <label className="o-row" style={{ gap: 6, fontSize: 13 }}>
+              <input type="checkbox" checked={splitOk} onChange={(e) => setSplitOk(e.target.checked)} />
+              These are split days: they really worked for both, not double entry
+            </label>
+          </div>
+        )}
       </ConfirmDialog>
 
       <ConfirmDialog
         open={adding}
         title="Add a worker to the crew"
-        confirmLabel="Add worker"
-        confirmDisabled={busy || worker.name.trim().length < 2}
+        confirmLabel="Add as new worker"
+        confirmDisabled={busy || worker.name.trim().length < 2 || (sameName && !confirmNew)}
         onConfirm={() => void addWorker()}
         onCancel={() => setAdding(false)}
       >
         <div style={{ display: 'grid', gap: 10 }}>
           <Field label="Full name">
-            <input className="o-input" value={worker.name} maxLength={120} onChange={(e) => setWorker({ ...worker, name: e.target.value })} autoFocus />
+            <input className="o-input" value={worker.name} maxLength={120} onChange={(e) => (setWorker({ ...worker, name: e.target.value }), setConfirmNew(false))} autoFocus />
           </Field>
+          {matches.length > 0 && (
+            <div className="ts-crew-matches">
+              <p className="muted" style={{ margin: '0 0 6px', fontSize: 12 }}>
+                Already in the company. Use the same person so their hours are never entered twice:
+              </p>
+              {matches.map((m) => (
+                <div key={m.membershipId} className="o-row" style={{ justifyContent: 'space-between', gap: 8 }}>
+                  <span>
+                    <strong>{m.name}</strong>
+                    <span className="muted" style={{ fontSize: 12 }}>
+                      {' '}
+                      {[m.title, m.lead ? `${m.lead}’s crew` : null, m.noLogin ? 'no login' : null].filter(Boolean).join(' · ')}
+                    </span>
+                  </span>
+                  {m.onSheet ? (
+                    <span className="muted" style={{ fontSize: 12 }}>
+                      On this sheet
+                    </span>
+                  ) : (
+                    <Button size="small" disabled={busy} onClick={() => void share(m)}>
+                      Add to my sheet
+                    </Button>
+                  )}
+                </div>
+              ))}
+              {sameName && (
+                <label className="o-row" style={{ gap: 6, fontSize: 12, marginTop: 6 }}>
+                  <input type="checkbox" checked={confirmNew} onChange={(e) => setConfirmNew(e.target.checked)} />
+                  {worker.name.trim()} here is a different person with the same name: add them as new
+                </label>
+              )}
+            </div>
+          )}
           <Field label="Trade or title (optional)">
             <input className="o-input" value={worker.title} maxLength={80} placeholder="e.g. Welder" onChange={(e) => setWorker({ ...worker, title: e.target.value })} />
           </Field>
@@ -557,7 +676,7 @@ export function CrewClient({ view }: { view: CrewView }) {
             <input className="o-input" type="email" value={worker.email} maxLength={200} onChange={(e) => setWorker({ ...worker, email: e.target.value })} />
           </Field>
           <p className="muted" style={{ margin: 0, fontSize: 12 }}>
-            They join {view.lead.mine ? 'your' : `${view.lead.name}’s`} crew with the Timesheet portal{view.hrEnabled ? ' and an HR record (attendance and leave)' : ''}. Workers without a login cost less: {CREW_PER_SEAT} of them share one seat on your company’s plan.
+            They join {view.lead.mine ? 'your' : `${view.lead.name}’s`} crew with the Timesheet portal{view.hrEnabled ? ' and an HR record (attendance and leave)' : ''}. A worker without a login uses one crew place on your company’s plan (less than a seat).
           </p>
         </div>
       </ConfirmDialog>

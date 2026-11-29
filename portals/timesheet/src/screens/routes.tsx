@@ -145,21 +145,34 @@ const Dashboard: Screen = async () => {
         </div>
         <KpiStrip
           items={[
-            { value: String(data.waiting.length), label: 'Waiting for your approval', tone: data.waiting.length ? 'hivis' : undefined },
-            { value: `${count('in_approval', 'locked')} / ${rows.length}`, label: data.view === 'company' ? 'Submitted this week, company' : 'Team submitted this week' },
-            { value: String(count('locked')), label: 'Approved this week' },
+            {
+              value: String(data.waiting.length),
+              label: 'Waiting for your approval',
+              tone: data.waiting.length ? 'hivis' : 'ok',
+              icon: 'inbox',
+              href: '/timesheet/approvals',
+              hint: data.waiting.length ? 'Open approvals' : 'Up to date',
+            },
+            {
+              value: `${count('in_approval', 'locked')} / ${rows.length}`,
+              label: data.view === 'company' ? 'Submitted this week, company' : 'Team submitted this week',
+              icon: 'team',
+              tone: 'steel',
+              href: '/timesheet/team',
+            },
+            { value: String(count('locked')), label: 'Approved this week', icon: 'check', tone: count('locked') ? 'ok' : undefined },
             data.view === 'company'
-              ? { value: String(overdueLevels), label: 'Approvals overdue, company', tone: overdueLevels ? 'hivis' : undefined }
-              : { value: String(missing.length), label: 'Not submitted yet' },
+              ? { value: String(overdueLevels), label: 'Approvals overdue, company', tone: overdueLevels ? 'hivis' : 'ok', icon: 'clock', hint: overdueLevels ? 'See who is holding them below' : 'None overdue' }
+              : { value: String(missing.length), label: 'Not submitted yet', tone: missing.length ? 'hivis' : 'ok', icon: 'clock', href: '/timesheet/crew', hint: missing.length ? 'Enter on the crew sheet' : 'Everyone is in' },
           ]}
         />
         {k && (
           <KpiStrip
             items={[
-              { value: fmtH(k.approvedHours), label: `Approved hours, ${monthLabel}${data.view === 'pm' ? ', your projects' : ''}` },
-              { value: fmtH(k.overtimeHours), label: `Overtime hours (${k.overtimePct}%)`, tone: 'hivis' },
-              { value: `${k.onTimePct}%`, label: 'Weeks submitted on time' },
-              { value: String(k.waiting), label: 'Timesheets in approval, company' },
+              { value: fmtH(k.approvedHours), label: `Approved hours, ${monthLabel}${data.view === 'pm' ? ', your projects' : ''}`, icon: 'clock' },
+              { value: fmtH(k.overtimeHours), label: `Overtime hours (${k.overtimePct}%)`, tone: k.overtimeHours ? 'hivis' : undefined, icon: 'trend', href: '/timesheet/overtime' },
+              { value: `${k.onTimePct}%`, label: 'Weeks submitted on time', tone: k.onTimePct >= 90 ? 'ok' : k.onTimePct < 60 ? 'hivis' : undefined, icon: 'calendar' },
+              { value: String(k.waiting), label: 'Timesheets in approval, company', icon: 'inbox' },
             ]}
           />
         )}

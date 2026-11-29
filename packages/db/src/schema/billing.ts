@@ -83,3 +83,29 @@ export const billingEvents = pgTable(
   },
   (t) => [index('billing_events_company').on(t.companyId, t.createdAt)],
 );
+
+/** Crew places (migration 0042): workers without a login bought as their own number on the main subscription. */
+export const subscriptionCrew = pgTable('subscription_crew', {
+  companyId: uuid('company_id')
+    .primaryKey()
+    .references(() => companies.id),
+  crew: integer('crew').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** More crew places bought later, each its own Razorpay subscription (migration 0042). status: started | active | ended. */
+export const crewAddons = pgTable(
+  'crew_addons',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    razorpaySubscriptionId: text('razorpay_subscription_id').notNull().unique(),
+    crew: integer('crew').notNull(),
+    status: text('status').notNull().default('started'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('crew_addons_company').on(t.companyId, t.status)],
+);

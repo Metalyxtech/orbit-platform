@@ -16,9 +16,3 @@ export const isNoLogin = (email: string | null | undefined) => !!email && email.
 
 /** The email to show: the real one, or "No login" for a worker without one. */
 export const shownEmail = (email: string | null | undefined) => (isNoLogin(email) ? 'No login' : (email ?? ''));
-
-/**
- * Workers without a login cost less: this many share one paid seat (each is a quarter of a seat).
- * The price for them is changed here only; billing and every screen read it from here.
- */
-export const CREW_PER_SEAT = 4;

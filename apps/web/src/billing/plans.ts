@@ -1,4 +1,3 @@
-import { CREW_PER_SEAT } from '@orbit/core/no-login';
 // SteelConnect360 subscription plans: which portals (bundle) x number of people x how often to pay (cycle).
 // Current plans are priced per person (SEAT_PRICE) in rupees (India), pounds (UK) or US dollars (everyone
 // else). The older fixed team sizes (TIERS) stay readable for companies already on them.
@@ -354,10 +353,6 @@ export function suiteCovering(portals: string[], cur: Currency, limit: number): 
 export const MIN_SEATS = 5;
 /** People with the management role (GM, directors) who use SteelConnect360 free: they view, hold and comment. */
 export const FREE_VIEWERS = 2;
-/** Workers without a login (their supervisor enters their hours) share seats: CREW_PER_SEAT to a seat. */
-export { CREW_PER_SEAT };
-/** Seats taken by workers without a login. */
-export const crewSeats = (crew: number) => Math.ceil(Math.max(0, crew) / CREW_PER_SEAT);
 /** Bigger teams pay less per person: each band is priced at its own rate (like tax bands). */
 export const VOLUME_BANDS: { from: number; to: number; discount: number; label: string }[] = [
   { from: 1, to: 25, discount: 0, label: 'First 25 seats' },
@@ -368,12 +363,42 @@ export const VOLUME_BANDS: { from: number; to: number; discount: number; label: 
 /** Whole rupees; pence and cents to 2 decimals. */
 export const roundMoney = (v: number, cur: Currency) => (cur === 'INR' ? Math.round(v) : Math.round(v * 100) / 100);
 
-/**
- * Seats billed: everyone active who signs in, less up to FREE_VIEWERS management viewers, plus a seat
- * for every CREW_PER_SEAT workers without a login, and never fewer than MIN_SEATS.
- */
-export const billableSeats = (activePeople: number, managementPeople = 0, crew = 0) =>
-  Math.max(MIN_SEATS, activePeople - Math.min(FREE_VIEWERS, managementPeople) + crewSeats(crew));
+/** People billed: everyone active who signs in, less up to FREE_VIEWERS management viewers, and never fewer than MIN_SEATS. */
+export const billableSeats = (activePeople: number, managementPeople = 0) => Math.max(MIN_SEATS, activePeople - Math.min(FREE_VIEWERS, managementPeople));
+
+// ---------------------------------------------------------------------------------------------
+// Crew places: workers without a login (their supervisor enters their hours on the crew sheet).
+// Bought as their own number next to the seats, at one flat price whatever the portals. Change
+// the price here only.
+// ---------------------------------------------------------------------------------------------
+
+/** Price per crew member (worker without a login) per month, in each currency. */
+export const CREW_PRICE: Record<Currency, number> = { INR: 75, USD: 0.99, GBP: 0.99 };
+
+/** The bill for `crew` crew places: a flat price each, then the longer-term discount (no minimum). */
+export function crewQuote(crew: number, cycle: Cycle, cur: Currency) {
+  const n = Math.max(0, Math.floor(crew));
+  const c = cycleOf(cycle);
+  const each = CREW_PRICE[cur];
+  const perMonth = roundMoney(n * each, cur);
+  const total = roundMoney(perMonth * c.months * (1 - c.discount), cur);
+  return { crew: n, each, perMonth, months: c.months, total, saving: roundMoney(perMonth * c.months - total, cur) };
+}
+
+/** Price of `add` more crew places on top of `have`: what they add to each renewal, and what is due now for the rest of the period. */
+export function extraCrewQuote(have: number, add: number, cycle: Cycle, currency: Currency, periodEnd: Date | null, now = Date.now()) {
+  const perCycle = roundMoney(crewQuote(have + add, cycle, currency).total - crewQuote(have, cycle, currency).total, currency);
+  return { perCycle, ...periodShare(perCycle, cycle, currency, periodEnd, now) };
+}
+
+/** The part of one cycle's price still to run until `periodEnd`. */
+function periodShare(perCycle: number, cycle: Cycle, currency: Currency, periodEnd: Date | null, now: number) {
+  const months = cycleOf(cycle).months;
+  const end = periodEnd?.getTime() ?? 0;
+  const start = periodEnd ? new Date(periodEnd).setMonth(periodEnd.getMonth() - months) : 0;
+  const left = end > now && end > start ? Math.min(1, (end - now) / (end - start)) : 0;
+  return { dueNow: roundMoney(perCycle * left, currency), daysLeft: Math.max(0, Math.ceil((end - now) / 864e5)) };
+}
 
 /**
  * The bill for `seats` people on a bundle: each volume band at its own rate, then the

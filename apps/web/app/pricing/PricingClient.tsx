@@ -9,6 +9,8 @@ export function PricingClient() {
   const [bundle, setBundle] = useState<Bundle>('factory');
   const [currency, setCurrency] = useState<Currency>('INR');
   const [seats, setSeats] = useState(20);
+  // Workers without a login (crew places), priced on their own.
+  const [crew, setCrew] = useState(0);
   const [companyType, setCompanyType] = useState<CompanyType>('manufacturing');
   // Worked out from the prices, never typed in.
   const from = money(Math.min(...BUNDLES.map((b) => SEAT_PRICE[b.id][currency])), currency);
@@ -67,6 +69,8 @@ export function PricingClient() {
             currency={currency}
             seats={seats}
             onSeats={setSeats}
+            crew={crew}
+            onCrew={setCrew}
             companyType={companyType}
             action={
               <Link className="o-btn block primary" href="/auth/login?hint=sign-up">

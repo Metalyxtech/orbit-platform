@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BUNDLES, CURRENCIES, PAIR_PORTALS, bundleFor, bundleForPortals, bundleName, bundlesIn, planNameFor, seatSeparately, bestBundleFor, isBundle, mixId, seatPrice, MIN_SEATS, SEAT_PRICE, billableSeats, crewSeats, extraSeatsQuote, money, planOf, priceFor, seatQuote, seatSavingPct } from './plans';
+import { BUNDLES, CURRENCIES, PAIR_PORTALS, bundleFor, bundleForPortals, bundleName, bundlesIn, planNameFor, seatSeparately, bestBundleFor, isBundle, mixId, seatPrice, MIN_SEATS, SEAT_PRICE, billableSeats, CREW_PRICE, crewQuote, extraCrewQuote, extraSeatsQuote, money, planOf, priceFor, seatQuote, seatSavingPct } from './plans';
 
 describe('per-user pricing', () => {
   it('prices every bundle in every currency', () => {
@@ -33,12 +33,21 @@ describe('per-user pricing', () => {
   it('lets 2 management viewers use it free', () => {
     expect(billableSeats(12, 3)).toBe(10);
     expect(billableSeats(12, 1)).toBe(11);
-    // Workers without a login: 4 share a seat (a 5th starts the next shared seat).
-    expect(crewSeats(0)).toBe(0);
-    expect(crewSeats(4)).toBe(1);
-    expect(crewSeats(5)).toBe(2);
-    expect(billableSeats(10, 0, 40)).toBe(20);
-    expect(billableSeats(1, 0, 3)).toBe(MIN_SEATS);
+    // Crew members (no login) are crew places, never seats.
+    expect(CREW_PRICE).toEqual({ INR: 75, USD: 0.99, GBP: 0.99 });
+    expect(crewQuote(40, 'monthly', 'INR')).toMatchObject({ crew: 40, perMonth: 3000, total: 3000 });
+    expect(crewQuote(0, 'yearly', 'INR').total).toBe(0);
+    // Paying for longer gives the same discount as seats.
+    const year = crewQuote(40, 'yearly', 'INR');
+    expect(year.total).toBeLessThan(3000 * 12);
+    expect(year.total + year.saving).toBe(3000 * 12);
+    expect(crewQuote(10, 'monthly', 'USD').perMonth).toBe(9.9);
+    // 10 more on top of 40, half way through a month: half a month now, then 750 a month.
+    const end = new Date('2026-12-31T00:00:00Z');
+    const more = extraCrewQuote(40, 10, 'monthly', 'INR', end, new Date('2026-12-16T00:00:00Z').getTime());
+    expect(more.perCycle).toBe(750);
+    expect(more.dueNow).toBeGreaterThan(300);
+    expect(more.dueNow).toBeLessThan(450);
   });
 
   it('prices each volume band at its own rate', () => {

@@ -44,6 +44,8 @@ export interface PendingCheckout {
   credit?: number;
   /** People billed (per-user plans). */
   seats?: number;
+  /** Crew places bought (workers without a login). */
+  crew?: number;
 }
 
 /** Notes a started checkout; nothing about the current subscription changes yet. */

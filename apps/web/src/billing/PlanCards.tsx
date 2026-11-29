@@ -2,7 +2,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   CYCLES,
-  CREW_PER_SEAT,
+  CREW_PRICE,
+  crewQuote,
   FREE_VIEWERS,
   MIN_SEATS,
   SEAT_PRICE,
@@ -279,12 +280,22 @@ export function SeatCalculator({
   peopleNote,
   action,
   companyType = 'manufacturing',
+  crew,
+  onCrew,
+  minCrew = 0,
+  crewNote,
 }: {
   bundle: Bundle;
   cycle: Cycle;
   currency: Currency;
   seats: number;
   onSeats?: (n: number) => void;
+  /** Crew places (workers without a login), priced on their own; leave out to hide them. */
+  crew?: number;
+  onCrew?: (n: number) => void;
+  /** Fewest crew places that can be chosen (the crew in the company today). */
+  minCrew?: number;
+  crewNote?: ReactNode;
   /** Fewest seats that can be chosen (the company's people today). */
   minSeats?: number;
   peopleNote?: ReactNode;
@@ -292,8 +303,12 @@ export function SeatCalculator({
   companyType?: CompanyType;
 }) {
   const q = seatQuote(bundle, seats, cycle, currency);
+  const cq = crewQuote(crew ?? 0, cycle, currency);
   const c = cycleOf(cycle);
   const m = (v: number) => money(v, currency);
+  const perMonth = roundMoney(q.perMonth + cq.perMonth, currency);
+  const total = roundMoney(q.total + cq.total, currency);
+  const saving = roundMoney(q.saving + cq.saving, currency);
   return (
     <div className="b-calc">
       <article className="b-plan popular">
@@ -332,6 +347,34 @@ export function SeatCalculator({
             </p>
           )}
         </div>
+        {crew !== undefined && (
+          <div className="b-seats b-crew">
+            <label className="o-field" style={{ margin: 0 }}>
+              Crew members without a login
+              {onCrew ? (
+                <input
+                  className="o-input"
+                  type="number"
+                  inputMode="numeric"
+                  min={minCrew}
+                  max={100000}
+                  value={crew}
+                  onChange={(e) => onCrew(Math.max(minCrew, Math.min(100000, Math.floor(Number(e.target.value) || 0))))}
+                />
+              ) : (
+                <strong style={{ fontSize: 22 }}>{cq.crew}</strong>
+              )}
+            </label>
+            <p className="faint" style={{ fontSize: 12, margin: '6px 0 0' }}>
+              {crewNote ?? (
+                <>
+                  <strong>{m(CREW_PRICE[currency])}</strong> per crew member / month. Workshop and site workers who don’t use the app: their supervisor enters
+                  their hours on the crew sheet. Leave at 0 if you have none.
+                </>
+              )}
+            </p>
+          </div>
+        )}
       </article>
       <div className="o-panel b-bill" aria-live="polite">
         <h3 style={{ margin: '0 0 8px', fontSize: 15 }}>Your price</h3>
@@ -348,12 +391,23 @@ export function SeatCalculator({
                 <td>{m(l.amount)}</td>
               </tr>
             ))}
+            {cq.crew > 0 && (
+              <tr>
+                <td>
+                  Crew members (no login)
+                  <div className="faint" style={{ fontSize: 11 }}>
+                    {cq.crew} × {m(cq.each)}
+                  </div>
+                </td>
+                <td>{m(cq.perMonth)}</td>
+              </tr>
+            )}
             <tr>
               <td>
                 <strong>Per month</strong>
               </td>
               <td>
-                <strong>{m(q.perMonth)}</strong>
+                <strong>{m(perMonth)}</strong>
               </td>
             </tr>
             {c.months > 1 && (
@@ -362,11 +416,11 @@ export function SeatCalculator({
                   <td>
                     {c.label}: {c.months} months
                   </td>
-                  <td>{m(roundMoney(q.perMonth * c.months, currency))}</td>
+                  <td>{m(roundMoney(perMonth * c.months, currency))}</td>
                 </tr>
                 <tr className="b-good">
                   <td>{c.badge ?? 'Discount'}</td>
-                  <td>−{m(q.saving)}</td>
+                  <td>−{m(saving)}</td>
                 </tr>
               </>
             )}
@@ -374,7 +428,7 @@ export function SeatCalculator({
         </table>
         <div className="b-total">
           <span>You pay</span>
-          <strong>{m(q.total)}</strong>
+          <strong>{m(total)}</strong>
           <span>
             per {c.per} · {taxNote(currency)}
           </span>
@@ -392,7 +446,7 @@ export function SeatCalculator({
 export const seatRules = (currency: Currency) => [
   `Buy a seat for each person who uses SteelConnect360 (at least ${MIN_SEATS})`,
   `${FREE_VIEWERS} management viewers free: your GM and a director can view, hold and comment at no cost`,
-  `Workers without a login cost a quarter: ${CREW_PER_SEAT} of them share one seat, and their supervisor enters their hours`,
+  `Crew members without a login: only ${money(CREW_PRICE[currency], currency)} each per month, whatever the portals. Their supervisor enters their hours`,
   'Bigger teams pay less: 15% off seats 26 to 100, 25% off from the 101st',
   'Someone leaves? Their seat stays yours: give it to someone else at no extra cost',
   'Need more? Buy extra seats any time: pay only for the rest of the current period, then they renew with your plan',

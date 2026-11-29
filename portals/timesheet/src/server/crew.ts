@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { audit, isNoLogin, noLoginEmail, noLoginWorkosId, type ActionContext, type SessionContext } from '@orbit/core';
 import { assertCanAddPerson } from '@orbit/core/next';
 import { startWorkflow } from '@orbit/core/workflow';
-import { companyPortals, hrEmployees, memberPortals, memberships, timesheetEntries, timesheets, tsCrewEntries, tsCrewSettings, users, type Tx } from '@orbit/db';
+import { companyPortals, hrEmployees, memberPortals, memberships, timesheetEntries, timesheets, tsCrewEntries, tsCrewLinks, tsCrewSettings, users, type Tx } from '@orbit/db';
 import {
   addDays,
   computeTotals,
@@ -17,6 +17,7 @@ import {
   weekRangeLabel,
   weekStartFor,
   type DayPlan,
+  type GridRow,
   type OtRates,
   type TsRules,
 } from '../calc';
@@ -32,8 +33,42 @@ import { contextFor, loadRows, options, type TimesheetStatus } from './week';
 // themselves. Submitting counts as the supervisor's own approval; any further step (a project
 // manager when overtime is high) follows the company's approval workflow as usual.
 
-/** The row of a worker's timesheet that the crew sheet writes. Rows the worker adds stay theirs. */
-export const CREW_ROW = 'crew';
+/**
+ * The row of a worker's timesheet that one supervisor's crew sheet writes. Each supervisor has their
+ * own row, so two supervisors entering the same worker never overwrite each other; days both fill
+ * in are shown as possible double entry. Rows the worker adds themselves stay theirs.
+ */
+export const crewRow = (lead: string) => `crew:${lead}`;
+const isCrewRow = (key: string) => key === 'crew' || key.startsWith('crew:');
+const leadOfRow = (key: string) => (key.startsWith('crew:') ? key.slice(5) : null);
+
+/** Who a timesheet row belongs to: the supervisor whose crew sheet wrote it, or 'own' for the worker's own rows. */
+const sourceOf = (key: string) => (isCrewRow(key) ? (leadOfRow(key) ?? 'crew') : 'own');
+
+/**
+ * Possible double entry: days on which two different people entered hours for the same worker
+ * (two supervisors on their crew sheets, or a supervisor and the worker). A worker's own rows for
+ * several projects on one day are normal and are not counted.
+ */
+export function doubleEntries(rows: Pick<GridRow, 'key' | 'hours'>[], dates: string[]) {
+  const out: { date: string; by: { source: string; hours: number }[] }[] = [];
+  for (let d = 0; d < 7; d++) {
+    const bySource = new Map<string, number>();
+    for (const r of rows) {
+      const h = r.hours[d] ?? 0;
+      if (h > 0) bySource.set(sourceOf(r.key), (bySource.get(sourceOf(r.key)) ?? 0) + h);
+    }
+    if (bySource.size >= 2) out.push({ date: dates[d], by: [...bySource].map(([source, hours]) => ({ source, hours })) });
+  }
+  return out;
+}
+
+/** "Mon 7 Dec: Rahul Menon 8 h, Sreeja Das 8 h" for each clash, in words. */
+async function clashText(tx: Tx, companyId: string, clashes: ReturnType<typeof doubleEntries>) {
+  const names = await namesOf(tx, companyId, clashes.flatMap((c) => c.by.map((b) => b.source)).filter((s) => s !== 'own' && s !== 'crew'));
+  const who = (s: string) => (s === 'own' ? 'the worker' : (names.get(s) ?? 'a supervisor'));
+  return clashes.map((c) => `${dayName(c.date).slice(0, 3)} ${dayLabel(c.date)}: ${c.by.map((b) => `${who(b.source)} ${b.hours} h`).join(', ')}`);
+}
 const EDITABLE: TimesheetStatus[] = ['draft', 'returned'];
 const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
@@ -102,16 +137,49 @@ interface CrewPerson {
   name: string;
   title: string | null;
   email: string;
+  /** On this sheet as a shared worker (their own supervisor is someone else). */
+  linked: boolean;
+  /** Their own supervisor's name, for shared workers. */
+  homeLead: string | null;
 }
 
-/** Active people who report to `lead`, by name. */
+/** Names of some people, by membership id. */
+async function namesOf(tx: Tx, companyId: string, ids: string[]) {
+  if (!ids.length) return new Map<string, string>();
+  const rows = await tx
+    .select({ id: memberships.id, name: users.name })
+    .from(memberships)
+    .innerJoin(users, eq(users.id, memberships.userId))
+    .where(and(eq(memberships.companyId, companyId), inArray(memberships.id, [...new Set(ids)])));
+  return new Map(rows.map((r) => [r.id, r.name]));
+}
+
+/** The crew on `lead`'s sheet: the active people who report to them, and the workers they share with other supervisors. */
 async function crewPeople(tx: Tx, companyId: string, lead: string): Promise<CrewPerson[]> {
-  return tx
+  const direct = await tx
     .select({ membershipId: memberships.id, name: users.name, title: memberships.title, email: users.email })
     .from(memberships)
     .innerJoin(users, eq(users.id, memberships.userId))
-    .where(and(eq(memberships.companyId, companyId), eq(memberships.supervisorId, lead), eq(memberships.status, 'active')))
-    .orderBy(asc(users.name));
+    .where(and(eq(memberships.companyId, companyId), eq(memberships.supervisorId, lead), eq(memberships.status, 'active')));
+  const shared = await optional(
+    tx,
+    (sp) =>
+      sp
+        .select({ membershipId: memberships.id, name: users.name, title: memberships.title, email: users.email, home: memberships.supervisorId })
+        .from(tsCrewLinks)
+        .innerJoin(memberships, eq(memberships.id, tsCrewLinks.membershipId))
+        .innerJoin(users, eq(users.id, memberships.userId))
+        .where(and(eq(tsCrewLinks.companyId, companyId), eq(tsCrewLinks.leadId, lead), eq(memberships.status, 'active'))),
+    [] as { membershipId: string; name: string; title: string | null; email: string; home: string | null }[],
+  );
+  const homes = await namesOf(tx, companyId, shared.map((s) => s.home).filter((x): x is string => !!x));
+  const out = new Map<string, CrewPerson>(direct.map((p) => [p.membershipId, { ...p, linked: false, homeLead: null }]));
+  for (const s of shared) {
+    if (!out.has(s.membershipId) && s.membershipId !== lead) {
+      out.set(s.membershipId, { membershipId: s.membershipId, name: s.name, title: s.title, email: s.email, linked: true, homeLead: s.home ? (homes.get(s.home) ?? null) : null });
+    }
+  }
+  return [...out.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** People who lead a crew (anyone with someone reporting to them), for the admin's picker. */
@@ -159,7 +227,12 @@ export interface CrewWorker {
   /** The crew row: project, cost code and hours per day. */
   row: { projectId: string | null; costCodeId: string | null; hours: number[] };
   /** Hours on rows the worker added themselves (shown, counted in totals, not edited here). */
-  other: number[];
+  own: number[];
+  /** Hours other supervisors entered for this worker on their crew sheets (shown, never edited here). */
+  others: { by: string; hours: number[] }[];
+  /** A shared worker (their own supervisor is someone else), and that supervisor's name. */
+  linked: boolean;
+  homeLead: string | null;
   plan: DayPlan[];
 }
 
@@ -222,19 +295,27 @@ export async function getCrew(tx: Tx, ctx: SessionContext, input: { weekStart?: 
   const enteredBy = new Map(entered.map((e) => [e.timesheetId, e.name]));
   const dates = weekDates(weekStart);
   const editable = canEdit(ctx, lead);
+  const mineKey = crewRow(lead);
+  const otherLeads = await namesOf(tx, ctx.companyId, entries.map((e) => leadOfRow(e.rowKey)).filter((x): x is string => !!x && x !== lead));
 
   const workers = people.map<CrewWorker>((p) => {
     const sheet = sheets.get(p.membershipId);
     const mine = sheet ? entries.filter((e) => e.timesheetId === sheet.id) : [];
     const row = { projectId: null as string | null, costCodeId: null as string | null, hours: Array(7).fill(0) as number[] };
-    const other = Array(7).fill(0) as number[];
+    const own = Array(7).fill(0) as number[];
+    const others = new Map<string, number[]>();
     for (const e of mine) {
       const d = dates.indexOf(e.workDate);
-      if (e.rowKey === CREW_ROW) {
+      if (e.rowKey === mineKey) {
         row.projectId = e.projectId;
         row.costCodeId = e.costCodeId;
         if (d >= 0) row.hours[d] = e.hours;
-      } else if (d >= 0) other[d] += e.hours;
+      } else if (isCrewRow(e.rowKey)) {
+        const by = otherLeads.get(leadOfRow(e.rowKey) ?? '') ?? 'Another supervisor';
+        const h = others.get(by) ?? (Array(7).fill(0) as number[]);
+        if (d >= 0) h[d] += e.hours;
+        others.set(by, h);
+      } else if (d >= 0) own[d] += e.hours;
     }
     const status = sheet?.status ?? 'draft';
     return {
@@ -247,7 +328,10 @@ export async function getCrew(tx: Tx, ctx: SessionContext, input: { weekStart?: 
       editable: editable && EDITABLE.includes(status),
       enteredBy: sheet ? (enteredBy.get(sheet.id) ?? null) : null,
       row,
-      other,
+      own,
+      others: [...others].map(([by, hours]) => ({ by, hours })).filter((o) => o.hours.some((h) => h > 0)),
+      linked: p.linked,
+      homeLead: p.homeLead,
       plan: plans.get(p.membershipId) ?? [],
     };
   });
@@ -309,7 +393,8 @@ async function markEntered(tx: Tx, ctx: SessionContext, timesheetId: string) {
 /** Saves the crew sheet: each worker's crew row, then their week totals. Approved weeks are skipped. */
 export async function saveCrew(tx: Tx, ctx: SessionContext, raw: z.input<typeof saveCrewInput>) {
   const input = saveCrewInput.parse(raw);
-  const { people } = await editableCrew(tx, ctx, input.of);
+  const { lead, people } = await editableCrew(tx, ctx, input.of);
+  const key = crewRow(lead);
   const rules = rulesFrom(await loadSettings(tx, ctx.companyId));
   const weekStart = weekStartFor(input.weekStart, rules.weekStart);
   const dates = weekDates(weekStart);
@@ -319,6 +404,8 @@ export async function saveCrew(tx: Tx, ctx: SessionContext, raw: z.input<typeof 
 
   let saved = 0;
   const skipped: { name: string; reason: string }[] = [];
+  /** Workers someone else also entered on the same days: shown so the supervisors can sort it out. */
+  const clashes: { name: string; days: string[] }[] = [];
   for (const r of input.rows) {
     const person = people.get(r.membershipId);
     if (!person) {
@@ -338,14 +425,14 @@ export async function saveCrew(tx: Tx, ctx: SessionContext, raw: z.input<typeof 
         .values({ companyId: ctx.companyId, membershipId: r.membershipId, weekStart, createdStage: ctx.companyStage })
         .returning();
     }
-    await tx.delete(timesheetEntries).where(and(eq(timesheetEntries.timesheetId, sheet.id), eq(timesheetEntries.rowKey, CREW_ROW)));
+    await tx.delete(timesheetEntries).where(and(eq(timesheetEntries.timesheetId, sheet.id), eq(timesheetEntries.rowKey, key)));
     if (!empty) {
       const cells = r.hours.map((h, d) => ({ h, d })).filter(({ h, d }) => h > 0 || d === 0);
       await tx.insert(timesheetEntries).values(
         cells.map(({ h, d }) => ({
           companyId: ctx.companyId,
           timesheetId: sheet.id,
-          rowKey: CREW_ROW,
+          rowKey: key,
           projectId: r.projectId,
           costCodeId: r.costCodeId,
           workDate: dates[d],
@@ -357,9 +444,11 @@ export async function saveCrew(tx: Tx, ctx: SessionContext, raw: z.input<typeof 
     const t = computeTotals(rows, rules, plans.get(r.membershipId), weekStart);
     await tx.update(timesheets).set({ totalHours: t.total, overtimeHours: t.overtime, maxDayHours: t.maxDay }).where(eq(timesheets.id, sheet.id));
     await markEntered(tx, ctx, sheet.id);
+    const mine = doubleEntries(rows, dates).filter((c) => c.by.some((b) => b.source === lead));
+    if (mine.length) clashes.push({ name: person.name, days: await clashText(tx, ctx.companyId, mine) });
     saved++;
   }
-  return { saved, skipped, savedAt: new Date().toISOString() };
+  return { saved, skipped, clashes, savedAt: new Date().toISOString() };
 }
 
 export const submitCrewInput = z.object({
@@ -368,6 +457,8 @@ export const submitCrewInput = z.object({
   membershipIds: z.array(z.uuid()).min(1).max(500),
   /** Used for weeks that need a note (a long day) and have none. */
   note: z.string().trim().max(2000).nullable().optional(),
+  /** The supervisor confirmed that days entered by two people are split days, not double entry. */
+  splitOk: z.boolean().default(false),
 });
 
 export interface CrewSubmitResult {
@@ -427,9 +518,14 @@ export async function submitCrew(tx: Tx, ctx: ActionContext, raw: z.input<typeof
     const rows = await loadRows(tx, sheet.id, weekStart);
     const note = sheet.note?.trim() ? sheet.note : (input.note ?? null);
     const issues = validateSubmit(rows, rules, note, weekStart, plan);
-    const errors = issues.filter((i) => i.level === 'error');
-    if (errors.length) {
-      out.failed.push({ name: person.name, problems: errors.map((e) => e.message) });
+    const problems = issues.filter((i) => i.level === 'error').map((e) => e.message);
+    // Two people entered hours on the same day: stop, unless the supervisor confirmed split days.
+    const clashes = doubleEntries(rows, weekDates(weekStart));
+    if (clashes.length && !input.splitOk) {
+      problems.push(`Possible double entry. ${(await clashText(tx, ctx.companyId, clashes)).join('; ')}. Clear the hours on one crew sheet, or submit again and tick "split days" if they really worked for both.`);
+    }
+    if (problems.length) {
+      out.failed.push({ name: person.name, problems });
       continue;
     }
 
@@ -505,6 +601,8 @@ export const addWorkerInput = z.object({
     .pipe(z.email('Enter a valid email, or leave it empty').nullable()),
   /** Admins can add to another supervisor's crew. */
   of: z.uuid().nullable().optional(),
+  /** The supervisor confirmed this is a different person from someone with the same name. */
+  confirmNew: z.boolean().default(false),
 });
 
 /**
@@ -517,6 +615,13 @@ export async function addWorker(tx: Tx, ctx: ActionContext, raw: z.input<typeof 
   const lead = crewOf(ctx, input.of);
   const allowed = lead === ctx.membershipId ? await canAddWorkers(tx, ctx) : isAdmin(ctx);
   if (!allowed) throw new Error('Your company admin adds new workers. Ask them to add this person to your crew.');
+  // One person, one record: a worker another supervisor already added is put on this sheet instead.
+  if (!input.confirmNew) {
+    const same = (await findWorkers(tx, ctx, { q: input.name, of: input.of })).filter((w) => w.name.trim().toLowerCase() === input.name.trim().toLowerCase());
+    if (same.length) {
+      throw new Error(`${input.name} is already in the company${same[0].lead ? ` (crew of ${same[0].lead})` : ''}. Add them to your sheet from the list, or tick "a different person" if this is someone else.`);
+    }
+  }
   await assertCanAddPerson(tx, ctx, { role: 'employee', noLogin: !input.email });
 
   let userId: string;
@@ -640,3 +745,81 @@ export async function setCrewSettings(tx: Tx, ctx: ActionContext, raw: { supervi
   return { ok: true as const };
 }
 
+
+// ---------- Sharing workers between supervisors ----------
+
+export interface WorkerMatch {
+  membershipId: string;
+  name: string;
+  title: string | null;
+  noLogin: boolean;
+  /** Their own supervisor. */
+  lead: string | null;
+  /** Already on this crew sheet. */
+  onSheet: boolean;
+}
+
+const findInput = z.object({ q: z.string().trim().min(1).max(80), of: z.uuid().nullable().optional() });
+
+/**
+ * Workers in the company whose name matches (as the supervisor types in Add worker), so a worker
+ * another supervisor already added is shared instead of entered twice. Up to 8, best match first.
+ */
+export async function findWorkers(tx: Tx, ctx: SessionContext, raw: z.input<typeof findInput>): Promise<WorkerMatch[]> {
+  assertCanOpen(ctx);
+  const v = findInput.parse(raw);
+  const lead = crewOf(ctx, v.of);
+  const like = `%${v.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  const rows = await tx
+    .select({ membershipId: memberships.id, name: users.name, title: memberships.title, email: users.email, home: memberships.supervisorId })
+    .from(memberships)
+    .innerJoin(users, eq(users.id, memberships.userId))
+    .where(and(eq(memberships.companyId, ctx.companyId), eq(memberships.status, 'active'), eq(memberships.role, 'employee'), ilike(users.name, like)))
+    .orderBy(asc(users.name))
+    .limit(20);
+  const onSheet = new Set((await crewPeople(tx, ctx.companyId, lead)).map((p) => p.membershipId));
+  const leads = await namesOf(tx, ctx.companyId, rows.map((r) => r.home).filter((x): x is string => !!x));
+  const q = v.q.toLowerCase();
+  return rows
+    .filter((r) => r.membershipId !== lead)
+    .sort((a, b) => Number(!a.name.toLowerCase().startsWith(q)) - Number(!b.name.toLowerCase().startsWith(q)))
+    .slice(0, 8)
+    .map((r) => ({ membershipId: r.membershipId, name: r.name, title: r.title, noLogin: isNoLogin(r.email), lead: r.home ? (leads.get(r.home) ?? null) : null, onSheet: onSheet.has(r.membershipId) }));
+}
+
+const linkInput = z.object({ membershipId: z.uuid(), of: z.uuid().nullable().optional() });
+
+/** Puts a worker on this supervisor's crew sheet too. Their own supervisor stays as it is. */
+export async function linkWorker(tx: Tx, ctx: ActionContext, raw: z.input<typeof linkInput>) {
+  const v = linkInput.parse(raw);
+  const { lead, people } = await editableCrew(tx, ctx, v.of);
+  if (people.has(v.membershipId)) return { ok: true as const, already: true };
+  const [w] = await tx
+    .select({ name: users.name, role: memberships.role })
+    .from(memberships)
+    .innerJoin(users, eq(users.id, memberships.userId))
+    .where(and(eq(memberships.id, v.membershipId), eq(memberships.companyId, ctx.companyId), eq(memberships.status, 'active')));
+  if (!w || w.role !== 'employee') throw new Error('Only workers can be added to a crew sheet.');
+  const done = await optional(
+    tx,
+    async (sp) => {
+      await sp.insert(tsCrewLinks).values({ companyId: ctx.companyId, leadId: lead, membershipId: v.membershipId }).onConflictDoNothing();
+      return true;
+    },
+    false,
+  );
+  if (!done) throw new Error('Sharing workers between supervisors switches on after the latest database update.');
+  await audit(tx, { companyId: ctx.companyId, actorId: ctx.membershipId, action: 'timesheet.crew_link', entity: 'memberships', entityId: v.membershipId, data: { summary: [`${w.name} added to the crew sheet of ${lead === ctx.membershipId ? ctx.name : 'another supervisor'}`] }, requestId: ctx.requestId });
+  return { ok: true as const, already: false };
+}
+
+/** Takes a shared worker off this crew sheet (hours already entered stay on their timesheet). */
+export async function unlinkWorker(tx: Tx, ctx: ActionContext, raw: z.input<typeof linkInput>) {
+  const v = linkInput.parse(raw);
+  const { lead, people } = await editableCrew(tx, ctx, v.of);
+  const p = people.get(v.membershipId);
+  if (!p) return { ok: true as const };
+  if (!p.linked) throw new Error(`${p.name} reports to you. Your company admin changes who a person reports to.`);
+  await tx.delete(tsCrewLinks).where(and(eq(tsCrewLinks.companyId, ctx.companyId), eq(tsCrewLinks.leadId, lead), eq(tsCrewLinks.membershipId, v.membershipId)));
+  return { ok: true as const };
+}

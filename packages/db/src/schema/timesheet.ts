@@ -222,3 +222,19 @@ export const tsCrewSettings = pgTable('ts_crew_settings', {
   supervisorsAddWorkers: boolean('supervisors_add_workers').notNull().default(true),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** A worker on another supervisor's crew sheet too (migration 0042). Their own supervisor stays as it is. */
+export const tsCrewLinks = pgTable(
+  'ts_crew_links',
+  {
+    companyId: companyId(),
+    leadId: uuid('lead_id')
+      .notNull()
+      .references(() => memberships.id),
+    membershipId: uuid('membership_id')
+      .notNull()
+      .references(() => memberships.id),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.leadId, t.membershipId] }), index('ts_crew_links_member').on(t.companyId, t.membershipId)],
+);

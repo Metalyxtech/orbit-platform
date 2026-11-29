@@ -1316,3 +1316,7 @@ p { margin: 0 0 12px; }
 .ts-crew-grid td.who, .ts-crew-grid thead th:nth-child(2) { position: sticky; left: 28px; background: var(--sheet); z-index: 1; }
 .ts-crew-grid td.pick, .ts-crew-grid thead th.pick { position: sticky; left: 0; background: var(--sheet); z-index: 1; }
 .ts-crew-grid thead th:nth-child(2), .ts-crew-grid thead th.pick { z-index: 2; }
+/* Possible double entry: someone else also entered hours for this worker on this day. */
+.ts-crew-grid td.day .o-input.clash { border-color: var(--bad); background: var(--bad-tint); box-shadow: 0 0 0 1px var(--bad); }
+.ts-crew-grid .hint.bad { color: var(--bad); font-weight: 600; white-space: normal; max-width: 90px; }
+.ts-crew-matches { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; background: var(--paper); display: grid; gap: 6px; }

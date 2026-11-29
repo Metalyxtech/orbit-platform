@@ -124,3 +124,12 @@ export async function giveLoginAction(input: Parameters<typeof crew.giveLogin>[2
 export async function setCrewSettingsAction(input: { supervisorsAddWorkers: boolean }) {
   return runPortalAction(PORTAL, (tx, ctx) => crew.setCrewSettings(tx, ctx, input));
 }
+export async function findWorkersAction(input: Parameters<typeof crew.findWorkers>[2]) {
+  return runPortalAction(PORTAL, (tx, ctx) => crew.findWorkers(tx, ctx, input));
+}
+export async function linkWorkerAction(input: Parameters<typeof crew.linkWorker>[2]) {
+  return runPortalAction(PORTAL, (tx, ctx) => crew.linkWorker(tx, ctx, input));
+}
+export async function unlinkWorkerAction(input: Parameters<typeof crew.unlinkWorker>[2]) {
+  return runPortalAction(PORTAL, (tx, ctx) => crew.unlinkWorker(tx, ctx, input));
+}

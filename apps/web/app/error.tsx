@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { looksStale, reloadOnce } from '@/stale-reload';
+import { looksStale, reloadOnce, repairAndReload } from '@/stale-reload';
 
 export default function ErrorPage({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   const [reloading, setReloading] = useState(false);
@@ -27,7 +27,7 @@ export default function ErrorPage({ error, reset }: { error: Error & { digest?: 
           <button className="o-btn primary" onClick={reset}>
             Try again
           </button>
-          <button className="o-btn" onClick={() => window.location.reload()}>
+          <button className="o-btn" onClick={() => void repairAndReload()}>
             Reload page
           </button>
         </div>

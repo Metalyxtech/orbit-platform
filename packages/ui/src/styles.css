@@ -1320,3 +1320,124 @@ p { margin: 0 0 12px; }
 .ts-crew-grid td.day .o-input.clash { border-color: var(--bad); background: var(--bad-tint); box-shadow: 0 0 0 1px var(--bad); }
 .ts-crew-grid .hint.bad { color: var(--bad); font-weight: 600; white-space: normal; max-width: 90px; }
 .ts-crew-matches { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; background: var(--paper); display: grid; gap: 6px; }
+
+/* Column charts as HTML bars: text keeps its size however narrow the card. */
+.o-colchart { display: flex; align-items: stretch; gap: 6px; width: 100%; padding-top: 4px; background: repeating-linear-gradient(to top, transparent 0, transparent calc(25% - 1px), var(--line-2) calc(25% - 1px), var(--line-2) 25%) 0 0 / 100% calc(100% - 22px) no-repeat; }
+.o-colchart-g { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+.o-colchart-bars { flex: 1; display: flex; align-items: flex-end; justify-content: center; gap: 3px; min-height: 0; }
+.o-colchart-bar { flex: 0 1 26px; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; position: relative; min-width: 4px; }
+.o-colchart-bar i { display: block; border-radius: 3px 3px 0 0; transition: filter 0.15s ease; }
+.o-colchart-bar i.ot { background: var(--hivis-tint); border: 1px solid var(--hivis); border-bottom: 0; border-radius: 3px 3px 0 0; }
+.o-colchart-bar i.ot + i { border-radius: 0; }
+.o-colchart-g:hover .o-colchart-bar i, .o-colchart-bar:hover i { filter: brightness(1.12); }
+.o-colchart-v { font-size: 11px; line-height: 1; color: var(--ink-2); text-align: center; white-space: nowrap; margin-bottom: 3px; font-variant-numeric: tabular-nums; overflow: visible; }
+.o-colchart-l { height: 22px; line-height: 22px; font-size: 11px; color: var(--ink-3); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Many weeks: totals appear on hover instead of crowding the bars; the latest week always shows. */
+.o-trend.dense .o-colchart-v { visibility: hidden; }
+.o-trend.dense .o-colchart-g:hover .o-colchart-v, .o-trend.dense .o-colchart-g:last-child .o-colchart-v { visibility: visible; }
+.o-trend.dense .o-colchart-l { font-size: 10px; }
+
+/* =============================================================================================
+   Design refresh (manager screens). Same brand (graphite, steel, safety orange) with clearer
+   meaning and feedback: tiles say what a number means and open the page behind it, cards and
+   rows respond to the pointer, empty boxes are compact, and motion is short and optional.
+   ============================================================================================= */
+:root {
+  --radius: 8px;
+  --radius-sm: 5px;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --shadow-hover: 0 6px 18px rgba(20, 28, 36, 0.08), 0 1px 3px rgba(20, 28, 36, 0.06);
+  --chev-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2355616b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9.5 6 6 6-6 6'/%3E%3C/svg%3E");
+}
+
+/* Cards */
+.o-panel { border-color: #e1e5e8; transition: box-shadow 0.18s var(--ease), border-color 0.18s var(--ease); }
+.o-panel > h2:first-child, .o-panel-head h2 { font-size: 15px; font-weight: 600; }
+
+/* KPI tiles: meaning (left accent and colour), icon, one line of context, click-through. */
+.o-kpis { border-color: #e1e5e8; overflow: hidden; }
+.o-kpi { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 16px 20px 15px; color: inherit; text-decoration: none; transition: background-color 0.15s var(--ease); }
+.o-kpi .v { font-size: 28px; font-weight: 650; letter-spacing: -0.02em; margin: 0; line-height: 1.15; }
+.o-kpi .v.ok { color: var(--ok); }
+.o-kpi .v.bad { color: var(--bad); }
+.o-kpi .v.steel { color: var(--steel); }
+.o-kpi .l { font-size: 13px; color: var(--ink-2); font-weight: 500; }
+.o-kpi .h { font-size: 12px; color: var(--ink-3); }
+.o-kpi::before { content: ''; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; border-radius: 0 3px 3px 0; background: transparent; }
+.o-kpi.t-hivis::before { background: var(--hivis); }
+.o-kpi.t-bad::before { background: var(--bad); }
+.o-kpi.link { cursor: pointer; }
+.o-kpi.link:hover { background: var(--wash); text-decoration: none; }
+.o-kpi.link::after { content: ''; position: absolute; right: 14px; top: 18px; width: 16px; height: 16px; background: var(--chev-right) center / 16px no-repeat; opacity: 0; transform: translateX(-4px); transition: opacity 0.15s var(--ease), transform 0.15s var(--ease); }
+.o-kpi.link:hover::after, .o-kpi.link:focus-visible::after { opacity: 0.8; transform: none; }
+.o-kpi.link:focus-visible { outline: 2px solid var(--steel); outline-offset: -2px; border-radius: var(--radius); }
+.o-kpi-ico { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--steel-tint); color: var(--steel); margin-bottom: 8px; }
+.o-kpi-ico.hivis { background: var(--hivis-tint); color: var(--hivis); }
+.o-kpi-ico.bad { background: var(--bad-tint); color: var(--bad); }
+.o-kpi-ico.ok { background: var(--ok-tint); color: var(--ok); }
+
+/* Rows and buttons respond to the pointer; pressed buttons give way a pixel. */
+.o-table tbody tr { transition: background-color 0.12s var(--ease); }
+.o-table tbody tr:hover { background: #f8fafb; }
+.o-btn { cursor: pointer; transition: background-color 0.15s var(--ease), border-color 0.15s var(--ease), box-shadow 0.15s var(--ease), transform 0.08s var(--ease); }
+.o-btn:active:not(:disabled) { transform: translateY(1px); }
+.o-btn:disabled { cursor: not-allowed; }
+
+/* Empty states: compact, with a quiet icon, so a page of empty charts does not look broken. */
+.o-empty { padding: 24px 16px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.o-empty::before {
+  content: '';
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--line-2);
+  background: var(--wash) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%2387919a' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 13.5 6.5 6h11l2.5 7.5V18a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18z'/%3E%3Cpath d='M4 13.5h4.5l1.5 2h4l1.5-2H20'/%3E%3C/svg%3E") center / 18px no-repeat;
+}
+
+/* Section titles on overview pages: an icon, the name, a hairline, the action. */
+.o-sec-title { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.o-sec-title h2 { margin: 0; font-size: 17px; }
+.o-sec-title .rule { flex: 1; height: 1px; background: var(--line); }
+.o-sec-ico { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--graphite); color: #fff; }
+
+/* "Needs you today": the first thing a manager sees. */
+.o-today { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 2fr); gap: 0; background: var(--sheet); border: 1px solid #e1e5e8; border-radius: var(--radius); box-shadow: var(--shadow-xs); overflow: hidden; }
+.o-today-hello { padding: 20px 22px; background: linear-gradient(135deg, var(--graphite) 0%, var(--graphite-2) 100%); color: #fff; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+.o-today-hello h1 { color: #fff; font-size: 22px; }
+.o-today-hello p { margin: 0; color: #c5ccd3; font-size: 13px; }
+.o-today-hello .date { font-size: 12px; color: #9aa5af; text-transform: uppercase; letter-spacing: 0.06em; }
+.o-today-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.o-today-item { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 18px 20px; color: inherit; text-decoration: none; border-left: 1px solid var(--line-2); transition: background-color 0.15s var(--ease); }
+.o-today-item:hover { background: var(--wash); text-decoration: none; }
+.o-today-item:focus-visible { outline: 2px solid var(--steel); outline-offset: -2px; }
+.o-today-item .n { font-size: 26px; font-weight: 650; line-height: 1.1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.o-today-item .t { font-size: 13px; font-weight: 500; color: var(--ink-2); }
+.o-today-item .s { font-size: 12px; color: var(--ink-3); }
+.o-today-item.hot .n { color: var(--hivis); }
+.o-today-item.hot::before { content: ''; position: absolute; left: 0; top: 16px; bottom: 16px; width: 3px; border-radius: 0 3px 3px 0; background: var(--hivis); }
+.o-today-item.clear .n { color: var(--ok); }
+.o-today-go { display: inline-flex; align-items: center; gap: 4px; margin-top: auto; padding-top: 6px; font-size: 12.5px; font-weight: 600; color: var(--steel); }
+@media (max-width: 900px) {
+  .o-today { grid-template-columns: 1fr; }
+  .o-today-list { grid-template-columns: 1fr; }
+  .o-today-item { border-left: 0; border-top: 1px solid var(--line-2); display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; grid-template-areas: 'n t go' 'n s go'; column-gap: 10px; row-gap: 0; align-items: center; padding: 14px 18px; min-height: 64px; }
+  .o-today-item .n { grid-area: n; }
+  .o-today-item .t { grid-area: t; }
+  .o-today-item .s { grid-area: s; }
+  /* Phone: the whole row opens it; only the chevron is kept. */
+  .o-today-go { grid-area: go; margin: 0; padding: 0; font-size: 0; }
+}
+
+/* A short, gentle entrance for page content (skipped when the person prefers less motion). */
+@keyframes o-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  .o-page > * { animation: o-rise 0.28s var(--ease) both; }
+  .o-page > *:nth-child(2) { animation-delay: 0.03s; }
+  .o-page > *:nth-child(3) { animation-delay: 0.06s; }
+  .o-page > *:nth-child(4) { animation-delay: 0.09s; }
+  .o-page > *:nth-child(5) { animation-delay: 0.12s; }
+  .o-page > *:nth-child(n + 6) { animation-delay: 0.15s; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}

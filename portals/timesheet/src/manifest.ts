@@ -29,6 +29,7 @@ export const timesheetManifest: PortalManifest = {
       badge: 'approvals',
       menu: 'Team',
     },
+    { path: 'crew', label: 'Crew timesheets', section: 'main', menu: 'Team', roles: ['supervisor', 'project_manager', 'company_admin', 'management'] },
     { path: 'team', label: 'Team overview', section: 'main', menu: 'Team', roles: ['supervisor', 'project_manager', 'company_admin', 'management'] },
     { path: 'roster', label: 'Roster', section: 'main', menu: 'Team', roles: ['supervisor', 'project_manager', 'company_admin', 'management'] },
     { path: 'reports', label: 'Reports', section: 'main', menu: 'Team', roles: ['project_manager', 'company_admin', 'management'] },

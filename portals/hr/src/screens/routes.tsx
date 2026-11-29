@@ -3,7 +3,7 @@ import { query } from '@orbit/core/next';
 import { EmptyState, TopBar } from '@orbit/ui';
 import { MARKS } from '../config';
 import { attendance, employees, isHrStaff, leave, myRole, NOT_READY, notReady } from '../server';
-import { EmployeesClient, LeaveQueueClient, LeaveTypesClient, MyLeaveClient } from './HrClients';
+import { EmployeesClient, LeaveQueueClient, LeaveTypesClient, MyLeaveClient, TeamLeaveClient } from './HrClients';
 
 type SearchParams = Record<string, string | string[] | undefined>;
 type Screen = (props: { searchParams: SearchParams }) => Promise<ReactNode>;
@@ -55,12 +55,19 @@ const MyHr: Screen = async () =>
     );
   });
 
-const Approvals: Screen = async () =>
+const Approvals: Screen = async ({ searchParams }) =>
   guarded(async () => {
-    const rows = await query((tx, ctx) => leave.leaveQueue(tx, ctx));
+    const d = await query(async (tx, ctx) => ({
+      rows: await leave.leaveQueue(tx, ctx),
+      team: await leave.teamForLeave(tx, ctx),
+      types: (await leave.leaveTypes(tx, ctx)).map((t) => ({ id: t.id, name: t.name, paid: t.paid })),
+      hr: isHrStaff(await myRole(tx, ctx)) || ctx.role === 'company_admin',
+      today: new Date().toLocaleDateString('en-CA', { timeZone: ctx.timezone }),
+    }));
     return (
       <Page crumb="Leave approvals" title="Leave approvals" lead="Leave asked for by the people you supervise (HR sees everyone's).">
-        <LeaveQueueClient rows={rows} />
+        <LeaveQueueClient rows={d.rows} />
+        {d.team.length > 0 && <TeamLeaveClient team={d.team} types={d.types} hr={d.hr} today={d.today} forId={one(searchParams.for) ?? null} />}
       </Page>
     );
   });

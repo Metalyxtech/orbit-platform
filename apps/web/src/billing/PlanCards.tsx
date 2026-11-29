@@ -2,6 +2,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   CYCLES,
+  CREW_PER_SEAT,
   FREE_VIEWERS,
   MIN_SEATS,
   SEAT_PRICE,
@@ -391,6 +392,7 @@ export function SeatCalculator({
 export const seatRules = (currency: Currency) => [
   `Buy a seat for each person who uses SteelConnect360 (at least ${MIN_SEATS})`,
   `${FREE_VIEWERS} management viewers free: your GM and a director can view, hold and comment at no cost`,
+  `Workers without a login cost a quarter: ${CREW_PER_SEAT} of them share one seat, and their supervisor enters their hours`,
   'Bigger teams pay less: 15% off seats 26 to 100, 25% off from the 101st',
   'Someone leaves? Their seat stays yours: give it to someone else at no extra cost',
   'Need more? Buy extra seats any time: pay only for the rest of the current period, then they renew with your plan',

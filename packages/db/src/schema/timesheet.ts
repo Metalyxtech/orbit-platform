@@ -201,3 +201,24 @@ export const tsAdminCovers = pgTable(
   },
   (t) => [primaryKey({ columns: [t.companyId, t.membershipId] })],
 );
+
+/** Crew timesheets (migration 0041): who entered a worker's timesheet on the crew sheet. */
+export const tsCrewEntries = pgTable('ts_crew_entries', {
+  timesheetId: uuid('timesheet_id')
+    .primaryKey()
+    .references(() => timesheets.id, { onDelete: 'cascade' }),
+  companyId: companyId(),
+  enteredBy: uuid('entered_by')
+    .notNull()
+    .references(() => memberships.id),
+  enteredAt: timestamp('entered_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Crew timesheet options per company: may supervisors add new workers to their crew. */
+export const tsCrewSettings = pgTable('ts_crew_settings', {
+  companyId: uuid('company_id')
+    .primaryKey()
+    .references(() => companies.id),
+  supervisorsAddWorkers: boolean('supervisors_add_workers').notNull().default(true),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});

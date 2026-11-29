@@ -3,7 +3,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Button, Chip, ConfirmDialog, DataTable, EmptyState, useToast } from '@orbit/ui';
 import { BundlePicker, CycleSwitch, SeatCalculator, seatRules, trustFor } from '@/billing/PlanCards';
-import { FREE_VIEWERS, bundleFor, bundleName as nameOfBundle, currencyWords, cycleOf, extraSeatsQuote, money, planOf, portalName, portalsOutside, seatQuote, taxNote, type Bundle, type Cycle } from '@/billing/plans';
+import { CREW_PER_SEAT, FREE_VIEWERS, bundleFor, crewSeats, bundleName as nameOfBundle, currencyWords, cycleOf, extraSeatsQuote, money, planOf, portalName, portalsOutside, seatQuote, taxNote, type Bundle, type Cycle } from '@/billing/plans';
 import type { BillingState } from '@/billing/state';
 import { cancelPlanAction, confirmCheckoutAction, confirmSeatsCheckoutAction, startCheckoutAction, startCustomCheckoutAction, startSeatsCheckoutAction } from './actions';
 
@@ -102,8 +102,12 @@ export function BillingClient({
   const freeViewers = Math.min(FREE_VIEWERS, state.managementPeople);
   const peopleNote = (
     <>
-      {state.seatsUsed} {state.seatsUsed === 1 ? 'person needs' : 'people need'} a seat today
-      {freeViewers ? ` (${freeViewers} management ${freeViewers === 1 ? 'viewer' : 'viewers'} free)` : ''}. Buy more to leave room for new people. When someone leaves, their seat
+      {state.seatsUsed} {state.seatsUsed === 1 ? 'seat is' : 'seats are'} needed today
+      {freeViewers ? ` (${freeViewers} management ${freeViewers === 1 ? 'viewer' : 'viewers'} free)` : ''}
+      {state.crewPeople
+        ? `, including ${state.crewPeople} ${state.crewPeople === 1 ? 'worker' : 'workers'} without a login on ${crewSeats(state.crewPeople)} shared ${crewSeats(state.crewPeople) === 1 ? 'seat' : 'seats'} (${CREW_PER_SEAT} to a seat)`
+        : ''}
+      . Buy more to leave room for new people. When someone leaves, their seat
       stays yours to give to someone else.
     </>
   );

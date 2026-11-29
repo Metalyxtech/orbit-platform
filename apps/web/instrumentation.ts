@@ -10,6 +10,9 @@ export async function register() {
     // Changes are refused once a company's subscription period has ended.
     const { registerSubscriptionGate } = await import('./src/billing/gate');
     registerSubscriptionGate();
+    // Adding a worker from a portal (crew timesheets) uses the plan's people and seat limits.
+    const { registerPersonLimitGate } = await import('./src/billing/gate');
+    registerPersonLimitGate();
     // Portal actions are refused for people who may not open that portal (they can be called directly).
     const { registerPortalAccessGate } = await import('./src/portal-gate');
     registerPortalAccessGate();

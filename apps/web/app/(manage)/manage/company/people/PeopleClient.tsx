@@ -6,6 +6,7 @@ import { Button, Chip, useConfirm, useToast } from '@orbit/ui';
 import type { PeopleData } from '@/company-admin/people';
 import { RemoveMemberButton } from '@/company-admin/RemoveMemberButton';
 import { addPersonAction, changePersonPortalAction, removePersonAction, setPersonPortalRoleAction } from '../actions';
+import { shownEmail } from '@orbit/core/no-login';
 
 const ROLE_LABEL: Record<string, string> = {
   employee: 'Employee',
@@ -110,7 +111,7 @@ export function PeopleClient({ data, me, seats }: { data: PeopleData; me: string
                     <strong>{p.name}</strong>
                     {p.membershipId === me && <span className="faint"> (you)</span>}
                     <div className="faint" style={{ fontSize: 11 }}>
-                      {p.email}
+                      {shownEmail(p.email)}
                       {p.title ? ` · ${p.title}` : ''}
                     </div>
                     {p.status !== 'active' && <Chip tone={p.status === 'pending' ? 'warn' : 'bad'}>{p.status === 'pending' ? 'Waiting to join' : 'Blocked'}</Chip>}

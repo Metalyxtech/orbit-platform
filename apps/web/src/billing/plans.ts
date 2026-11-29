@@ -1,3 +1,4 @@
+import { CREW_PER_SEAT } from '@orbit/core/no-login';
 // SteelConnect360 subscription plans: which portals (bundle) x number of people x how often to pay (cycle).
 // Current plans are priced per person (SEAT_PRICE) in rupees (India), pounds (UK) or US dollars (everyone
 // else). The older fixed team sizes (TIERS) stay readable for companies already on them.
@@ -353,6 +354,10 @@ export function suiteCovering(portals: string[], cur: Currency, limit: number): 
 export const MIN_SEATS = 5;
 /** People with the management role (GM, directors) who use SteelConnect360 free: they view, hold and comment. */
 export const FREE_VIEWERS = 2;
+/** Workers without a login (their supervisor enters their hours) share seats: CREW_PER_SEAT to a seat. */
+export { CREW_PER_SEAT };
+/** Seats taken by workers without a login. */
+export const crewSeats = (crew: number) => Math.ceil(Math.max(0, crew) / CREW_PER_SEAT);
 /** Bigger teams pay less per person: each band is priced at its own rate (like tax bands). */
 export const VOLUME_BANDS: { from: number; to: number; discount: number; label: string }[] = [
   { from: 1, to: 25, discount: 0, label: 'First 25 seats' },
@@ -363,8 +368,12 @@ export const VOLUME_BANDS: { from: number; to: number; discount: number; label: 
 /** Whole rupees; pence and cents to 2 decimals. */
 export const roundMoney = (v: number, cur: Currency) => (cur === 'INR' ? Math.round(v) : Math.round(v * 100) / 100);
 
-/** People billed: everyone active, less up to FREE_VIEWERS management viewers, and never fewer than MIN_SEATS. */
-export const billableSeats = (activePeople: number, managementPeople = 0) => Math.max(MIN_SEATS, activePeople - Math.min(FREE_VIEWERS, managementPeople));
+/**
+ * Seats billed: everyone active who signs in, less up to FREE_VIEWERS management viewers, plus a seat
+ * for every CREW_PER_SEAT workers without a login, and never fewer than MIN_SEATS.
+ */
+export const billableSeats = (activePeople: number, managementPeople = 0, crew = 0) =>
+  Math.max(MIN_SEATS, activePeople - Math.min(FREE_VIEWERS, managementPeople) + crewSeats(crew));
 
 /**
  * The bill for `seats` people on a bundle: each volume band at its own rate, then the

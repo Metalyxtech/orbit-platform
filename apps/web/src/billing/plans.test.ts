@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BUNDLES, CURRENCIES, PAIR_PORTALS, bundleFor, bundleForPortals, bundleName, bundlesIn, planNameFor, seatSeparately, bestBundleFor, isBundle, mixId, seatPrice, MIN_SEATS, SEAT_PRICE, billableSeats, extraSeatsQuote, money, planOf, priceFor, seatQuote, seatSavingPct } from './plans';
+import { BUNDLES, CURRENCIES, PAIR_PORTALS, bundleFor, bundleForPortals, bundleName, bundlesIn, planNameFor, seatSeparately, bestBundleFor, isBundle, mixId, seatPrice, MIN_SEATS, SEAT_PRICE, billableSeats, crewSeats, extraSeatsQuote, money, planOf, priceFor, seatQuote, seatSavingPct } from './plans';
 
 describe('per-user pricing', () => {
   it('prices every bundle in every currency', () => {
@@ -33,6 +33,12 @@ describe('per-user pricing', () => {
   it('lets 2 management viewers use it free', () => {
     expect(billableSeats(12, 3)).toBe(10);
     expect(billableSeats(12, 1)).toBe(11);
+    // Workers without a login: 4 share a seat (a 5th starts the next shared seat).
+    expect(crewSeats(0)).toBe(0);
+    expect(crewSeats(4)).toBe(1);
+    expect(crewSeats(5)).toBe(2);
+    expect(billableSeats(10, 0, 40)).toBe(20);
+    expect(billableSeats(1, 0, 3)).toBe(MIN_SEATS);
   });
 
   it('prices each volume band at its own rate', () => {

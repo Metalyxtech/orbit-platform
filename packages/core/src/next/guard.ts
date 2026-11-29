@@ -139,6 +139,33 @@ export function registerPortalGate(gate: PortalGate) {
   portalGateBox[PORTAL_GATE] = gate;
 }
 
+/** Who is being added: their company role, and whether they are a worker without a login. */
+export interface PersonToAdd {
+  role: string;
+  /** A worker without a login (their supervisor enters their hours): billed at a share of a seat. */
+  noLogin?: boolean;
+  /** A worker without a login who is being given one: now takes a full seat. */
+  fromNoLogin?: boolean;
+}
+type PersonGate = (tx: Tx, ctx: ActionContext, who: PersonToAdd) => Promise<void>;
+const PERSON_GATE = Symbol.for('orbit.action.personGate');
+const personGateBox = globalThis as unknown as Record<symbol, PersonGate | undefined>;
+
+/**
+ * Sets the check run before a portal adds a person to the company (the app checks the plan's
+ * people limit and paid seats). It throws a plain Error to refuse.
+ */
+export function registerPersonGate(gate: PersonGate) {
+  personGateBox[PERSON_GATE] = gate;
+}
+
+/** Throws unless the company's plan has room for one more person. Refuses when no check is registered. */
+export async function assertCanAddPerson(tx: Tx, ctx: ActionContext, who: PersonToAdd = { role: 'employee' }) {
+  const gate = personGateBox[PERSON_GATE];
+  if (!gate) throw new Error('Adding people is not available right now. Please try again in a minute.');
+  await gate(tx, ctx, who);
+}
+
 /**
  * A portal's server action: like runAction, but refused unless the person may use that portal.
  * Server actions can be called directly (their ids are in the page JavaScript), so the portal pages'

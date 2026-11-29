@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
 import { query } from '@orbit/core/next';
 import { DataTable, EmptyState, HBarChart, KpiStrip, StatusChip, TopBar } from '@orbit/ui';
-import { admin, approvals, covers, forms, reports, roster, week } from '../server';
+import { admin, approvals, covers, crew, forms, reports, roster, week } from '../server';
 import { ApprovalsClient } from './ApprovalsClient';
+import { CrewClient } from './CrewClient';
 import { HistoryClient } from './HistoryClient';
 import { FormsClient } from './FormsClient';
 import { MyWeekClient } from './MyWeekClient';
@@ -449,6 +450,13 @@ const Settings: Screen = async () => {
   );
 };
 
+/** Team > Crew timesheets: the supervisor enters the week for their whole crew. */
+const Crew: Screen = async ({ searchParams }) => {
+  const view = await query((tx, ctx) => crew.getCrew(tx, ctx, { weekStart: one(searchParams.week), of: one(searchParams.of) }));
+  const key = `${view.lead.membershipId}:${view.weekStart}:${view.workers.map((w) => `${w.membershipId}${w.status}${w.row.hours.join()}`).join('|')}`;
+  return <CrewClient key={key} view={view} />;
+};
+
 const Roster: Screen = async ({ searchParams }) => {
   const view = await query((tx, ctx) => roster.getRoster(tx, ctx, { weekStart: one(searchParams.week) }));
   return <RosterClient key={view.weekStart} view={view} />;
@@ -486,6 +494,7 @@ export const timesheetRoutes: Record<string, Screen> = {
   history: History,
   approvals: Approvals,
   team: Team,
+  crew: Crew,
   roster: Roster,
   overtime: Overtime,
   reports: Reports,

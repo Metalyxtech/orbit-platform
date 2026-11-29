@@ -13,3 +13,5 @@ export * as covers from './covers';
 export type { AdminCoverView } from './covers';
 export * as roster from './roster';
 export type { RosterView, OtReportRow } from './roster';
+export * as crew from './crew';
+export type { CrewView, CrewWorker, CrewSubmitResult } from './crew';

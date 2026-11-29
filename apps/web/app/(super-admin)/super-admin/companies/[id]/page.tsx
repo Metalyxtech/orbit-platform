@@ -30,6 +30,7 @@ import { CustomPanel } from './CustomPanel';
 import { companyCustomWork } from '../../custom-data';
 import { addCompanyAdminAction } from '../../billing-actions';
 import { MAX_COMPANY_ADMINS } from '../../new-company';
+import { shownEmail } from '@orbit/core/no-login';
 
 /** Super Admin > Companies > one company: profile, portals and people. */
 export default async function CompanyPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ added?: string; adminAdded?: string; adminError?: string }> }) {
@@ -342,7 +343,7 @@ export default async function CompanyPage({ params, searchParams }: { params: Pr
                     {m.name}
                     {m.title && <div className="faint" style={{ fontSize: 11 }}>{m.title}</div>}
                   </td>
-                  <td>{m.email}</td>
+                  <td>{shownEmail(m.email)}</td>
                   <td>{ROLE_LABEL[m.role]}</td>
                   <td>
                     <MemberPortals

@@ -7,6 +7,7 @@ import { addMemberAction, changeMemberPortalAction, decideCorrectionAction, upda
 import type { AdminCoverView } from '../../server';
 import { AdminCoverPanel } from './AdminCoverPanel';
 import type { UserRow, CorrectionRow, PortalAccess } from './types';
+import { shownEmail } from '@orbit/core/no-login';
 
 // Users, portal access and correction requests.
 
@@ -144,7 +145,7 @@ export function UsersClient({ users, corrections, portals, covers }: { users: Us
                 render: (u) => (
                   <div>
                     <div>{u.name}</div>
-                    <div className="faint" style={{ fontSize: 11 }}>{u.email}</div>
+                    <div className="faint" style={{ fontSize: 11 }}>{shownEmail(u.email)}</div>
                   </div>
                 ),
               },

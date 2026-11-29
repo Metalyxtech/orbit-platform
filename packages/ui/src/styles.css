@@ -1288,3 +1288,31 @@ p { margin: 0 0 12px; }
 .o-tl-what { min-width: 0; overflow-wrap: anywhere; }
 .o-tl-meta { color: var(--ink-2); font-size: 12px; margin-top: 2px; }
 @media (max-width: 640px) { .o-tl-line { grid-template-columns: 52px minmax(0, 1fr); } .o-tl-line > :nth-child(2) { grid-column: 2; } .o-tl-what { grid-column: 2; } }
+
+/* Timesheet > Crew timesheets: one row per worker, one hours box per day. */
+.ts-crew-tools { flex-wrap: wrap; gap: 8px; align-items: center; }
+.ts-crew-tools .o-select { width: auto; max-width: 220px; }
+.ts-crew-grid { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.ts-crew-grid th { text-align: left; font-weight: 600; color: var(--ink-2); padding: 8px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; position: sticky; top: 0; background: var(--sheet); }
+.ts-crew-grid th.day { text-align: center; min-width: 64px; }
+.ts-crew-grid th.day span { display: block; font-weight: 400; color: var(--ink-3); font-size: 11px; }
+.ts-crew-grid th.off, .ts-crew-grid td.off { background: var(--paper); }
+.ts-crew-grid td { padding: 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.ts-crew-grid td.pick, .ts-crew-grid th.pick { width: 28px; text-align: center; }
+.ts-crew-grid td.who { min-width: 150px; }
+.ts-crew-grid td.who strong, .ts-crew-grid td.who span { display: block; }
+.ts-crew-grid td.proj { min-width: 180px; }
+.ts-crew-grid td.proj .o-select { padding: 3px 6px; font-size: 12px; margin-bottom: 4px; }
+.ts-crew-grid td.day { text-align: center; }
+.ts-crew-grid td.day .o-input { text-align: center; padding: 4px 2px; width: 56px; font-variant-numeric: tabular-nums; }
+.ts-crew-grid td.day .o-input.long { border-color: var(--hivis); background: var(--hivis-tint); }
+.ts-crew-grid .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ts-crew-grid .hint { display: block; font-size: 10.5px; color: var(--ink-3); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 120px; }
+.ts-crew-grid td.day .hint { max-width: 64px; margin-inline: auto; }
+.ts-crew-grid tr.dirty td.who { box-shadow: inset 3px 0 0 var(--steel); }
+.ts-crew-grid tfoot td { border-bottom: 0; border-top: 2px solid var(--line); padding-top: 8px; }
+.ts-crew-grid .o-link { border: 0; background: none; padding: 0; font: inherit; color: var(--steel); text-decoration: underline; cursor: pointer; }
+/* The worker's name stays in view while the days scroll sideways on a phone. */
+.ts-crew-grid td.who, .ts-crew-grid thead th:nth-child(2) { position: sticky; left: 28px; background: var(--sheet); z-index: 1; }
+.ts-crew-grid td.pick, .ts-crew-grid thead th.pick { position: sticky; left: 0; background: var(--sheet); z-index: 1; }
+.ts-crew-grid thead th:nth-child(2), .ts-crew-grid thead th.pick { z-index: 2; }

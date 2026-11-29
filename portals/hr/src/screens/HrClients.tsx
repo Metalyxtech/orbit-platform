@@ -1,7 +1,8 @@
 'use client';
 import { useState } from 'react';
 import { Button, Chip, ConfirmDialog, DataTable, EmptyState } from '@orbit/ui';
-import { cancelLeaveAction, decideLeaveAction, requestLeaveAction, saveLeaveTypeAction, saveRecordAction } from '../actions';
+import { cancelLeaveAction, decideLeaveAction, requestLeaveAction, requestLeaveForAction, saveLeaveTypeAction, saveRecordAction } from '../actions';
+import { shownEmail } from '@orbit/core/no-login';
 import { EMPLOYMENT_TYPES, LEAVE_STATUS } from '../config';
 import type { DirectoryRow, LeaveRow } from '../server';
 import { useRun } from './useRun';
@@ -191,6 +192,7 @@ export function EmployeesClient({ rows, canEdit }: { rows: DirectoryRow[]; canEd
   const { busy, run } = useRun();
   const [q, setQ] = useState('');
   const [edit, setEdit] = useState<ReturnType<typeof blankRecord> | null>(null);
+  const lead = new Map(rows.map((r) => [r.membershipId, r.name]));
   const shown = rows.filter((r) => !q || `${r.name} ${r.email} ${r.record?.department ?? ''} ${r.record?.designation ?? ''} ${r.record?.employeeCode ?? ''}`.toLowerCase().includes(q.toLowerCase()));
   const open = (r: DirectoryRow) => {
     const x = r.record;
@@ -225,7 +227,8 @@ export function EmployeesClient({ rows, canEdit }: { rows: DirectoryRow[]; canEd
                   <strong>{r.name}</strong>
                   <div className="faint" style={{ fontSize: 11 }}>
                     {r.record?.employeeCode ? `${r.record.employeeCode} · ` : ''}
-                    {r.email}
+                    {shownEmail(r.email)}
+                    {r.supervisorId && lead.get(r.supervisorId) ? ` · reports to ${lead.get(r.supervisorId)}` : ''}
                   </div>
                 </>
               ),
@@ -362,6 +365,84 @@ export function LeaveTypesClient({ types }: { types: LeaveType[] }) {
           {f.id && <Button onClick={() => setF(blank)}>Cancel</Button>}
         </div>
       </div>
+    </div>
+  );
+}
+
+type TeamPerson = { membershipId: string; name: string; title: string | null; noLogin: boolean };
+
+/**
+ * Leave for someone in my team: a supervisor asks for a worker without a login (or one who is
+ * away), HR records anyone's. HR's is approved at once; a supervisor's goes to HR.
+ */
+export function TeamLeaveClient({ team, types, hr, today, forId }: { team: TeamPerson[]; types: { id: string; name: string; paid: boolean }[]; hr: boolean; today: string; forId: string | null }) {
+  const { busy, run, toast } = useRun();
+  const first = team.find((p) => p.membershipId === forId) ?? team[0];
+  const [f, setF] = useState({ membershipId: first.membershipId, leaveTypeId: types.find((t) => t.paid)?.id ?? types[0]?.id ?? '', from: today, to: today, halfDay: false, reason: '' });
+  return (
+    <div className="o-panel" id="team-leave">
+      <h2>Leave for someone in my team</h2>
+      <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>
+        {hr ? 'Record leave for anyone in the company. It is approved at once and shows on their timesheet and attendance.' : 'For workers who don’t sign in (or are away). HR approves it, then it shows on the crew sheet and attendance.'}
+      </p>
+      <div className="o-grid2">
+        <label className="o-field">
+          Person
+          <select className="o-select" value={f.membershipId} onChange={(e) => setF({ ...f, membershipId: e.target.value })}>
+            {team.map((p) => (
+              <option key={p.membershipId} value={p.membershipId}>
+                {p.name}
+                {p.title ? ` (${p.title})` : ''}
+                {p.noLogin ? ' · no login' : ''}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="o-field">
+          Leave type
+          <select className="o-select" value={f.leaveTypeId} onChange={(e) => setF({ ...f, leaveTypeId: e.target.value })}>
+            {types.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="o-field">
+          From
+          <input className="o-input" type="date" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value, to: f.to < e.target.value || f.halfDay ? e.target.value : f.to })} />
+        </label>
+        {f.halfDay ? (
+          <span />
+        ) : (
+          <label className="o-field">
+            To
+            <input className="o-input" type="date" min={f.from} value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} />
+          </label>
+        )}
+        <label className="o-field">
+          <span className="o-row" style={{ gap: 6 }}>
+            <input type="checkbox" checked={f.halfDay} onChange={(e) => setF({ ...f, halfDay: e.target.checked, to: f.from })} />
+            Half day
+          </span>
+        </label>
+      </div>
+      <label className="o-field">
+        Reason
+        <textarea className="o-textarea" maxLength={500} value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} placeholder="e.g. Sick, told the supervisor by phone" />
+      </label>
+      <Button
+        variant="primary"
+        disabled={busy || !f.leaveTypeId || f.reason.trim().length < 3}
+        onClick={async () => {
+          const r = await run(() => requestLeaveForAction({ ...f, to: f.halfDay ? f.from : f.to }));
+          if (!r) return;
+          setF({ ...f, reason: '' });
+          toast(r.approved ? `Leave recorded for ${r.name}: ${r.days} days.` : `Sent to HR: ${r.days} days for ${r.name}.`);
+        }}
+      >
+        {hr ? 'Record leave' : 'Send to HR'}
+      </Button>
     </div>
   );
 }

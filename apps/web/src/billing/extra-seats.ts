@@ -2,7 +2,7 @@ import { and, eq, ne } from 'drizzle-orm';
 import { z } from 'zod';
 import { audit, type ActionContext, type SessionContext } from '@orbit/core';
 import { billingEvents, crewAddons, seatAddons, type Tx } from '@orbit/db';
-import { cycleOf, extraCrewQuote, extraSeatsQuote, type Bundle, type Cycle } from './plans';
+import { chargeMinor, cycleOf, extraCrewQuote, extraSeatsQuote, withGst, type Bundle, type Cycle } from './plans';
 import * as rz from './razorpay';
 import { extraCrewPlanId, extraSeatPlanId } from './seats';
 import { billingState } from './state';
@@ -38,15 +38,15 @@ export async function startSeatsCheckout(tx: Tx, ctx: ActionContext, raw: { add:
     notes: { company_id: ctx.companyId, company: ctx.companyName, kind: 'seats', seats: String(add), currency: s.currency },
     // Renews with the main plan; the rest of this period is paid now as an upfront amount.
     startAt: Math.floor(end.getTime() / 1000),
-    addons: quote.dueNow > 0 ? [{ name: `${add} more ${add === 1 ? 'seat' : 'seats'} until ${end.toISOString().slice(0, 10)}`, amount: Math.round(quote.dueNow * 100), currency: s.currency }] : undefined,
+    addons: quote.dueNow > 0 ? [{ name: `${add} more ${add === 1 ? 'seat' : 'seats'} until ${end.toISOString().slice(0, 10)}`, amount: chargeMinor(quote.dueNow, s.currency), currency: s.currency }] : undefined,
   });
   await tx.insert(seatAddons).values({ companyId: ctx.companyId, razorpaySubscriptionId: sub.id, seats: add, status: 'started' });
-  await tx.insert(billingEvents).values({ companyId: ctx.companyId, type: 'seats.checkout_started', razorpayId: sub.id, amount: Math.round(quote.dueNow * 100), data: { seats: add, perCycle: quote.perCycle, currency: s.currency } });
+  await tx.insert(billingEvents).values({ companyId: ctx.companyId, type: 'seats.checkout_started', razorpayId: sub.id, amount: chargeMinor(quote.dueNow, s.currency), data: { seats: add, perCycle: quote.perCycle, currency: s.currency } });
   return {
     subscriptionId: sub.id,
     keyId: await rz.publicKeyId(),
     planName: `${add} more ${add === 1 ? 'seat' : 'seats'}`,
-    amount: quote.dueNow,
+    amount: withGst(quote.dueNow, s.currency),
     currency: s.currency,
     cycle: cycleOf(cycle).label,
     email: ctx.email,
@@ -114,11 +114,11 @@ export async function startCrewCheckout(tx: Tx, ctx: ActionContext, raw: { add: 
     totalCount: cycleOf(cycle).rz.totalCount,
     notes: { company_id: ctx.companyId, company: ctx.companyName, kind: 'crew', crew: String(add), currency: s.currency },
     startAt: Math.floor(end.getTime() / 1000),
-    addons: quote.dueNow > 0 ? [{ name: `${label} until ${end.toISOString().slice(0, 10)}`, amount: Math.round(quote.dueNow * 100), currency: s.currency }] : undefined,
+    addons: quote.dueNow > 0 ? [{ name: `${label} until ${end.toISOString().slice(0, 10)}`, amount: chargeMinor(quote.dueNow, s.currency), currency: s.currency }] : undefined,
   });
   await tx.insert(crewAddons).values({ companyId: ctx.companyId, razorpaySubscriptionId: sub.id, crew: add, status: 'started' });
-  await tx.insert(billingEvents).values({ companyId: ctx.companyId, type: 'crew.checkout_started', razorpayId: sub.id, amount: Math.round(quote.dueNow * 100), data: { crew: add, perCycle: quote.perCycle, currency: s.currency } });
-  return { subscriptionId: sub.id, keyId: await rz.publicKeyId(), planName: label, amount: quote.dueNow, currency: s.currency, cycle: cycleOf(cycle).label, email: ctx.email, name: ctx.name, paidUntil: null as string | null };
+  await tx.insert(billingEvents).values({ companyId: ctx.companyId, type: 'crew.checkout_started', razorpayId: sub.id, amount: chargeMinor(quote.dueNow, s.currency), data: { crew: add, perCycle: quote.perCycle, currency: s.currency } });
+  return { subscriptionId: sub.id, keyId: await rz.publicKeyId(), planName: label, amount: withGst(quote.dueNow, s.currency), currency: s.currency, cycle: cycleOf(cycle).label, email: ctx.email, name: ctx.name, paidUntil: null as string | null };
 }
 
 /** Checkout for crew places returned: verify the signature, then the places can be used. */

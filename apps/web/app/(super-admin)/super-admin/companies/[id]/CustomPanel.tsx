@@ -50,7 +50,7 @@ export function CustomPanel({ companyId, plan, requests, currency }: { companyId
         </button>
       </form>
       <p className="faint" style={{ fontSize: 12, margin: '10px 0 6px' }}>
-        Prices are in the company&apos;s currency{currency === 'INR' ? ', GST extra' : ''}. Set one price for everything they use: their normal portals
+        Prices are in the company&apos;s currency{currency === 'INR' ? ', 18% GST added on top when charged' : ', no tax added (export under LUT)'}. Set one price for everything they use: their normal portals
         plus the custom portal. Switch the custom portal on under Portals below once it is built.
       </p>
       {requests.length > 0 && (

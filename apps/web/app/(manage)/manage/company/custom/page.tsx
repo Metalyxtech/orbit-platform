@@ -43,7 +43,7 @@ export default async function CustomRequirements() {
         {d.plan && (d.plan.monthlyPrice || d.plan.yearlyPrice) && (
           <div className="o-banner info">
             Your custom plan: {[d.plan.monthlyPrice && `${money(d.plan.monthlyPrice, d.currency)} per month`, d.plan.yearlyPrice && `${money(d.plan.yearlyPrice, d.currency)} per year`].filter(Boolean).join(' or ')}
-            {d.currency === 'INR' ? ' + GST' : ''}. Subscribe in Plan and billing.
+            {d.currency === 'INR' ? ' + 18% GST' : ''}. Subscribe in Plan and billing.
           </div>
         )}
         <div className="o-split">

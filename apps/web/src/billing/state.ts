@@ -2,7 +2,7 @@ import { and, desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { audit, companyIndustry, type ActionContext, type SessionContext } from '@orbit/core';
 import { billingEvents, companies, companyBilling, companyPortals, companySubscriptions, memberships, type Tx } from '@orbit/db';
-import { BILLING_LAUNCH, CYCLES, crewQuote, isBundle, TRIAL_DAYS, TRIAL_LIMITS, asCurrency, cycleOf, planId, planNameFor, planOf, portalName, priceFor, type Bundle, type Currency, type Cycle } from './plans';
+import { BILLING_LAUNCH, CYCLES, crewQuote, isBundle, withGst, TRIAL_DAYS, TRIAL_LIMITS, asCurrency, cycleOf, planId, planNameFor, planOf, portalName, priceFor, type Bundle, type Currency, type Cycle } from './plans';
 import { endCrewAddons, endSeatAddons, headcount, readCrew, readSeats, seatPlanId, seatsTaken, writeMainCrew, writeMainSeats } from './seats';
 import { fitPortalsToPlan } from './portals';
 import { getCustomPlan } from '../custom/plan';
@@ -217,7 +217,8 @@ export async function startCheckout(tx: Tx, ctx: ActionContext, raw: z.input<typ
     notes: { company_id: ctx.companyId, company: ctx.companyName, plan: id, cycle: input.cycle, currency },
     startAt,
   });
-  const amount = roundMoneyTotal(priceFor(input.bundle, 'users', input.cycle, currency, seats), crewQuote(crew, input.cycle, currency).total);
+  // What Razorpay charges each cycle: the plan, crew places, and 18% GST for Indian clients.
+  const amount = withGst(roundMoneyTotal(priceFor(input.bundle, 'users', input.cycle, currency, seats), crewQuote(crew, input.cycle, currency).total), currency);
   await recordCheckout(tx, ctx.companyId, sub.id, Math.round(amount * 100), { plan: id, cycle: input.cycle, currency, replaces, seats, crew });
   return { subscriptionId: sub.id, keyId: await rz.publicKeyId(), planName: `${planNameFor(id, state.companyType) ?? plan.name}, ${seats} seats${crew ? `, ${crew} crew` : ''}`, amount, currency, cycle: cycleOf(input.cycle).label, email: ctx.email, name: ctx.name, paidUntil };
 }

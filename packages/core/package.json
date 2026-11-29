@@ -22,7 +22,8 @@
     "./accounting": "./src/accounting.ts",
     "./i18n": "./src/i18n.ts",
     "./i18n-store": "./src/i18n-store.ts",
-    "./no-login": "./src/no-login.ts"
+    "./no-login": "./src/no-login.ts",
+    "./invoice": "./src/invoice.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, index, integer, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, index, integer, jsonb, numeric, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { companies } from './platform';
 
 /** Razorpay plan ids, created on first use per plan and billing cycle (global, no company). Migration 0011. */
@@ -108,4 +108,65 @@ export const crewAddons = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('crew_addons_company').on(t.companyId, t.status)],
+);
+
+/** Who issues the subscription invoices (migration 0043): one row, kept by Super Admin. */
+export const invoiceSeller = pgTable('invoice_seller', {
+  id: integer('id').primaryKey().default(1),
+  legalName: text('legal_name').notNull().default('Metalyx Technologies'),
+  address: text('address'),
+  stateCode: text('state_code'),
+  country: text('country').notNull().default('India'),
+  gstin: text('gstin'),
+  pan: text('pan'),
+  lutArn: text('lut_arn'),
+  sac: text('sac').notNull().default('998314'),
+  email: text('email'),
+  phone: text('phone'),
+  website: text('website'),
+  numberPrefix: text('number_prefix').notNull().default('MX'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Running invoice number per financial year, shared by every company (migration 0043). */
+export const invoiceCounters = pgTable('invoice_counters', {
+  fy: text('fy').primaryKey(),
+  last: integer('last').notNull().default(0),
+});
+
+/** A company's details printed on its invoices (migration 0043). */
+export const companyBillingDetails = pgTable('company_billing_details', {
+  companyId: uuid('company_id')
+    .primaryKey()
+    .references(() => companies.id),
+  legalName: text('legal_name'),
+  address: text('address'),
+  stateCode: text('state_code'),
+  country: text('country').notNull().default('India'),
+  gstin: text('gstin'),
+  billingEmail: text('billing_email'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Subscription invoices, one per payment (migration 0043). `doc` is the invoice as issued. */
+export const billingInvoices = pgTable(
+  'billing_invoices',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    number: text('number').notNull().unique(),
+    issuedAt: timestamp('issued_at', { withTimezone: true }).notNull().defaultNow(),
+    razorpayPaymentId: text('razorpay_payment_id').notNull().unique(),
+    razorpaySubscriptionId: text('razorpay_subscription_id'),
+    currency: text('currency').notNull(),
+    taxable: numeric('taxable', { precision: 14, scale: 2, mode: 'number' }).notNull(),
+    tax: numeric('tax', { precision: 14, scale: 2, mode: 'number' }).notNull().default(0),
+    total: numeric('total', { precision: 14, scale: 2, mode: 'number' }).notNull(),
+    doc: jsonb('doc').notNull(),
+    emailedTo: text('emailed_to').array().notNull().default(sql`'{}'::text[]`),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('billing_invoices_company').on(t.companyId, t.issuedAt)],
 );

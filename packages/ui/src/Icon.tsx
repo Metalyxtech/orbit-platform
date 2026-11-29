@@ -201,6 +201,7 @@ export function Avatar({ name, initials, size }: { name: string; initials?: stri
 
 /** Picks a menu icon from the wording of a menu entry, so every portal's menu gets icons without listing them. */
 const MENU_ICONS: [RegExp, IconName][] = [
+  [/invoic|accounting/, 'receipt'],
   [/dashboard|overview|home/, 'grid'],
   [/management/, 'building'],
   [/process control/, 'shield'],

@@ -1,5 +1,6 @@
 import { Body, Button, Container, Head, Heading, Hr, Html, Img, Preview, Section, Text } from '@react-email/components';
 import type { EmailTemplate } from '@orbit/core/events';
+import { invoiceMoney, stateName, type InvoiceDoc } from '@orbit/core/invoice';
 
 type Props = Record<string, unknown> & { baseUrl?: string; path?: string };
 
@@ -12,6 +13,8 @@ interface Content {
   sections?: { title: string; body?: string; items: string[]; accent?: string }[];
   /** Replaces the default "you use SteelConnect360 at your company" footer. */
   footer?: string;
+  /** A subscription invoice, shown in full. */
+  invoice?: InvoiceDoc;
 }
 
 type Section = NonNullable<Content['sections']>[number];
@@ -92,7 +95,99 @@ const content: Record<EmailTemplate, (p: Props) => Content> = {
     ],
     footer: 'Sent from the SteelConnect360 sign-in page.',
   }),
+  invoice: (p) => {
+    const inv = p.invoice as InvoiceDoc;
+    const total = invoiceMoney(inv.total, inv.currency);
+    return {
+      subject: `Invoice ${inv.number} from ${inv.seller.name}: ${total} paid`,
+      heading: `Thank you, your payment of ${total} is received`,
+      lines: [`Here is your ${inv.export ? 'invoice' : 'tax invoice'} for ${p.company ?? inv.buyer.name}. Open it online to download it as a PDF.`],
+      invoice: inv,
+      cta: 'View and download invoice',
+      footer: `${inv.seller.name}${inv.seller.gstin ? ` · GSTIN ${inv.seller.gstin}` : ''}. You get this email because your company subscribes to SteelConnect360. Reply to this email with any question about your invoice.`,
+    };
+  },
 };
+
+const cell = { fontSize: 13, padding: '6px 0', borderBottom: '1px solid #ECEFF1' } as const;
+const right = { ...cell, textAlign: 'right' as const, whiteSpace: 'nowrap' as const };
+
+/** The invoice inside the email: seller, buyer, lines, tax and total, in plain tables for every mail app. */
+function InvoiceBlock({ inv }: { inv: InvoiceDoc }) {
+  const m = (v: number) => invoiceMoney(v, inv.currency);
+  const date = new Date(inv.issuedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' });
+  const s = inv.seller;
+  const b = inv.buyer;
+  return (
+    <Section style={{ border: '1px solid #DDE1E4', borderRadius: 4, padding: 16, margin: '8px 0 4px' }}>
+      <table width="100%" cellPadding={0} cellSpacing={0} role="presentation">
+        <tbody>
+          <tr>
+            <td style={{ verticalAlign: 'top', fontSize: 12, color: '#55616B' }}>
+              <div style={{ fontSize: 15, fontWeight: 700, color: '#1D2328' }}>{s.name}</div>
+              {s.address ? <div style={{ whiteSpace: 'pre-line' }}>{s.address}</div> : null}
+              {s.stateCode ? <div>{stateName(s.stateCode)} ({s.stateCode}), {s.country}</div> : null}
+              {s.gstin ? <div>GSTIN: {s.gstin}</div> : null}
+            </td>
+            <td style={{ verticalAlign: 'top', textAlign: 'right', fontSize: 12, color: '#55616B' }}>
+              <div style={{ fontSize: 14, fontWeight: 700, color: '#2B5A88', letterSpacing: '0.06em', textTransform: 'uppercase' }}>{inv.export ? 'Invoice' : 'Tax invoice'}</div>
+              <div>No. <strong style={{ color: '#1D2328' }}>{inv.number}</strong></div>
+              <div>{date}</div>
+              <div>{inv.export ? 'Country' : 'Place of supply'}: {inv.placeOfSupply}</div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <Hr style={{ borderColor: '#ECEFF1', margin: '12px 0' }} />
+      <Text style={{ fontSize: 11, color: '#87919A', textTransform: 'uppercase', letterSpacing: '0.08em', margin: '0 0 2px' }}>Bill to</Text>
+      <Text style={{ fontSize: 13, margin: 0 }}>
+        <strong>{b.name}</strong>
+        {b.address ? <><br />{b.address}</> : null}
+        {b.stateCode ? <><br />{stateName(b.stateCode)} ({b.stateCode})</> : null}
+        {b.gstin ? <><br />GSTIN: {b.gstin}</> : null}
+      </Text>
+      <table width="100%" cellPadding={0} cellSpacing={0} role="presentation" style={{ marginTop: 12 }}>
+        <tbody>
+          {inv.lines.map((l, i) => (
+            <tr key={i}>
+              <td style={cell}>
+                {l.description}
+                {l.detail ? <div style={{ fontSize: 12, color: '#87919A' }}>{l.detail} · SAC {s.sac}</div> : null}
+              </td>
+              <td style={right}>{m(l.amount)}</td>
+            </tr>
+          ))}
+          <tr>
+            <td style={{ ...cell, color: '#55616B' }}>{inv.taxes.length ? 'Taxable value' : 'Subtotal'}</td>
+            <td style={right}>{m(inv.taxable)}</td>
+          </tr>
+          {inv.taxes.map((t) => (
+            <tr key={t.label}>
+              <td style={{ ...cell, color: '#55616B' }}>
+                {t.label} @ {Math.round(t.rate * 1000) / 10}%
+              </td>
+              <td style={right}>{m(t.amount)}</td>
+            </tr>
+          ))}
+          <tr>
+            <td style={{ fontSize: 15, fontWeight: 700, padding: '10px 0 0' }}>Total paid</td>
+            <td style={{ fontSize: 15, fontWeight: 700, padding: '10px 0 0', textAlign: 'right' }}>{m(inv.total)}</td>
+          </tr>
+        </tbody>
+      </table>
+      <Text style={{ fontSize: 12, color: '#55616B', margin: '8px 0 0' }}>{inv.inWords}</Text>
+      <Text style={{ fontSize: 12, color: '#55616B', margin: '4px 0 0' }}>
+        Paid by {inv.payment.method}, reference {inv.payment.reference}
+        {inv.payment.period ? `, for ${inv.payment.period}` : ''}.
+      </Text>
+      {inv.notes.map((n) => (
+        <Text key={n} style={{ fontSize: 11, color: '#87919A', margin: '4px 0 0' }}>
+          {n}
+        </Text>
+      ))}
+    </Section>
+  );
+}
 
 export function renderContent(template: EmailTemplate, props: Props) {
   return content[template](props);
@@ -122,6 +217,7 @@ export function Email({ template, props }: { template: EmailTemplate; props: Pro
               {l}
             </Text>
           ))}
+          {c.invoice ? <InvoiceBlock inv={c.invoice} /> : null}
           {c.sections?.map((sec, i) => (
             <Section key={`s${i}`} style={{ borderLeft: `3px solid ${sec.accent ?? '#2F5D8A'}`, paddingLeft: 12, margin: '14px 0' }}>
               <Text style={{ fontSize: 15, fontWeight: 700, margin: '0 0 2px' }}>{sec.title}</Text>

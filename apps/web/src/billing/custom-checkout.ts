@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { ActionContext } from '@orbit/core';
 import { billingPlans, type Tx } from '@orbit/db';
 import { customCredit, customPrice, getCustomPlan, type CustomCycle } from '../custom/plan';
-import type { Currency } from './plans';
+import { chargeMinor, withGst, type Currency } from './plans';
 import * as rz from './razorpay';
 import { billingState } from './state';
 import { recordCheckout, switchTiming } from './switch';
@@ -39,7 +39,7 @@ export async function startCustomCheckout(tx: Tx, ctx: ActionContext, raw: z.inp
   const state = await billingState(tx, ctx);
   if (state.status === 'active' && !state.cancelAtPeriodEnd && state.plan === 'custom' && state.cycle === cycle) throw new Error('You are already on this plan.');
   if (plan.maxUsers && state.usage.users > plan.maxUsers) throw new Error(`Your plan includes ${plan.maxUsers} people and you have ${state.usage.users}. Contact SteelConnect360.`);
-  const amount = price * 100; // paise or cents
+  const amount = chargeMinor(price, state.currency); // with GST for Indian clients
   const rzPlan = await razorpayCustomPlan(tx, ctx.companyId, cycle, state.currency, amount, plan.label);
   const timing = await switchTiming(tx, ctx.companyId, state);
   // Yearly with a credit for the unused part of the old plan: pay (yearly - credit) now as an
@@ -52,14 +52,14 @@ export async function startCustomCheckout(tx: Tx, ctx: ActionContext, raw: z.inp
     totalCount: RZ[cycle].totalCount,
     notes: { company_id: ctx.companyId, company: ctx.companyName, plan: 'custom', cycle, currency: state.currency },
     startAt,
-    addons: credit && firstPayment > 0 ? [{ name: `${plan.label}: first year after credit`, amount: firstPayment * 100, currency: state.currency }] : undefined,
+    addons: credit && firstPayment > 0 ? [{ name: `${plan.label}: first year after credit`, amount: chargeMinor(firstPayment, state.currency), currency: state.currency }] : undefined,
   });
-  await recordCheckout(tx, ctx.companyId, sub.id, firstPayment * 100, { plan: 'custom', cycle, currency: state.currency, replaces: timing.replaces, cancelNow: !!credit, credit });
+  await recordCheckout(tx, ctx.companyId, sub.id, chargeMinor(firstPayment, state.currency), { plan: 'custom', cycle, currency: state.currency, replaces: timing.replaces, cancelNow: !!credit, credit });
   return {
     subscriptionId: sub.id,
     keyId: await rz.publicKeyId(),
     planName: plan.label,
-    amount: firstPayment,
+    amount: withGst(firstPayment, state.currency),
     currency: state.currency,
     cycle: RZ[cycle].label,
     email: ctx.email,

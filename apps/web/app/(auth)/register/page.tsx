@@ -119,8 +119,8 @@ export default async function Register({ searchParams }: { searchParams: Promise
         <label className="o-field">
           Where is your company?
           <select className="o-select" name="country" defaultValue="india">
-            <option value="india">India: prices in rupees (₹), GST extra</option>
-            <option value="uk">United Kingdom: prices in pounds (£), VAT extra</option>
+            <option value="india">India: prices in rupees (₹), 18% GST added</option>
+            <option value="uk">United Kingdom: prices in pounds (£), no tax added</option>
             <option value="abroad">Any other country: prices in US dollars ($)</option>
           </select>
         </label>

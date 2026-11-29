@@ -62,8 +62,8 @@ export default async function NewCompany({ searchParams }: { searchParams: Promi
               <label className="o-field">
                 Country
                 <select className="o-select" name="country" defaultValue="india">
-                  <option value="india">India: pays in rupees (₹, GST extra)</option>
-                  <option value="uk">United Kingdom: pays in pounds (£, VAT extra)</option>
+                  <option value="india">India: pays in rupees (₹, 18% GST added)</option>
+                  <option value="uk">United Kingdom: pays in pounds (£, no tax: export under LUT)</option>
                   <option value="abroad">USA and the rest of the world: pays in US dollars ($)</option>
                 </select>
               </label>

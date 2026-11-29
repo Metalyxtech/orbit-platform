@@ -35,8 +35,12 @@ const csp = [
   ...(dev ? [] : ['upgrade-insecure-requests']),
 ].join('; ');
 
+// One id per deploy (the commit on Amplify), so each deploy gets a fresh offline worker and cache.
+const buildId = (process.env.AWS_COMMIT_ID || process.env.GITHUB_SHA || String(Date.now())).slice(0, 12);
+
 const config: NextConfig = {
   reactStrictMode: true,
+  env: { NEXT_PUBLIC_BUILD_ID: buildId },
   transpilePackages: ['@orbit/core', '@orbit/db', '@orbit/ui', '@orbit/portal-timesheet', '@orbit/portal-procurement', '@orbit/portal-sales', '@orbit/portal-production', '@orbit/portal-quality', '@orbit/portal-hr', '@orbit/portal-custom-1'],
   poweredByHeader: false,
   async headers() {
@@ -55,6 +59,8 @@ const config: NextConfig = {
       },
       // Machine endpoints and auth redirects are never cached by browsers or CDNs.
       { source: '/(api|auth)/(.*)', headers: [{ key: 'Cache-Control', value: 'no-store' }] },
+      // The offline worker is always checked with the server, so an update reaches every browser.
+      { source: '/sw.js', headers: [{ key: 'Cache-Control', value: 'no-cache, no-store, must-revalidate' }] },
     ];
   },
 };

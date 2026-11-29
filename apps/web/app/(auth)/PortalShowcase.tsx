@@ -9,8 +9,8 @@ const initial: InfoState = { status: 'idle' };
 
 /** Sign-in brand panel: the portals as tiles. Pick the ones you like and get the details by email. */
 export function PortalShowcase() {
-  const [picked, setPicked] = useState<string[]>(['production', 'quality']);
-  const [open, setOpen] = useState<string>('production');
+  const [picked, setPicked] = useState<string[]>(['timesheet', 'hr']);
+  const [open, setOpen] = useState<string>('hr');
   const [formOpen, setFormOpen] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
   const formRef = useRef<HTMLDivElement>(null);
@@ -26,10 +26,21 @@ export function PortalShowcase() {
   };
 
   return (
-    <div className="o-showcase">
-      <div className="o-showcase-kicker">Manufacturing portals</div>
-      <h2>Run the whole job, from enquiry to dispatch.</h2>
+    <div className="o-showcase" id="portals">
+      <div className="o-showcase-kicker">SteelConnect360 portals</div>
+      <h2>Run your people and every job, from enquiry to dispatch.</h2>
       <p className="o-showcase-lead">Click a portal to see its workflow and dashboard. Pick the ones you like and we will email you the details.</p>
+      <div className="o-showcase-stats" aria-label="Platform at a glance">
+        <span>
+          <strong>{PORTAL_CATALOG.length}</strong> portals
+        </span>
+        <span>
+          <strong>1</strong> sign-in
+        </span>
+        <span>
+          <strong>100%</strong> audited
+        </span>
+      </div>
 
       <div className="o-showcase-grid" role="list">
         {PORTAL_CATALOG.map((p) => {
@@ -46,7 +57,10 @@ export function PortalShowcase() {
                 <span className="o-ptile-ico">
                   <Icon name={p.icon} size={18} />
                 </span>
-                <span className="o-ptile-name">{p.name}</span>
+                <span className="o-ptile-name">
+                  {p.name}
+                  {p.badge && <span className="o-ptile-badge">{p.badge}</span>}
+                </span>
                 <span className="o-ptile-tag">{p.tagline}</span>
                 <span className="o-ptile-open">
                   Workflow &amp; dashboard <Icon name="right" size={11} />
@@ -65,6 +79,7 @@ export function PortalShowcase() {
         <div className="o-showcase-detail-head">
           <Icon name={active.icon} size={16} />
           <strong>{active.name}</strong>
+          {active.badge && <span className="o-ptile-badge">{active.badge}</span>}
           <span>{active.tagline}</span>
           <button type="button" className="o-showcase-peek" onClick={() => setPreview(active.id)}>
             Open preview <Icon name="right" size={12} />

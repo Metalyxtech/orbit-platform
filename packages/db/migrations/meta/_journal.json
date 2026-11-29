@@ -281,6 +281,13 @@
       "when": 1797059200000,
       "tag": "0039_language_access",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797145600000,
+      "tag": "0040_search_activity",
+      "breakpoints": true
     }
   ]
 }

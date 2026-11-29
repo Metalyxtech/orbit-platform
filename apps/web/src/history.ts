@@ -99,6 +99,12 @@ const describe = (data: unknown): string[] => {
     .map(([k, v]) => `${k.replace(/([A-Z])/g, ' $1').toLowerCase()}: ${String(v)}`);
 };
 
+/** Area, plain-language label and detail lines for one recorded action (also used by search and activity). */
+export function actionLabel(action: string, data: unknown) {
+  const known = ACTIONS[action] ?? { area: 'Company' as ChangeArea, label: action.replace(/[._]/g, ' ') };
+  return { area: known.area as string, label: known.label, details: describe(data) };
+}
+
 /** Recent changes in the company (admin and management), newest first. */
 export async function listChanges(tx: Tx, ctx: SessionContext, opts: { area?: ChangeArea } = {}) {
   if (ctx.role !== 'company_admin' && ctx.role !== 'management') throw new Error('Only admins and management can see the change history');

@@ -15,6 +15,8 @@ import { CompanySwitcher } from '@/CompanySwitcher';
 import { requireAgreement } from '@/legal/gate';
 import { projectDocsOn } from '@/project-docs';
 import { canControl, heldCount } from '@orbit/core/holds';
+import { canSearch } from '@/activity/access';
+import { GlobalSearch } from '@/activity/GlobalSearch';
 
 export const dynamic = 'force-dynamic';
 
@@ -49,6 +51,7 @@ export default async function ManageLayout({ children }: { children: ReactNode }
           </div>
           <NotificationCenter />
         </div>
+        {canSearch(ctx) && <GlobalSearch />}
         <SideMenu sections={manageNavSections(ctx, ws, d.portals, d)} />
         <SideFoot name={ctx.name} title={ctx.title ?? (ctx.role === 'management' ? 'Management' : 'Company admin')}>
           <CompanySwitcher companies={s.companies} current={ctx.companyId} />

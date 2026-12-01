@@ -1,9 +1,11 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { query } from '@orbit/core/next';
-import { Chip, DataTable, EmptyState, KpiStrip, TopBar } from '@orbit/ui';
+import { portalOn } from '@orbit/core/stock-bridge';
+import { Chip, DataTable, EmptyState, KpiStrip, StockImport, TopBar } from '@orbit/ui';
+import { importOpeningStockAction, undoOpeningStockAction } from '../actions';
 import { roleLabel, type Stage } from '../config';
-import { admin, dashboard, loadConfig, myRole, NOT_READY, notReady, projectNames, requests, scope, stock, suppliers, type RequestFilter } from '../server';
+import { admin, dashboard, loadConfig, myRole, NOT_READY, notReady, opening, projectNames, requests, scope, stock, suppliers, type RequestFilter } from '../server';
 import { ApprovalsClient } from './admin/ApprovalsClient';
 import { FormClient } from './admin/FormClient';
 import { MoneyClient } from './admin/MoneyClient';
@@ -248,7 +250,14 @@ const Stock: Screen = async ({ searchParams }) => {
       <TopBar crumbs={['Purchase', 'Stock register']} />
       <div className="o-page">
         <PageHead title="Stock register" lead="Available = on hand minus what is reserved for requests.">
-          {(d.me === 'store' || d.me === 'manager' || d.me === 'admin') && <AddItemClient defaultUnit={d.cfg.form.unit} />}
+          {(d.me === 'store' || d.me === 'manager' || d.me === 'admin') && (
+            <>
+              <Link className="o-btn" href="/procurement/stock/import">
+                Import from Excel
+              </Link>
+              <AddItemClient defaultUnit={d.cfg.form.unit} />
+            </>
+          )}
         </PageHead>
         <KpiStrip
           items={[
@@ -291,6 +300,31 @@ const Stock: Screen = async ({ searchParams }) => {
             />
           </div>
         </div>
+      </div>
+    </>
+  );
+};
+
+/** Opening stock from Excel: the main store, and the production store too when the company has Production. */
+const StockImportPage: Screen = async () => {
+  const d = await query(async (tx, ctx) => ({
+    batches: await opening.openingBatches(tx, ctx),
+    withProduction: await portalOn(tx, ctx.companyId, 'production'),
+    cfg: await loadConfig(tx, ctx.companyId),
+  }));
+  return (
+    <>
+      <TopBar crumbs={['Purchase', 'Stock', 'Import opening stock']} />
+      <div className="o-page">
+        <PageHead
+          title="Import opening stock"
+          lead={
+            d.withProduction
+              ? 'Starting on SteelConnect360? Load all your stock from one Excel file: the main store here, and material already on the shop floor into the production store.'
+              : 'Starting on SteelConnect360? Load your store stock from one Excel file instead of adding items one by one.'
+          }
+        />
+        <StockImport target="purchase" withStore={d.withProduction} currency={d.cfg.money.currency} stockHref="/procurement/stock" batches={d.batches} run={importOpeningStockAction} undo={undoOpeningStockAction} />
       </div>
     </>
   );
@@ -369,6 +403,7 @@ export const procurementRoutes: Record<string, Screen> = Object.fromEntries(
     stock: Stock,
     'stock/entry': StockEntry,
     'stock/ledger': Ledger,
+    'stock/import': StockImportPage,
     suppliers: Suppliers,
     'admin/workflow': AdminWorkflow,
     'admin/form': AdminForm,

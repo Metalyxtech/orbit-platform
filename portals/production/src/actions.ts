@@ -4,7 +4,7 @@ import { runPortalAction } from '@orbit/core/next';
 
 /** Every action here needs access to this portal (checked again server-side: actions can be called directly). */
 const PORTAL = 'production';
-import { admin, drawings, floor, mr, receipts, stock, store, workorders } from './server';
+import { admin, drawings, floor, mr, opening, receipts, stock, store, workorders } from './server';
 
 type In<F> = F extends (tx: never, ctx: never, input: infer I) => unknown ? I : never;
 
@@ -81,4 +81,10 @@ export async function confirmStoreDocUploadAction(input: { fileId: string }) {
 }
 export async function adjustStockAction(input: In<typeof stock.adjustStock>) {
   return runPortalAction(PORTAL, (tx, ctx) => stock.adjustStock(tx, ctx, input));
+}
+export async function importOpeningStockAction(input: { rows: unknown; dryRun: boolean }) {
+  return runPortalAction(PORTAL, (tx, ctx) => opening.importOpeningStock(tx, ctx, input));
+}
+export async function undoOpeningStockAction(input: { reference: string }) {
+  return runPortalAction(PORTAL, (tx, ctx) => opening.undoOpeningStock(tx, ctx, input));
 }

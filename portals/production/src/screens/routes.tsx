@@ -6,14 +6,14 @@ import { qualityOn } from '@orbit/core/quality';
 import { Chip, DataTable, EmptyState, KpiStrip, TopBar } from '@orbit/ui';
 import { fmtDate, fmtQty, roleLabel, type Priority } from '../config';
 import { TRADES } from '../trades';
-import { admin, dashboard, floor, loadConfig, myRole, NOT_READY, notReady, queue, store, tradeChoices, workorders, type WoFilter } from '../server';
+import { admin, dashboard, floor, loadConfig, myRole, NOT_READY, notReady, queue, stock, store, tradeChoices, workorders, type WoFilter } from '../server';
 import { DailyReportClient } from './DailyReportClient';
 import { HoursByTrade, OrdersAtAGlance, ProductionCharts } from './DashboardCharts';
 import { SettingsClient } from './SettingsClient';
 import { NotReady, PageHead, PriorityChip, Progress, woHref, WoTable } from './ui';
 import { WorkOrderForm } from './WorkOrderForm';
 import { WorkOrderView } from './WorkOrderView';
-import { Materials, MrPage, Receipts, Stock } from './materials';
+import { Materials, MrPage, Receipts, Stock, StockImportPage } from './materials';
 
 type SearchParams = Record<string, string | string[] | undefined>;
 type Screen = (props: { searchParams: SearchParams }) => Promise<ReactNode>;
@@ -195,14 +195,14 @@ const Orders: Screen = async ({ searchParams }) => {
 };
 
 const NewWo: Screen = async () => {
-  const d = await query(async (tx, ctx) => ({ me: await myRole(tx, ctx), trades: await tradeChoices(tx, ctx.companyId), so: await workorders.salesOrdersToPlan(tx, ctx), projects: await workorders.projectsToPlan(tx, ctx) }));
+  const d = await query(async (tx, ctx) => ({ me: await myRole(tx, ctx), trades: await tradeChoices(tx, ctx.companyId), so: await workorders.salesOrdersToPlan(tx, ctx), projects: await workorders.projectsToPlan(tx, ctx), stockItems: await stock.storeItems(tx, ctx) }));
   if (!['engineer', 'manager', 'admin'].includes(d.me)) return <Message title="Your production role does not plan work orders." />;
-  return <WorkOrderForm trades={d.trades} salesOrders={d.so} projects={d.projects} />;
+  return <WorkOrderForm trades={d.trades} salesOrders={d.so} projects={d.projects} stockItems={d.stockItems} />;
 };
 
 const EditWo: Screen = async ({ searchParams }) => {
   const id = one(searchParams.id) ?? '';
-  const d = isId(id) ? await query(async (tx, ctx) => ({ detail: await workorders.workOrderDetail(tx, ctx, id), trades: await tradeChoices(tx, ctx.companyId), projects: await workorders.projectsToPlan(tx, ctx) })) : null;
+  const d = isId(id) ? await query(async (tx, ctx) => ({ detail: await workorders.workOrderDetail(tx, ctx, id), trades: await tradeChoices(tx, ctx.companyId), projects: await workorders.projectsToPlan(tx, ctx), stockItems: await stock.storeItems(tx, ctx) })) : null;
   if (!d?.detail) return <Message title="Work order not found." />;
   const { wo, materials, ops, can } = d.detail;
   if (!can.edit) return <Message title="Only a draft can be changed." />;
@@ -211,6 +211,7 @@ const EditWo: Screen = async ({ searchParams }) => {
       trades={d.trades.includes(wo.trade) ? d.trades : [...d.trades, wo.trade]}
       salesOrders={[]}
       projects={d.projects}
+      stockItems={d.stockItems}
       editId={wo.id}
       number={wo.number}
       returnedNote={wo.returnedNote}
@@ -464,6 +465,7 @@ export const productionRoutes: Record<string, Screen> = Object.fromEntries(
     materials: Materials,
     mr: MrPage,
     stock: Stock,
+    'stock/import': StockImportPage,
     receipts: Receipts,
     trades: Trades,
     'admin/settings': Settings,

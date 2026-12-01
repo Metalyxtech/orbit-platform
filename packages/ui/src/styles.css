@@ -1552,3 +1552,28 @@ p { margin: 0 0 12px; }
 .o-trade input { margin-top: 3px; }
 .o-trade strong { display: block; font-weight: 600; }
 .o-trade .faint { display: block; font-size: 12px; line-height: 1.35; }
+
+/* Opening stock import (StockImport): steps, upload band, column matching, summary, rows to fix. */
+.o-tabs button { padding: 8px 14px; font: inherit; font-size: 13px; color: var(--ink-2); background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; cursor: pointer; }
+.o-tabs button:hover:not(:disabled) { color: var(--ink); }
+.o-tabs button:disabled { opacity: 0.45; cursor: default; }
+.o-tabs button[aria-current='page'] { color: var(--steel); border-bottom-color: var(--steel); font-weight: 600; }
+.o-imp-steps { list-style: none; margin: 0 0 16px; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.o-imp-steps li { padding: 10px 12px; border: 1px solid var(--line); border-top: 3px solid var(--line); border-radius: var(--radius); display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--ink-3); }
+.o-imp-steps li span { font-size: 12px; }
+.o-imp-steps li.on { border-top-color: var(--steel); color: var(--ink); }
+.o-imp-steps li.done { border-top-color: var(--ok); color: var(--ink); }
+.o-imp-steps li.done strong::after { content: ' ✓'; color: var(--ok); }
+.o-imp-drop { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; padding: 16px; border: 1px dashed var(--line); border-radius: var(--radius); background: var(--wash); }
+.o-imp-map { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px 16px; }
+.o-imp-map select[aria-invalid='true'] { border-color: var(--bad); }
+.o-imp-sum { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+.o-imp-sum > div { flex: 1 1 120px; padding: 12px 16px; border-right: 1px solid var(--line-2); display: flex; flex-direction: column; }
+.o-imp-sum > div:last-child { border-right: 0; }
+.o-imp-sum b { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.o-imp-sum span { font-size: 12px; color: var(--ink-3); }
+.o-imp-sum .bad b { color: var(--bad); }
+.o-imp-sum .ok b { color: var(--ok-dark); }
+.o-imp-sum .steel b { color: var(--steel-dark); }
+.o-table tr.o-imp-bad td { background: var(--bad-tint); }
+@media (max-width: 700px) { .o-imp-steps { grid-template-columns: 1fr; } }

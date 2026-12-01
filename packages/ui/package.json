@@ -19,5 +19,10 @@
     "next": "15.5.28",
     "react": "19.1.10",
     "typescript": "5.9.3"
+  },
+  "dependencies": {
+    "@orbit/core": "workspace:*",
+    "read-excel-file": "9.3.14",
+    "write-excel-file": "4.1.1"
   }
 }

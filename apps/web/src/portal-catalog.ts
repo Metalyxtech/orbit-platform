@@ -13,6 +13,8 @@ export interface PortalInfo {
   features: string[];
   /** Accent for the tile (on the dark brand panel). */
   accent: string;
+  /** Short flag on the tile, e.g. "New". */
+  badge?: string;
 }
 
 export const PORTAL_CATALOG: PortalInfo[] = [
@@ -52,9 +54,30 @@ export const PORTAL_CATALOG: PortalInfo[] = [
     id: 'timesheet',
     name: 'Timesheet',
     icon: 'clock',
-    tagline: 'Weekly hours with approval routes',
-    features: ['Weekly timesheets on phone or desktop', 'Supervisor and PM approvals', 'Overtime rules and reminders', 'Project and cost-code reports'],
+    tagline: 'Weekly hours, crews and approvals',
+    features: [
+      'Weekly timesheets on phone or desktop',
+      'Crew timesheets: supervisors enter the whole team',
+      'Supervisor and PM approvals with overtime rules',
+      'Rosters, shifts and holiday calendar',
+      'Project and cost-code reports, Excel export',
+    ],
     accent: '#9B8AF0',
+    badge: 'New',
+  },
+  {
+    id: 'hr',
+    name: 'HR',
+    icon: 'team',
+    tagline: 'People, leave and attendance',
+    features: [
+      'Employee records for staff and crew workers',
+      'Leave requests with supervisor or HR approval',
+      'Leave types, balances and holiday calendar',
+      'Attendance built from timesheets and leave',
+    ],
+    accent: '#E07AA8',
+    badge: 'New',
   },
   {
     id: 'custom',

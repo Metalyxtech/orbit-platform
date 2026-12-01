@@ -1,4 +1,5 @@
 'use server';
+import { setCompanyTrades } from '@orbit/portal-production/server';
 import { isLang, langInfo } from '@orbit/core/i18n';
 import { setAllowedLanguages } from '@orbit/core/i18n-store';
 import { and, eq } from 'drizzle-orm';
@@ -225,4 +226,29 @@ export async function setAllowedLanguagesAction(companyId: string, form: FormDat
     });
   });
   revalidatePath('/super-admin', 'layout');
+}
+
+/** Company page > Trade forms: the kinds of work the company does (any mix, from either operation type). */
+export async function setCompanyTradesAction(companyId: string, trades: string[]): Promise<{ ok: true } | { ok: false; error: string }> {
+  const userId = await requireSuperAdmin();
+  const id = z.uuid().parse(companyId);
+  const db = await getDb();
+  try {
+    await withTenant(db, { companyId: id, userId }, async (tx) => {
+      const names = await setCompanyTrades(tx, id, trades);
+      await audit(tx, {
+        companyId: id,
+        actorId: null,
+        action: 'company.trades',
+        entity: 'companies',
+        entityId: id,
+        data: { summary: [names.length ? `Trade forms: ${names.join(', ')}` : 'Trade forms: all of the company type'] },
+        requestId: crypto.randomUUID(),
+      });
+    });
+  } catch (err) {
+    return { ok: false, error: err instanceof z.ZodError ? 'Choose trades from the list' : 'Could not save. Try again.' };
+  }
+  revalidatePath(`/super-admin/companies/${id}`);
+  return { ok: true };
 }

@@ -2,7 +2,8 @@
 import { useMemo, useState } from 'react';
 import { Chip, RoleCoverage, RoleCovers, SaveBar, sameRoles } from '@orbit/ui';
 import { COVER_ROLES, PROD_ROLES, roleLabel, type ProdConfig, type ProdRole } from '../config';
-import { TRADES } from '../trades';
+import type { Industry } from '@orbit/core';
+import { TradePicker } from './TradePicker';
 import { saveProductionAdminAction } from '../actions';
 import type { ProdPerson } from '../server';
 import { useRun } from './useRun';
@@ -13,7 +14,7 @@ type Draft = Record<string, { role: ProdRole; access: ProdPerson['access']; cove
 const coverRoles = PROD_ROLES.filter((r) => COVER_ROLES.includes(r.id));
 const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
 
-export function SettingsClient({ cfg, team, available }: { cfg: ProdConfig; team: ProdPerson[]; available: string[] }) {
+export function SettingsClient({ cfg, team, industry }: { cfg: ProdConfig; team: ProdPerson[]; industry: Industry }) {
   const { busy, run } = useRun();
   const saved = useMemo(() => ({ trades: cfg.trades, overrunPct: cfg.overrunPct, requireRelease: cfg.requireRelease, requireFinalQc: cfg.requireFinalQc }), [cfg]);
   const savedTeam = useMemo<Draft>(() => Object.fromEntries(team.map((p) => [p.membershipId, { role: p.prodRole, access: p.access, covers: p.covers }])), [team]);
@@ -38,22 +39,14 @@ export function SettingsClient({ cfg, team, available }: { cfg: ProdConfig; team
         .join(', ')}`;
     }),
   ];
-  const toggleTrade = (id: string, on: boolean) => setF({ ...f, trades: on ? [...f.trades, id] : f.trades.filter((x) => x !== id) });
   return (
     <>
       <div className="o-panel">
         <h2>Trades your company works in</h2>
         <p className="muted" style={{ fontSize: 12, margin: '-6px 0 10px' }}>
-          Only these show when planning a work order. None ticked = all trades.
+          Choose every kind of work you do, for example structural steel and rebar, or fabrication and machining. Each one brings its own work-order form, operations and QC checklists.
         </p>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 6 }}>
-          {TRADES.filter((tr) => available.includes(tr.id)).map((tr) => (
-            <label key={tr.id} className="o-row" style={{ gap: 8, fontSize: 13, cursor: 'pointer' }}>
-              <input type="checkbox" checked={f.trades.includes(tr.id)} onChange={(e) => toggleTrade(tr.id, e.target.checked)} />
-              {tr.name}
-            </label>
-          ))}
-        </div>
+        <TradePicker own={industry} value={f.trades} onChange={(trades) => setF({ ...f, trades })} />
       </div>
       <div className="o-panel">
         <h2>Rules</h2>

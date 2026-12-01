@@ -91,7 +91,7 @@ export function QuotePanel({ snap, quote, company, action }: { snap: Subscriptio
           {Number(monthly) > 0 && <div>Monthly: {m(Number(monthly))} every month{snap.paid && snap.periodEnd ? `, starting when their paid period ends (${day(snap.periodEnd)})` : ''}.</div>}
           {!y && !Number(monthly) && <div className="faint">Enter a monthly and/or yearly price.</div>}
           <div className="faint" style={{ fontSize: 11, marginTop: 4 }}>
-            Prices cover everything they use: their normal portals plus the custom portal{cur === 'INR' ? '; GST extra' : ''}.
+            Prices cover everything they use: their normal portals plus the custom portal{cur === 'INR' ? '; 18% GST added on top when charged' : '; no tax added (export under LUT)'}.
           </div>
         </div>
         <label className="o-field">

@@ -35,14 +35,24 @@ export function getWorkOS() {
 
 const redirectUri = () => `${process.env.APP_BASE_URL}/auth/callback`;
 
-export async function authorizationUrl(state: string, screenHint?: 'sign-up' | 'sign-in') {
+export type SignInProvider = 'MicrosoftOAuth' | 'GoogleOAuth';
+
+/**
+ * Where to send someone to sign in. With no provider they land on the AuthKit page (all methods);
+ * a provider goes straight to Microsoft or Google. `loginHint` pre-fills the email on AuthKit.
+ */
+export async function authorizationUrl(
+  state: string,
+  screenHint?: 'sign-up' | 'sign-in',
+  opts: { provider?: SignInProvider; loginHint?: string } = {},
+) {
   const w = await getWorkOS();
   return w.userManagement.getAuthorizationUrl({
-    provider: 'authkit',
+    provider: opts.provider ?? 'authkit',
     clientId: process.env.NEXT_PUBLIC_WORKOS_CLIENT_ID!,
     redirectUri: redirectUri(),
     state,
-    screenHint,
+    ...(opts.provider ? {} : { screenHint, loginHint: opts.loginHint }),
   });
 }
 

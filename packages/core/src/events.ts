@@ -31,7 +31,9 @@ export type EmailTemplate =
   | 'ts_deadline_reminder'
   | 'export_ready'
   | 'portal_info'
-  | 'portal_info_lead';
+  | 'portal_info_lead'
+  /** A subscription invoice (the full invoice is in props.invoice). */
+  | 'invoice';
 
 /** Typed payloads per event type. */
 export interface EventMap {
@@ -52,6 +54,8 @@ export interface EventMap {
   'report.export_ready': { exportId: string; email?: EmailIntent };
   /** Someone on the sign-in page asked for portal details (no company yet: companyId is 'platform'). */
   'lead.portal_info': { email?: EmailIntent };
+  /** A subscription payment was invoiced; the invoice is emailed to the company. */
+  'billing.invoice_issued': { invoiceId: string; email?: EmailIntent };
   'company.purge_requested': { reason: 'sandbox_reset' | 'promote' | 'delete' };
 }
 

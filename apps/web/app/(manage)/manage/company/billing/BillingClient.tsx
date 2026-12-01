@@ -3,7 +3,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Button, Chip, ConfirmDialog, DataTable, EmptyState, useToast } from '@orbit/ui';
 import { BundlePicker, CycleSwitch, SeatCalculator, seatRules, trustFor } from '@/billing/PlanCards';
-import { CREW_PRICE, FREE_VIEWERS, bundleFor, crewQuote, extraCrewQuote, roundMoney, bundleName as nameOfBundle, currencyWords, cycleOf, extraSeatsQuote, money, planOf, portalName, portalsOutside, seatQuote, taxNote, type Bundle, type Cycle } from '@/billing/plans';
+import { CREW_PRICE, FREE_VIEWERS, bundleFor, crewQuote, extraCrewQuote, roundMoney, withGst, bundleName as nameOfBundle, currencyWords, cycleOf, extraSeatsQuote, money, planOf, portalName, portalsOutside, seatQuote, taxNote, type Bundle, type Cycle } from '@/billing/plans';
 import type { BillingState } from '@/billing/state';
 import { cancelPlanAction, confirmCheckoutAction, confirmCrewCheckoutAction, confirmSeatsCheckoutAction, startCheckoutAction, startCrewCheckoutAction, startCustomCheckoutAction, startSeatsCheckoutAction } from './actions';
 
@@ -95,7 +95,8 @@ export function BillingClient({
   const paid = state.status === 'active' || state.status === 'past_due';
   const cur = state.currency;
   const m = (v: number) => money(v, cur);
-  const tax = cur === 'INR' ? ' + GST' : cur === 'GBP' ? ' + VAT' : '';
+  // Indian clients: 18% GST on top (charged through Razorpay). Foreign clients: no tax (export under LUT).
+  const tax = cur === 'INR' ? ' + 18% GST' : '';
   // Seats to buy: at least everyone who needs one today; more leaves room to add people later.
   const [seats, setSeats] = useState(Math.max(state.billable, state.seats ?? state.billable));
   const quote = seatQuote(bundle, seats, cycle, cur);
@@ -492,7 +493,8 @@ export function BillingClient({
         onConfirm={() => void pay()}
       >
         {m(total)}
-        {tax} per {cycleOf(cycle).per}, for {quote.seats} seats{crewQ.crew ? ` and ${crewQ.crew} crew places` : ''}.
+        {tax} per {cycleOf(cycle).per}, for {quote.seats} seats{crewQ.crew ? ` and ${crewQ.crew} crew places` : ''}
+        {cur === 'INR' ? `: ${m(withGst(total, cur))} with GST` : ''}. An invoice is emailed after every payment.
         {state.status === 'trial' && state.trialDaysLeft > 0
           ? ` Your ${cur === 'INR' ? 'card or UPI' : 'card'} is set up now; the first charge is on ${date(state.trialEndsAt)} when the trial ends.`
           : paid && state.currentPeriodEnd && new Date(state.currentPeriodEnd).getTime() > Date.now()

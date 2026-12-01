@@ -1,11 +1,12 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { companyIndustry } from '@orbit/core';
 import { query } from '@orbit/core/next';
 import { qualityOn } from '@orbit/core/quality';
 import { Chip, DataTable, EmptyState, KpiStrip, TopBar } from '@orbit/ui';
 import { fmtDate, fmtQty, roleLabel, type Priority } from '../config';
 import { TRADES } from '../trades';
-import { admin, dashboard, floor, industryTrades, loadConfig, myRole, NOT_READY, notReady, queue, store, tradeChoices, workorders, type WoFilter } from '../server';
+import { admin, dashboard, floor, loadConfig, myRole, NOT_READY, notReady, queue, store, tradeChoices, workorders, type WoFilter } from '../server';
 import { DailyReportClient } from './DailyReportClient';
 import { HoursByTrade, OrdersAtAGlance, ProductionCharts } from './DashboardCharts';
 import { SettingsClient } from './SettingsClient';
@@ -151,7 +152,7 @@ const Orders: Screen = async ({ searchParams }) => {
   const filter = (FILTERS.find((f) => f.id === one(searchParams.f))?.id ?? 'open') as WoFilter;
   const trade = TRADES.find((t) => t.id === one(searchParams.trade))?.id;
   const q = one(searchParams.q) ?? '';
-  const { rows, own } = await query(async (tx, ctx) => ({ rows: await workorders.listWorkOrders(tx, ctx, { filter, trade, q }), own: await industryTrades(tx, ctx.companyId) }));
+  const { rows, own } = await query(async (tx, ctx) => ({ rows: await workorders.listWorkOrders(tx, ctx, { filter, trade, q }), own: await tradeChoices(tx, ctx.companyId) }));
   return (
     <>
       <TopBar crumbs={['Production', 'Work orders']} />
@@ -380,7 +381,7 @@ const Store: Screen = async () => {
 };
 
 const Trades: Screen = async () => {
-  const own = await query((tx, ctx) => industryTrades(tx, ctx.companyId));
+  const own = await query((tx, ctx) => tradeChoices(tx, ctx.companyId));
   return (
   <>
     <TopBar crumbs={['Production', 'Trade forms']} />
@@ -435,14 +436,14 @@ const Trades: Screen = async () => {
 };
 
 const Settings: Screen = async () => {
-  const d = await query(async (tx, ctx) => ({ cfg: await loadConfig(tx, ctx.companyId), own: await industryTrades(tx, ctx.companyId), team: await admin.productionTeam(tx, ctx), admin: ctx.role === 'company_admin' }));
+  const d = await query(async (tx, ctx) => ({ cfg: await loadConfig(tx, ctx.companyId), industry: await companyIndustry(tx, ctx.companyId), team: await admin.productionTeam(tx, ctx), admin: ctx.role === 'company_admin' }));
   if (!d.admin) return <Message title="Only a company admin can change production settings." />;
   return (
     <>
       <TopBar crumbs={['Production', 'Production settings']} />
       <div className="o-page">
         <PageHead title="Production settings" lead="Trades, rules and who does what. Nothing changes until you save." />
-        <SettingsClient cfg={d.cfg} team={d.team} available={d.own} />
+        <SettingsClient cfg={d.cfg} team={d.team} industry={d.industry} />
       </div>
     </>
   );

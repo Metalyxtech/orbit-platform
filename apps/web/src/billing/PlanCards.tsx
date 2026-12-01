@@ -29,6 +29,7 @@ import {
   type CompanyType,
   type Currency,
   type Cycle,
+  withGst,
 } from './plans';
 
 /** The ways to buy, laid out like the sales deck: three cards and a people band. */
@@ -426,9 +427,19 @@ export function SeatCalculator({
             )}
           </tbody>
         </table>
+        {currency === 'INR' && total > 0 && (
+          <table className="b-lines b-gst">
+            <tbody>
+              <tr>
+                <td>GST 18%</td>
+                <td>{m(roundMoney(withGst(total, currency) - total, currency))}</td>
+              </tr>
+            </tbody>
+          </table>
+        )}
         <div className="b-total">
-          <span>You pay</span>
-          <strong>{m(total)}</strong>
+          <span>{currency === 'INR' ? 'You pay, with GST' : 'You pay'}</span>
+          <strong>{m(withGst(total, currency))}</strong>
           <span>
             per {c.per} · {taxNote(currency)}
           </span>

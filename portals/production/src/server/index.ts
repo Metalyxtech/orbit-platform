@@ -20,3 +20,4 @@ export type { QueueItem } from './queue';
 export type { ProdPerson } from './admin';
 export type { MrRow, MrDetail, MrFilter, WoSupply } from './mr';
 export type { ReceiptRow } from './receipts';
+export { companyTrades, setCompanyTrades } from './trades';

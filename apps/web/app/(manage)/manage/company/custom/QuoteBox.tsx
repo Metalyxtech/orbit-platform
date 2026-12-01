@@ -15,7 +15,7 @@ export function QuoteBox({ requestId, quote, currency, waiting }: { requestId: s
   const [ask, setAsk] = useState<'approve' | 'decline' | null>(null);
   const [busy, setBusy] = useState(false);
   const m = (v: number) => money(v, currency);
-  const tax = currency === 'INR' ? ' + GST' : '';
+  const tax = currency === 'INR' ? ' + 18% GST' : '';
   const first = quote.yearly ? Math.max(0, quote.yearly - quote.credit) : 0;
 
   async function decide(approve: boolean) {

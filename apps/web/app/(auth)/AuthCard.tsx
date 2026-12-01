@@ -1,7 +1,21 @@
 import type { ReactNode } from 'react';
 
 /** Sign-in, registration and waiting screens: brand panel on the left, the task on the right. */
-export function AuthCard({ title, children, brand }: { title: string; children: ReactNode; brand?: ReactNode }) {
+export function AuthCard({
+  title,
+  children,
+  brand,
+  kicker,
+  topLink,
+}: {
+  title: string;
+  children: ReactNode;
+  brand?: ReactNode;
+  /** Small label above the title. */
+  kicker?: ReactNode;
+  /** Link shown at the top right of the form side (e.g. "New company? Create an account"). */
+  topLink?: ReactNode;
+}) {
   return (
     <main className={`o-auth${brand ? ' with-brand' : ''}`}>
       <aside className="o-auth-brand">
@@ -24,11 +38,13 @@ export function AuthCard({ title, children, brand }: { title: string; children: 
         <small>Your company's data is kept separate from every other company.</small>
       </aside>
       <div className="o-auth-main">
+        {topLink && <div className="o-auth-top">{topLink}</div>}
         <div className="o-auth-card">
           <div className="o-brand">
             <div className="o-brand-mark dark" aria-hidden />
             <div className="o-brand-name">SteelConnect360</div>
           </div>
+          {kicker && <div className="o-auth-kicker">{kicker}</div>}
           <h1>{title}</h1>
           {children}
           <p className="o-auth-legal">

@@ -1,3 +1,4 @@
+import { withTax } from '@orbit/core/invoice';
 // SteelConnect360 subscription plans: which portals (bundle) x number of people x how often to pay (cycle).
 // Current plans are priced per person (SEAT_PRICE) in rupees (India), pounds (UK) or US dollars (everyone
 // else). The older fixed team sizes (TIERS) stay readable for companies already on them.
@@ -274,7 +275,8 @@ export function money(v: number, cur: Currency = 'INR') {
 }
 /** Rupees (older callers). */
 export const inr = (v: number) => money(v, 'INR');
-export const taxNote = (cur: Currency) => (cur === 'USD' ? 'Prices in US dollars, taxes extra where they apply' : cur === 'GBP' ? 'Prices in pounds, VAT extra' : 'GST extra');
+/** Indian clients pay 18% GST on top; foreign clients pay no tax (export of services under LUT). */
+export const taxNote = (cur: Currency) => (cur === 'USD' ? 'Prices in US dollars, no tax added (export of services)' : cur === 'GBP' ? 'Prices in pounds, no tax added (export of services)' : '18% GST added');
 export const currencySymbol = (cur: Currency) => (cur === 'USD' ? '$' : cur === 'GBP' ? '£' : '₹');
 /** "US dollars" etc., for sentences. */
 export const currencyWords = (cur: Currency) => (cur === 'USD' ? 'US dollars' : cur === 'GBP' ? 'pounds sterling' : 'Indian rupees');
@@ -442,3 +444,11 @@ export function extraSeatsQuote(bundle: Bundle, have: number, add: number, cycle
   const left = end > now && end > start ? Math.min(1, (end - now) / (end - start)) : 0;
   return { perCycle, dueNow: roundMoney(perCycle * left, currency), daysLeft: Math.max(0, Math.ceil((end - now) / 864e5)) };
 }
+
+/**
+ * What Razorpay charges, in paise / pence / cents: the price plus 18% GST for Indian clients (billed
+ * in rupees); foreign clients pay no GST (export under LUT). Every Razorpay amount goes through this.
+ */
+export const chargeMinor = (amount: number, currency: Currency) => Math.round(withTax(amount, currency) * 100);
+/** The price with GST added for Indian clients, for showing what will be charged. */
+export const withGst = (amount: number, currency: Currency) => withTax(amount, currency);

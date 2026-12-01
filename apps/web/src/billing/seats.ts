@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import { isNoLogin } from '@orbit/core/no-login';
 import { billingPlans, crewAddons, memberships, seatAddons, subscriptionCrew, subscriptionSeats, users, type Tx } from '@orbit/db';
-import { FREE_VIEWERS, MIN_SEATS, crewQuote, cycleOf, extraCrewQuote, extraSeatsQuote, planOf, seatQuote, type Bundle, type Currency, type Cycle } from './plans';
+import { FREE_VIEWERS, MIN_SEATS, chargeMinor, crewQuote, cycleOf, extraCrewQuote, extraSeatsQuote, planOf, seatQuote, type Bundle, type Currency, type Cycle } from './plans';
 import * as rz from './razorpay';
 
 // Per-user plans are bought as seats.
@@ -67,7 +67,8 @@ export async function headcount(tx: Tx, companyId: string) {
 
 /** A Razorpay plan for an amount per cycle, created once and reused by its key. */
 async function planFor(tx: Tx, key: string, input: { name: string; description: string; amount: number; cycle: Cycle; currency: Currency }) {
-  const amount = Math.round(input.amount * 100); // paise, pence or cents
+  // With GST for Indian clients; a plan saved before GST had a lower amount, so a new one is made.
+  const amount = chargeMinor(input.amount, input.currency);
   const [row] = await tx.select().from(billingPlans).where(eq(billingPlans.key, key));
   if (row && row.amount === amount) return row.razorpayPlanId;
   const c = cycleOf(input.cycle);

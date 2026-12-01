@@ -4,7 +4,7 @@ import { assertNotHeld } from '@orbit/core/holds';
 import { memberships, prodEvents, prodSettings, prodWorkOrders, users, type Tx } from '@orbit/db';
 import { DEFAULT_CONFIG, type ProdConfig, type ProdRole } from '../config';
 import { productionManifest } from '../manifest';
-import { tradesFor } from '../trades';
+import { TRADES, tradesFor } from '../trades';
 
 export const PORTAL = 'production';
 
@@ -31,13 +31,13 @@ export async function loadConfig(tx: Tx, companyId: string): Promise<ProdConfig>
 }
 
 /**
- * Trade ids this company can plan with: its company type's trades, narrowed to the ones chosen in
- * production settings (none chosen = all of its type's trades).
+ * Trade ids this company works in: the ones chosen in production settings, from any operation type
+ * (a company can do structural steel and rebar, or fabrication and machining). None chosen = all of
+ * its company type's trades.
  */
 export async function tradeChoices(tx: Tx, companyId: string): Promise<string[]> {
-  const own = tradesFor(await companyIndustry(tx, companyId)).map((t) => t.id);
-  const chosen = (await loadConfig(tx, companyId)).trades.filter((t) => own.includes(t));
-  return chosen.length ? chosen : own;
+  const chosen = (await loadConfig(tx, companyId)).trades.filter((t) => TRADES.some((x) => x.id === t));
+  return chosen.length ? chosen : tradesFor(await companyIndustry(tx, companyId)).map((t) => t.id);
 }
 
 /** Trade ids of the company's type (for settings and the trade forms page). */

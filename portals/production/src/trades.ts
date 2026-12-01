@@ -2,7 +2,8 @@
 // ones QC must inspect), the QC checklist per inspection and the final inspection checklist.
 // Pure data, safe in client components. Add a trade here; nothing else needs to change.
 // Each trade belongs to a company type: manufacturing (fabrication, piping, projects) or production
-// (machining, moulding and press tool shops). A company sees only its own type's trades.
+// (machining, moulding and press tool shops). A company can work in several trades, from its own
+// type and the other one (for example structural steel + rebar + machining), chosen in settings.
 import type { Industry } from '@orbit/core';
 
 export type FieldType = 'text' | 'number' | 'select' | 'date';
@@ -62,6 +63,33 @@ export const TRADES: Trade[] = [
     checklist: ['Dimensions within tolerance', 'Weld size and profile as per drawing', 'No visible weld defects (cracks, porosity, undercut)', 'Hole positions and sizes', 'Surface profile / DFT readings recorded'],
     finalChecklist: ['Overall dimensions and camber', 'Paint DFT within spec', 'Member marks match the drawing', ...FINAL_COMMON],
     materials: ['ISMB / UB beams', 'ISMC channels', 'Angles', 'Plates', 'HSFG / MS bolts', 'Welding electrodes / wire', 'Primer', 'Finish paint'],
+  },
+  {
+    id: 'rebar',
+    name: 'Rebar cutting & bending',
+    detail: 'Cut and bend reinforcement steel to the bar bending schedule (BBS)',
+    unit: 'MT',
+    units: ['MT', 'kg', 'nos'],
+    fields: [
+      { id: 'bbs', label: 'BBS number / revision', type: 'text', required: true },
+      { id: 'structure', label: 'Structure / element', type: 'text', help: 'e.g. Footing F1-F12, Slab level 3' },
+      { id: 'grade', label: 'Bar grade', type: 'select', options: ['Fe 500', 'Fe 500D', 'Fe 550', 'Fe 550D', 'Fe 600', 'B500B', 'Grade 60 (A615)'] },
+      { id: 'diameters', label: 'Bar diameters', type: 'text', help: 'e.g. 8, 10, 12, 16, 25 mm' },
+      { id: 'shapes', label: 'Number of bar marks / shapes', type: 'number' },
+      { id: 'coupler', label: 'Couplers / threading', type: 'select', options: ['None', 'Parallel thread couplers', 'Taper thread couplers', 'Swaged couplers'] },
+      { id: 'tagging', label: 'Bundle tagging', type: 'select', options: ['Bar mark tags', 'Bar mark + location tags', 'Colour coded'] },
+      { id: 'delivery', label: 'Delivery', type: 'select', options: ['Loose bundles to site', 'Pre-assembled cages', 'Collected by customer'] },
+    ],
+    operations: [{ name: 'Cutting to length', qc: true }, { name: 'Bending', qc: true }, { name: 'Threading / coupler fixing' }, { name: 'Tagging and bundling' }, { name: 'Dispatch loading' }],
+    checklist: ['Cut lengths within tolerance (±25 mm or as per BBS)', 'Bend angles and dimensions as per BBS shape code', 'Bend radius suits the bar diameter', 'No cracks at bends', 'Bar marks and counts match the BBS'],
+    finalChecklist: ['Weight matches the BBS (theoretical vs weighed)', 'Every bundle tagged with bar mark and location', 'Mill test certificates for the heat numbers attached', ...FINAL_COMMON],
+    materials: ['TMT bars Fe 500D', 'TMT bars Fe 550D', 'Couplers', 'Binding wire', 'Bundle tags'],
+    measures: [
+      { id: 'cut_mt', label: 'Cut today', type: 'number', unit: 'MT' },
+      { id: 'bent_mt', label: 'Bent today', type: 'number', unit: 'MT' },
+      { id: 'scrap_kg', label: 'Cut-off scrap', type: 'number', unit: 'kg' },
+      { id: 'machine', label: 'Machine', type: 'select', options: ['Automatic stirrup bender', 'Bar bending machine', 'Bar cutting machine', 'CNC shear line'] },
+    ],
   },
   {
     id: 'piping',
@@ -356,3 +384,14 @@ export const tradeOf = (id: string) => TRADES.find((t) => t.id === id) ?? TRADES
 
 /** Trades a company of this type works with (manufacturing trades have no `industries`). */
 export const tradesFor = (industry: Industry) => TRADES.filter((t) => (t.industries ?? ['manufacturing']).includes(industry));
+
+/** Every trade grouped by operation type, the company's own type first (for choosing several). */
+export function tradeGroups(own: Industry) {
+  const types: Industry[] = own === 'production' ? ['production', 'manufacturing'] : ['manufacturing', 'production'];
+  const first = tradesFor(types[0]);
+  // A trade of both types (general manufacturing) shows once, in the company's own group.
+  return [
+    { type: types[0], trades: first },
+    { type: types[1], trades: tradesFor(types[1]).filter((t) => !first.includes(t)) },
+  ];
+}

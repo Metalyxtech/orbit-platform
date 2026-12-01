@@ -1540,3 +1540,15 @@ p { margin: 0 0 12px; }
   .o-page > * { animation: none !important; }
   .inv { border: 0; box-shadow: none; padding: 0; max-width: none; }
 }
+
+/* Trade forms picker: several kinds of work, grouped by operation type. */
+.o-trade-picker { display: grid; gap: 12px; }
+.o-trade-group { border: 1px solid var(--line-2); border-radius: var(--radius); padding: 10px 12px 12px; margin: 0; }
+.o-trade-group legend { font-size: 13px; font-weight: 600; padding: 0 6px; }
+.o-trade-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; }
+.o-trade { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line-2); border-radius: var(--radius-sm); cursor: pointer; font-size: 13px; transition: border-color 0.15s var(--ease), background-color 0.15s var(--ease); }
+.o-trade:hover { border-color: var(--line); background: var(--wash); }
+.o-trade.on { border-color: var(--steel); background: var(--steel-tint); }
+.o-trade input { margin-top: 3px; }
+.o-trade strong { display: block; font-weight: 600; }
+.o-trade .faint { display: block; font-size: 12px; line-height: 1.35; }

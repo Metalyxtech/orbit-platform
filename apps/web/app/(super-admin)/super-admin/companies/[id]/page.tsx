@@ -27,6 +27,8 @@ import { MemberPortals } from '../../MemberPortals';
 import { loadCompanyBilling } from '../../billing-data';
 import { BillingPanel } from './BillingPanel';
 import { CustomPanel } from './CustomPanel';
+import { TradeFormsPanel } from './TradeFormsPanel';
+import { companyTrades } from '@orbit/portal-production/server';
 import { companyCustomWork } from '../../custom-data';
 import { addCompanyAdminAction } from '../../billing-actions';
 import { MAX_COMPANY_ADMINS } from '../../new-company';
@@ -50,6 +52,8 @@ export default async function CompanyPage({ params, searchParams }: { params: Pr
   );
   const portalStates = await loadPortals(c.id, me.userId);
   const industry = await withTenant(db, { companyId: c.id, userId: me.userId }, (tx) => companyIndustry(tx, c.id));
+  // The trade forms the company works in (Production portal); empty before its settings exist.
+  const trades = await withTenant(db, { companyId: c.id, userId: me.userId }, (tx) => companyTrades(tx, c.id)).catch(() => [] as string[]);
   // Languages: Super Admin's limit (null = all), what that allows, and what the company uses now.
   const { langLimit, langAllowed, langInUse } = await withTenant(db, { companyId: c.id, userId: me.userId }, async (tx) => {
     // A savepoint: before migration 0039 the column is missing and this reads as "no limit".
@@ -209,6 +213,7 @@ export default async function CompanyPage({ params, searchParams }: { params: Pr
                 {INDUSTRIES.find((i) => i.id === industry)?.detail}. Decides which portals, forms and subscription plans the company sees.
               </p>
             </div>
+            <TradeFormsPanel key={trades.join()} companyId={c.id} industry={industry} trades={trades} />
             <div className="o-panel">
               <div className="o-panel-head">
                 <h2>Languages allowed</h2>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { pct, PROD_ROLES, WO_FLOW } from './config';
-import { TRADES, tradeOf, tradesFor } from './trades';
+import { TRADES, tradeGroups, tradeOf, tradesFor } from './trades';
 
 describe('trade forms', () => {
   it('have unique ids and the general fallback last', () => {
@@ -50,5 +50,22 @@ describe('trades by company type', () => {
       expect(t.measures?.some((m) => m.id === 'rejected')).toBe(true);
       expect(t.operations.some((o) => o.qc)).toBe(true);
     }
+  });
+});
+
+describe('several kinds of work', () => {
+  it('has a rebar cutting and bending form for manufacturing companies', () => {
+    const rebar = TRADES.find((t) => t.id === 'rebar');
+    expect(rebar?.name).toBe('Rebar cutting & bending');
+    expect(tradesFor('manufacturing').map((t) => t.id)).toEqual(expect.arrayContaining(['steel', 'rebar']));
+    expect(rebar?.operations.some((o) => o.qc)).toBe(true);
+    expect(rebar?.fields.find((f) => f.required)?.id).toBe('bbs');
+  });
+
+  it('offers every trade, own company type first, so a company can mix them', () => {
+    const groups = tradeGroups('production');
+    expect(groups.map((g) => g.type)).toEqual(['production', 'manufacturing']);
+    expect(groups.flatMap((g) => g.trades).length).toBe(TRADES.length);
+    expect(tradeGroups('manufacturing')[0].trades.some((t) => t.id === 'rebar')).toBe(true);
   });
 });

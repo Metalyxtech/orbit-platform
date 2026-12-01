@@ -80,6 +80,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .log time{display:block;color:var(--ink-3);font-size:11px}
 .reqs{display:flex;flex-direction:column;gap:6px}
 .reqs button{all:unset;cursor:pointer;padding:8px 10px;border:1px solid var(--line);border-radius:6px;display:flex;justify-content:space-between;gap:8px;font-size:12.5px;background:var(--sheet)}
+.reqs button{align-items:center}.reqs .chip{flex:none}
 .reqs button.on{border-color:var(--steel);box-shadow:inset 3px 0 0 var(--steel)}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:13px}.kv dt{color:var(--ink-3)}.kv dd{margin:0}
 .ops{display:flex;flex-direction:column;gap:8px}
@@ -90,6 +91,29 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .note{font-size:12px;color:var(--ink-2);background:var(--steel-tint);border-radius:6px;padding:8px 10px;margin:8px 0}
 .hide{display:none}
 details summary{cursor:pointer;font-size:12px;color:var(--ink-2)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:16px}
+.kpi{background:var(--sheet);border:1px solid var(--line);border-radius:8px;padding:12px 14px;min-width:0}
+.kpi b{display:block;font-size:24px;font-variant-numeric:tabular-nums;line-height:1.2;white-space:nowrap}
+.kpi span{font-size:12px;color:var(--ink-2)}
+.kpi.alert b{color:var(--bad)}
+.hbar{display:grid;grid-template-columns:minmax(0,160px) minmax(0,1fr) auto;gap:10px;align-items:center;font-size:12.5px;margin-bottom:6px}
+.hbar .t{height:14px;background:var(--line-2);border-radius:3px;overflow:hidden}.hbar .t i{display:block;height:100%;background:var(--steel)}
+.hbar .t i.ok{background:var(--ok)}.hbar .t i.hivis{background:var(--hivis)}
+.hbar em{font-style:normal;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cols{display:flex;align-items:flex-end;gap:10px;height:190px;padding-top:6px}
+.cols div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-size:11px;color:var(--ink-2);gap:4px;min-width:0}
+.cols i{display:block;width:100%;max-width:46px;background:var(--steel);border-radius:3px 3px 0 0}
+.cols i.sample{background:color-mix(in srgb,var(--steel) 35%,transparent)}
+.cols b{font-size:11px;color:var(--ink);white-space:nowrap}
+.held{background:var(--bad-tint);border-left:4px solid var(--bad);padding:8px 12px;border-radius:6px;margin-bottom:14px;font-size:13px;color:var(--ink)}
+.g2c{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+@media(max-width:800px){.g2c{grid-template-columns:1fr}}
+.ck{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line-2);font-size:13px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{border:0;background:var(--sheet);color:var(--ink-2);padding:5px 12px;font:inherit;font-size:12px;cursor:pointer}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on.y{background:var(--ok);color:#fff}.seg button.on.n{background:var(--bad);color:#fff}
+.cmt{font-size:12.5px;padding:6px 0;border-bottom:1px solid var(--line-2)}
 </style>
 </head>
 <body>
@@ -98,7 +122,9 @@ details summary{cursor:pointer;font-size:12px;color:var(--ink-2)}
   <nav id="tabs">
     <button data-tab="purchase" class="on">Purchase</button>
     <button data-tab="production">Production</button>
+    <button data-tab="quality">Quality (QC)</button>
     <button data-tab="stock">Stores &amp; opening stock</button>
+    <button data-tab="gm">GM dashboard</button>
   </nav>
   <div class="sp"></div>
   <button class="reset" id="reset">Reset demo</button>
@@ -106,7 +132,9 @@ details summary{cursor:pointer;font-size:12px;color:var(--ink-2)}
 <main>
   <section id="tab-purchase"></section>
   <section id="tab-production" class="hide"></section>
+  <section id="tab-quality" class="hide"></section>
   <section id="tab-stock" class="hide"></section>
+  <section id="tab-gm" class="hide"></section>
 </main>
 <div class="toast" id="toast"></div>
 
@@ -146,6 +174,7 @@ const MR_FLOW=[['store','With production store','Production store keeper'],['eng
 const RULES={
  quote:{accept:'.pdf,.png,.jpg,.jpeg,.webp,.xlsx,.docx',exts:['pdf','png','jpg','jpeg','webp','xlsx','docx'],max:10*1024*1024,hint:'PDF, image, Word or Excel up to 10 MB'},
  mtc:{accept:'.pdf,.png,.jpg,.jpeg,.webp',exts:['pdf','png','jpg','jpeg','webp'],max:25*1024*1024,hint:'MTC / test certificates: PDF or photo up to 25 MB, max 20 files'},
+ qcdoc:{accept:'.pdf,.png,.jpg,.jpeg,.webp',exts:['pdf','png','jpg','jpeg','webp'],max:25*1024*1024,hint:'Inspection report, DFT / UT readings, photos: PDF or image up to 25 MB'},
  drawing:{accept:'.pdf,.dwg,.dxf,.png,.jpg,.jpeg,.webp',exts:['pdf','dwg','dxf','png','jpg','jpeg','webp'],max:100*1024*1024,maxImg:20*1024*1024,hint:'PDF, DWG, DXF up to 100 MB; images up to 20 MB; up to 30 per work order. Bigger: add a link.'},
 };
 
@@ -176,7 +205,11 @@ function fresh(){
    fields:{drawing:'MD-ST-104 Rev B',steel:'E350',weld:'MIG/MAG (GMAW)',surface:'SA 2.5 blasting',paint:'Zinc primer 75µ + PU 50µ'},
    ops:[{name:'Cutting',qc:false,done:0,st:'pending'},{name:'Drilling / punching',qc:false,done:0,st:'pending'},{name:'Fit-up',qc:true,done:0,st:'pending'},{name:'Welding',qc:true,done:0,st:'pending'},{name:'Blasting / surface prep',qc:true,done:0,st:'pending'},{name:'Painting',qc:true,done:0,st:'pending'}],
    drawings:[],links:[],mrs:[],reports:[],dispatch:null,note:''},
-  prodLog:[], openingImports:[]
+  prodLog:[], openingImports:[],
+  qc:[], qcSeq:1, qcSel:0, holds:{}, comments:[],
+  // Sample history for the GM charts (months before this one)
+  history:[{m:'Jul',po:1840000,out:31},{m:'Aug',po:2260000,out:38},{m:'Sep',po:1520000,out:27},{m:'Oct',po:2710000,out:44},{m:'Nov',po:2380000,out:41}],
+  qcHistory:{pass:46,fail:5}
  };
 }
 function newRequest(origin){
@@ -187,7 +220,7 @@ function newRequest(origin){
    {desc:'Plate 20 mm (E250)',unit:'t',qty:4,estRate:72000,heat:''}],
   approvals:[],quotes:[],award:null,po:null,receipts:[],files:[],qc:null,invoice:null,log:[]};
 }
-function load(){try{const v=JSON.parse(localStorage.getItem('sc360demo'));if(v&&v.requests)return v;}catch(e){}return fresh();}
+function load(){try{const v=JSON.parse(localStorage.getItem('sc360demo'));if(v&&v.requests&&v.qc&&v.holds)return v;}catch(e){}return fresh();}
 function save(){try{const c=JSON.parse(JSON.stringify(S,(k,v)=>k==='url'?undefined:v));localStorage.setItem('sc360demo',JSON.stringify(c));}catch(e){}}
 S=load();
 /* object URLs of uploaded files live only in memory */
@@ -242,6 +275,7 @@ function handleFiles(id,rule,files){
  if(id.startsWith('quote-')){const q=cur().quotes.find(x=>x.id===id.slice(6));upload(files,rule,id,ok=>{q.files.push(...ok);commit();});return;}
  if(id==='mtc'){const r=cur();if(r.files.length+files.length>20){toast('Up to 20 receipt documents.',true);return;}
    upload(files,rule,id,ok=>{r.files.push(...ok);plog(r,'Purchase store keeper',`uploaded ${ok.length} receipt document(s) (MTC)`);commit();});return;}
+ if(id==='qcdoc'){const q=S.qc[S.qcSel];upload(files,rule,id,ok=>{keepQcForm(q);q.files.push(...ok);q.log.unshift({at:now(),who:'QC engineer',what:`uploaded ${ok.length} report / photo file(s)`});commit();});return;}
  if(id==='drawings'){const w=S.wo;if(w.drawings.length+w.links.length+files.length>30){toast('Up to 30 drawings per work order.',true);return;}
    upload(files,rule,id,ok=>{w.drawings.push(...ok);wlog('Production engineer',`attached ${ok.length} drawing(s)`);commit();});return;}
 }
@@ -260,7 +294,8 @@ function nextStage(r){
  if(r.stage==='stock_check'&&r.lines.every(l=>buyOf(l)<=0))return 'stock_issue';
  return order[order.indexOf(r.stage)+1]||'closed';
 }
-function advance(r,who,what){const from=r.stage;r.stage=nextStage(r);plog(r,who,what);
+function advance(r,who,what){r.stage=nextStage(r);plog(r,who,what);
+ if(r.stage==='inspection')qcFromPurchase(r,1);
  if(r.origin&&r.stage==='closed')mrPurchaseClosed(r);commit();}
 
 function renderPurchase(){
@@ -277,6 +312,7 @@ function renderPurchase(){
      ${chip(r.stage==='stock_issue'?'Issue from stock':stInfo[1],r.stage==='closed'?'ok':/approval/.test(r.stage)?'warn':/receiving|inspection|invoice/.test(r.stage)?'hivis':'steel')}</div>
    <div class="track">${STAGES.map((s,i)=>`<div class="st ${i<ci||r.stage==='closed'?'done':''} ${s[0]===r.stage?'cur':''}">${s[1]}<small>${esc(s[2])}</small></div>`).join('')}</div>
    ${r.stage!=='closed'?`<div class="actor">${chip('Now acting','hivis')}<div><b>${esc(stInfo[2])}</b><div class="faint">${esc(STAGE_WHAT[r.stage])}</div></div></div>`:`<div class="note">${STAGE_WHAT.closed}</div>`}
+   ${holdBanner(prHold(r))}
    <div id="step">${stepView(r)}</div>
   </div>
   ${linesPanel(r)}
@@ -362,12 +398,10 @@ function stepView(r){
   <button class="btn primary" data-act="receive">Save goods receipt</button>
   ${r.receipts.length?`<h3 style="margin-top:14px">Receipts so far</h3>${r.receipts.map(g=>`<div class="faint">${esc(g.dn)} · ${esc(g.cond)} · ${g.at==='production'?'Production store':'Main store'} · ${g.qty.map(qty).join(' / ')}</div>`).join('')}`:''}`;}
  case 'inspection': {
-  const q=r.qc;
-  return `<div class="note">In the real app this happens in the <b>Quality portal</b>: the QC engineer inspects with the MTC uploaded at receipt (${r.files.length} file(s)), then the QC manager approves.</div>
-  ${q&&q.result==='fail'?`<p><b>Non-conformance:</b> ${esc(q.ncr)}</p><label class="field">What did the supplier rectify?<input id="rectify"></label><button class="btn primary" data-act="reinspect">Ask QC to inspect again</button>`:
-  `<p>${q?chip('Round '+q.round,'hivis'):''} ${r.files.length?'':chip('No MTC uploaded yet','bad')}</p>
-   <label class="field">NCR text (if failing)<input id="ncr" placeholder="e.g. Heat 4471 thickness under tolerance"></label>
-   <div class="row"><button class="btn ok" data-act="qcpass">QC passes</button><button class="btn danger" data-act="qcfail">QC fails (raise NCR)</button></div>`}`;}
+  const q=S.qc.find(x=>x.no===r.qcNo);
+  return `<div class="note">Inspection is done in the <b>Quality</b> tab: the QC engineer inspects with the MTC uploaded at receipt (${r.files.length} file(s)), then the QC manager approves the report. The result comes back here.</div>
+  ${q?`<div class="row" style="margin-bottom:10px"><b>${q.no}${q.round>1?' (round '+q.round+')':''}</b> ${qcChip(q)} <button class="btn small" data-act="gotoQc" data-no="${q.no}">Open in Quality →</button></div>`:''}
+  ${q&&q.status==='approved'&&q.result==='fail'?`<p><b>Non-conformance:</b> ${esc(q.ncr)}</p><label class="field">What did the supplier rectify?<input id="rectify"></label><button class="btn primary" data-act="reinspect">Ask QC to inspect again</button>`:''}`;}
  case 'invoice': {
   const q=r.quotes.find(x=>x.id===r.award);const rec=received(r);
   const v=r2(r.lines.reduce((t,l,i)=>t+Math.min(rec[i],buyOf(l))*q.rates[i],0));const exp=r2(v*(1+TAX.rate/100));
@@ -412,11 +446,8 @@ const ACT={
   const rec=received(r);const full=r.lines.every((l,i)=>buyOf(l)<=0||rec[i]>=buyOf(l)-1e-9);
   if(full)advance(r,'Purchase store keeper',`received ${dn} (complete) at ${at==='production'?'production store':'main store'}`);
   else{plog(r,'Purchase store keeper',`received ${dn} (partial) — step stays open`);commit();}},
- qcpass(){const r=cur();r.qc={...(r.qc||{round:1}),result:'pass'};
-  r.lines.forEach((l,i)=>{const got=received(r)[i];if(!r.origin)S.mainStore[l.desc]=r3((S.mainStore[l.desc]||0)+0);});
-  advance(r,'QC manager (Quality portal)','passed incoming inspection');},
- qcfail(){const r=cur();const n=$('#ncr').value.trim()||'Not conforming to spec';r.qc={round:(r.qc?r.qc.round:1),result:'fail',ncr:n};plog(r,'QC manager (Quality portal)','failed inspection: '+n);commit();},
- reinspect(){const r=cur();const t=$('#rectify').value.trim();if(t.length<3)return toast('Say what the supplier rectified.',true);r.qc={round:r.qc.round+1,result:null};plog(r,'Purchase engineer','asked QC to inspect again: '+t);commit();},
+ reinspect(){const r=cur();const t=$('#rectify').value.trim();if(t.length<3)return toast('Say what the supplier rectified.',true);
+  const old=S.qc.find(x=>x.no===r.qcNo);plog(r,'Purchase engineer','asked QC to inspect again: '+t);qcFromPurchase(r,(old?old.round:1)+1,t);commit();},
  invoice(b){const r=cur();const amt=+$('#invamt').value;const exp=+b.dataset.exp;const pct=exp?r2((amt-exp)/exp*100):0;
   if(Math.abs(pct)>TOLERANCE)return toast(`Variance ${pct}% is outside ±${TOLERANCE}%. Hold the invoice.`,true);
   r.invoice={no:$('#invno').value,amt};advance(r,'Accounts',`matched invoice ${r.invoice.no||''} ${money(amt)} (variance ${pct}%)`);},
@@ -438,6 +469,7 @@ function renderProduction(){
    <div class="panel-head"><div><h2>${w.number} · ${esc(w.customer)}</h2><div class="faint">${w.trade} · ${w.qty} ${w.unit} · due ${w.due} · ${chip(w.priority,'warn')}</div></div>${chip(cs[1],w.status==='dispatched'||w.status==='completed'?'ok':w.status==='final_qc'||w.status==='pending_release'?'hivis':w.status==='in_progress'?'warn':'steel')}</div>
    <div class="track">${WO_FLOW.map((s,i)=>`<div class="st ${i<ci?'done':''} ${i===ci?'cur':''}">${s[1]}<small>${s[2]}</small></div>`).join('')}</div>
    ${w.status!=='dispatched'?`<div class="actor">${chip('Now acting','hivis')}<b>${cs[2]}</b></div>`:''}
+   ${holdBanner(S.holds.wo)}
    ${woStep(w,pctAll)}
   </div>
   ${drawingsPanel(w)}
@@ -464,9 +496,8 @@ function woStep(w,p){
    <label class="field">Reason (if sending back)<input id="backnote"></label>
    <div class="row"><button class="btn ok" data-act="woRelease">Release to the floor</button><button class="btn danger" data-act="woBack">Send back</button></div>`;
  case 'released': case 'in_progress': return `<p>On the floor. Supervisor reports daily output per operation below; operations marked <b>QC</b> wait for the Quality portal before they count as done. Overall ${p}%.</p>`;
- case 'final_qc': return `<div class="note">Final inspection in the Quality portal.</div><h3>Final checklist</h3>
-   ${['Overall dimensions and camber','Paint DFT within spec','Member marks match the drawing','Quantity matches the work order','Documents and test certificates attached','Packing / protection for transport'].map((c,i)=>`<label class="row" style="font-size:13px;margin-bottom:4px"><input type="checkbox" data-fc="${i}"> ${c}</label>`).join('')}
-   <button class="btn ok" style="margin-top:8px" data-act="finalPass">Final QC passes</button>`;
+ case 'final_qc': {const q=S.qc.find(x=>x.no===w.finalQc);return `<div class="note">Final inspection before dispatch is done in the <b>Quality</b> tab (QC engineer, then QC manager).</div>
+   ${q?`<div class="row"><b>${q.no}</b> ${qcChip(q)} <button class="btn small" data-act="gotoQc" data-no="${q.no}">Open in Quality →</button></div>`:''}`;}
  case 'completed': return `<div class="g2"><label class="field">Dispatch note / vehicle<input id="dsp" placeholder="DSP-0012 · KL-07-AB-1234"></label><label class="field">Quantity dispatched (MT)<input id="dspq" type="number" value="${w.qty}"></label></div>
    <button class="btn primary" data-act="dispatch">Dispatch</button>`;
  default: return `<p>${chip('Dispatched','ok')} ${esc(w.dispatch)}</p>`;
@@ -486,7 +517,7 @@ function opsPanel(w,p){
  ${w.ops.map((o,i)=>`<div class="op"><div><b style="font-size:13px">${esc(o.name)}</b> ${o.qc?chip('QC','hivis'):''} ${chip({pending:'Not started',running:'Running',awaiting_qc:'Waiting QC',done:'Done',rework:'Rework'}[o.st],{running:'warn',awaiting_qc:'hivis',done:'ok',rework:'bad'}[o.st])}
   <div class="prog"><i style="width:${Math.min(100,o.done/w.qty*100)}%"></i></div><span class="faint">${qty(o.done)} / ${w.qty} ${w.unit}</span></div>
   ${live&&o.st!=='done'&&o.st!=='awaiting_qc'?`<input type="number" min="0" step="any" placeholder="Qty" data-rep="${i}">`:'<span></span>'}
-  <div class="row">${live&&o.st!=='done'&&o.st!=='awaiting_qc'?`<button class="btn small" data-act="report" data-i="${i}">Report</button>`:''}${o.st==='awaiting_qc'?`<button class="btn small ok" data-act="opPass" data-i="${i}">QC pass</button><button class="btn small danger" data-act="opRework" data-i="${i}">Rework</button>`:''}</div></div>`).join('')}
+  <div class="row">${live&&o.st!=='done'&&o.st!=='awaiting_qc'?`<button class="btn small" data-act="report" data-i="${i}">Report</button>`:''}${o.st==='awaiting_qc'&&o.qcNo?`<button class="btn small" data-act="gotoQc" data-no="${o.qcNo}">${o.qcNo} in Quality →</button>`:''}</div></div>`).join('')}
  </div>${live?'<p class="faint" style="margin-bottom:0">Tip: report the full quantity on an operation to finish it; QC operations then wait for inspection.</p>':''}</div>`;
 }
 function mrPanel(w){
@@ -514,10 +545,8 @@ Object.assign(ACT,{
  rmLink(b){S.wo.links=S.wo.links.filter(d=>d.id!==b.dataset.id);commit();},
  report(b){const w=S.wo,o=w.ops[+b.dataset.i];const v=+document.querySelector(`[data-rep="${b.dataset.i}"]`).value;if(!(v>0))return toast('Enter the quantity made today.',true);
   const max=w.qty*1.05;o.done=r3(Math.min(max,o.done+v));w.status='in_progress';
-  o.st=o.done>=w.qty?(o.qc?'awaiting_qc':'done'):'running';wlog('Supervisor',`reported ${qty(v)} ${w.unit} on ${o.name}`);checkOps();commit();},
- opPass(b){const o=S.wo.ops[+b.dataset.i];o.st='done';wlog('QC (Quality portal)','passed '+o.name);checkOps();commit();},
- opRework(b){const o=S.wo.ops[+b.dataset.i];o.st='rework';o.done=r3(o.done*0.9);wlog('QC (Quality portal)','sent '+o.name+' for rework');commit();},
- finalPass(){if([...document.querySelectorAll('[data-fc]')].some(c=>!c.checked))return toast('Tick every item on the final checklist.',true);S.wo.status='completed';wlog('QC (Quality portal)','final inspection passed');commit();},
+  o.st=o.done>=w.qty?(o.qc?'awaiting_qc':'done'):'running';wlog('Supervisor',`reported ${qty(v)} ${w.unit} on ${o.name}`);
+  if(o.st==='awaiting_qc')qcFromOp(+b.dataset.i);checkOps();commit();},
  dispatch(){const d=$('#dsp').value.trim();if(!d)return toast('Enter the dispatch note.',true);S.wo.status='dispatched';S.wo.dispatch=`${d} · ${$('#dspq').value} MT`;wlog('Production store keeper','dispatched '+S.wo.dispatch);commit();},
  mrRaise(){const item=$('#mritem').value,q=+$('#mrqty').value;if(!(q>0))return toast('Enter a quantity.',true);
   const m={ref:'MR-'+String(S.mrSeq++).padStart(4,'0'),item,qty:q,status:'store',files:[]};S.wo.mrs.push(m);wlog('Supervisor',`requested ${qty(q)} ${S.units[item]} ${item} (${m.ref})`);commit();},
@@ -533,17 +562,19 @@ Object.assign(ACT,{
  gotoPr(b){const i=S.requests.findIndex(r=>r.origin&&r.origin.ref===b.dataset.ref);if(i>=0){S.sel=i;S.tab='purchase';commit();}},
  mrIssue(b){const m=S.wo.mrs[+b.dataset.i];S.prodStore[m.item]=r3((S.prodStore[m.item]||0)-m.qty);m.status='issued';wlog('Production store keeper',`issued ${m.ref} to ${S.wo.number}`);commit();},
 });
-function checkOps(){const w=S.wo;if(w.ops.every(o=>o.st==='done')){w.status='final_qc';wlog('System','all operations done — work order goes to final QC');}}
+function checkOps(){const w=S.wo;if(w.status!=='final_qc'&&w.ops.every(o=>o.st==='done')){w.status='final_qc';wlog('System','all operations done — work order goes to final QC');qcFinal();}}
 
 /* ===================== STORES / OPENING STOCK IMPORT ===================== */
 let IMP=null;
+const TPL_ROWS=[['ST-001','ISMB 300 beam (S355)','t','6.5','Purchase'],['ST-002','Plate 20 mm (E250)','t','3','Purchase'],['ST-003','Angle 75x75x6','t','1.2','Production'],['WC-001','Welding wire ER70S-6','t','0.4','Production'],['PT-001','Zinc primer','L','200','Purchase'],['ST-010','ISMC 200 channel','t','2','Purchase']];
 const COLS=[['code','Item code'],['desc','Description',true],['unit','Unit',true],['qty','Quantity',true],['store','Store (Purchase / Production)']];
 function renderStock(){
  $('#tab-stock').innerHTML=`
  <h1>Stores &amp; opening stock import</h1>
  <p class="lead">Starting on SteelConnect360? Load what is already in your stores from one Excel or CSV file: download the template, upload, check the column matching, preview every row (new, update, to fix) and import all or nothing. Material marked <i>Production</i> goes into the shop-floor store.</p>
  <div class="grid"><div>
-  <div class="panel"><div class="panel-head"><h2>1 · Template</h2><button class="btn small" data-act="tpl">Download template (.csv)</button></div><p class="faint" style="margin:0">Columns: Item code, Description, Unit, Quantity, Store. Your own sheet works too: you match the columns in step 3.</p></div>
+  <div class="panel"><div class="panel-head"><h2>1 · Template</h2><button class="btn small" data-act="tpl">Download template (.csv)</button></div><p class="faint" style="margin:0">Columns: Item code, Description, Unit, Quantity, Store. Your own sheet works too: you match the columns in step 3.</p>
+   <details style="margin-top:8px"><summary>Download not starting? Show the template to copy into Excel</summary><div class="tbl"><table><thead><tr><th>Item code</th><th>Description</th><th>Unit</th><th>Quantity</th><th>Store</th></tr></thead><tbody>${TPL_ROWS.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details></div>
   <div class="panel"><h2 style="margin-bottom:10px">2 · Upload Excel or CSV</h2>
    <div class="drop" data-drop2 tabindex="0" role="button"><strong>Choose .xlsx or .csv</strong><div class="faint" style="margin-top:4px">Up to 5,000 rows. Old .xls files: open in Excel and save as .xlsx.</div>
    <input type="file" hidden id="impfile" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></div>
@@ -588,7 +619,7 @@ document.addEventListener('drop',e=>{const d=e.target.closest('[data-drop2]');if
 document.addEventListener('change',e=>{if(e.target.id==='impfile'&&e.target.files[0]){readImport(e.target.files[0]);e.target.value='';}
  if(e.target.dataset.map!=null&&IMP){IMP.map[+e.target.dataset.map]=e.target.value;render();}});
 Object.assign(ACT,{
- tpl(){const csv='Item code,Description,Unit,Quantity,Store\nST-001,ISMB 300 beam (S355),t,6.5,Purchase\nST-002,Plate 20 mm (E250),t,3,Purchase\nST-003,Angle 75x75x6,t,1.2,Production\nWC-001,Welding wire ER70S-6,t,0.4,Production\nPT-001,Zinc primer,L,200,Purchase\nST-010,ISMC 200 channel,t,2,Purchase\n';
+ tpl(){const csv=['Item code,Description,Unit,Quantity,Store',...TPL_ROWS.map(r=>r.join(','))].join('\n')+'\n';
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='opening-stock-template.csv';a.click();},
  doImp(){const st=previewRows();const before={main:{...S.mainStore},prod:{...S.prodStore},units:{...S.units}};
   st.forEach(s=>{(s.store==='Production'?S.prodStore:S.mainStore)[s.desc]=s.n;S.units[s.desc]=S.units[s.desc]||s.unit;});
@@ -597,18 +628,197 @@ Object.assign(ACT,{
   S.mainStore=m.before.main;S.prodStore=m.before.prod;S.units=m.before.units;S.openingImports.shift();toast('Import undone.');commit();},
 });
 
+/* ===================== QUALITY (portals/quality) ===================== */
+const QC_STATUS={pending:['With QC engineer','hivis'],submitted:['With QC manager','warn'],approved:['Final','ok']};
+const SOURCE_KIND={purchase:'Incoming material',production:'Finished work (operation)',final:'Final inspection'};
+const INCOMING=['Material and grade match the PO','Quantity matches the delivery note','Heat numbers on material match the MTC','MTC chemical / mechanical values within the standard','Section size and thickness within tolerance','No visible damage, pitting or heavy rust'];
+const OP_CHECK=['Dimensions within tolerance','Weld size and profile as per drawing','No visible weld defects (cracks, porosity, undercut)','Hole positions and sizes','Surface profile / DFT readings recorded'];
+const FINAL_CHECK=['Overall dimensions and camber','Paint DFT within spec','Member marks match the drawing','Quantity matches the work order','Documents and test certificates attached','Packing / protection for transport'];
+function qcChip(q){const s=q.status==='approved'?(q.result==='pass'?['QC passed','ok']:['QC failed','bad']):QC_STATUS[q.status];return chip(s[0],s[1]);}
+function newQc(o){const q={no:'QC-'+String(S.qcSeq++).padStart(4,'0'),status:'pending',result:'',ncr:'',remarks:'',files:[],round:1,log:[],at:now(),...o,checklist:o.checklist.map(item=>({item,ok:null,note:''}))};
+ q.log.unshift({at:now(),who:'System',what:'inspection raised from '+o.from});S.qc.push(q);return q;}
+function qcFromPurchase(r,round,note){const q=newQc({source:'purchase',from:'Purchase '+r.no,ref:r.no+(r.po?' / '+r.po.no:''),title:r.lines.filter(l=>buyOf(l)>0).map(l=>`${l.desc} ${qty(buyOf(l))} ${l.unit}`).join(', '),
+  supplier:r.po&&r.po.supplier,checklist:INCOMING,round,docs:r.files.slice(),heats:r.lines.map(l=>l.heat).filter(Boolean).join(', '),prNo:r.no});
+ if(note)q.log.unshift({at:now(),who:'Purchase',what:'supplier rectified: '+note});r.qcNo=q.no;plog(r,'Quality','inspection '+q.no+' raised (QC engineer)');}
+function qcFromOp(i){const w=S.wo,o=w.ops[i];const q=newQc({source:'production',from:'Production '+w.number,ref:w.number+' · '+o.name,title:`${o.name} on ${qty(w.qty)} ${w.unit} (${w.fields.drawing})`,checklist:OP_CHECK,op:i,docs:w.drawings.slice()});
+ o.qcNo=q.no;wlog('Quality',`inspection ${q.no} raised for ${o.name}`);}
+function qcFinal(){const w=S.wo;const q=newQc({source:'final',from:'Production '+w.number,ref:w.number+' · final',title:`${w.customer}: ${qty(w.qty)} ${w.unit} before dispatch`,checklist:FINAL_CHECK,docs:w.drawings.slice()});w.finalQc=q.no;}
+function qcApplied(q){// the QC manager's decision goes back to the portal that asked
+ if(q.source==='purchase'){const r=S.requests.find(x=>x.no===q.prNo);if(!r)return;
+  if(q.result==='pass'){r.qcNo=q.no;advance(r,'QC manager (Quality)','passed incoming inspection '+q.no);return;}
+  plog(r,'QC manager (Quality)','failed '+q.no+': '+q.ncr);}
+ else if(q.source==='production'){const o=S.wo.ops[q.op];
+  if(q.result==='pass'){o.st='done';wlog('QC manager (Quality)',`passed ${o.name} (${q.no})`);checkOps();}
+  else{o.st='rework';o.done=r3(S.wo.qty*0.9);wlog('QC manager (Quality)',`${o.name} to rework: ${q.ncr}`);}}
+ else{const w=S.wo;if(q.result==='pass'){w.status='completed';wlog('QC manager (Quality)','final inspection passed '+q.no);}
+  else{w.status='in_progress';const o=w.ops[w.ops.length-1];o.st='rework';o.done=r3(w.qty*0.9);wlog('QC manager (Quality)','final inspection failed: '+q.ncr);}}
+}
+function renderQuality(){
+ if(!S.qc.length){$('#tab-quality').innerHTML=`<h1>Quality portal</h1><p class="lead">Inspections arrive here from Purchase (incoming material, after goods receipt) and Production (each operation marked QC, and the final inspection before dispatch). The QC engineer inspects and writes the report; the QC manager approves it and the result goes back.</p>
+  <div class="panel"><p class="muted" style="margin:0">No inspections yet. Take a purchase request through <b>Goods receipt</b>, or report an operation marked QC on the work order, and it appears here.</p>
+  <div class="row" style="margin-top:12px"><button class="btn small" data-tab-go="purchase">Go to Purchase</button><button class="btn small" data-tab-go="production">Go to Production</button></div></div>`;return;}
+ S.qcSel=Math.min(S.qcSel,S.qc.length-1);const q=S.qc[S.qcSel];
+ const groups=[['pending','With QC engineer'],['submitted','With QC manager'],['approved','Final reports']];
+ const stepI=['pending','submitted','approved'].indexOf(q.status);
+ const ownerTxt=q.status==='pending'?'QC engineer / inspector':q.status==='submitted'?'QC manager':'';
+ const held=S.holds['qc:'+q.no];
+ $('#tab-quality').innerHTML=`<h1>Quality portal</h1>
+ <p class="lead">The QC engineer inspects against the checklist, records findings and uploads the report and photos; the QC manager gives final approval. Pass moves the material or work on; fail raises a non-conformance (NCR) and sends it back.</p>
+ <div class="grid"><div>
+  <div class="panel">
+   <div class="panel-head"><div><h2>${q.no}${q.round>1?' · round '+q.round:''}</h2><div class="faint">${esc(SOURCE_KIND[q.source])} · ${esc(q.ref)}${q.supplier?' · '+esc(q.supplier):''}</div></div>${qcChip(q)}</div>
+   <div class="track">${[['pending','QC engineer inspects','QC engineer / inspector'],['submitted','QC manager approves','QC manager'],['approved','Result to '+(q.source==='purchase'?'Purchase':'Production'),'']].map((s,i)=>`<div class="st ${i<stepI||q.status==='approved'?'done':''} ${i===stepI&&q.status!=='approved'?'cur':''}">${s[1]}<small>${s[2]}</small></div>`).join('')}</div>
+   ${ownerTxt?`<div class="actor">${chip('Now acting','hivis')}<b>${ownerTxt}</b></div>`:''}
+   ${holdBanner(held)}
+   <p style="margin:0 0 10px"><b>What:</b> ${esc(q.title)}${q.heats?`<br><span class="faint">Heat nos. recorded at receipt: ${esc(q.heats)}</span>`:''}</p>
+   ${q.docs&&q.docs.length?`<h3>${q.source==='purchase'?'MTC / receipt documents from Purchase':'Workshop drawings from Production'}</h3>${fileList(q.docs)}`:q.source==='purchase'?`<p>${chip('No MTC from Purchase','bad')}</p>`:''}
+   <h3 style="margin-top:14px">Checklist</h3>
+   ${q.checklist.map((c,i)=>`<div class="ck"><span>${esc(c.item)}${c.note?`<br><span class="faint">${esc(c.note)}</span>`:''}</span>
+     ${q.status==='pending'?`<span class="seg"><button class="${c.ok===true?'on y':''}" data-act="qcCk" data-i="${i}" data-v="1">OK</button><button class="${c.ok===false?'on n':''}" data-act="qcCk" data-i="${i}" data-v="0">Not OK</button></span>`:chip(c.ok?'OK':c.ok===false?'Not OK':'—',c.ok?'ok':c.ok===false?'bad':'')}</div>`).join('')}
+   ${q.status==='pending'?`
+    <div class="g2" style="margin-top:12px"><label class="field">Result<select id="qcres"><option value="">Choose</option><option value="pass" ${q.result==='pass'?'selected':''}>Pass</option><option value="fail" ${q.result==='fail'?'selected':''}>Fail (raise NCR)</option></select></label>
+    <label class="field">Remarks / readings<input id="qcrem" value="${esc(q.remarks)}" placeholder="e.g. DFT avg 128µ, UT ok"></label></div>
+    <label class="field">Non-conformance (when failing)<input id="qcncr" value="${esc(q.ncr)}" placeholder="e.g. Heat 4471 flange thickness 0.6 mm under tolerance"></label>
+    <h3>Inspection report &amp; photos</h3>${fileList(q.files,'rmQcFile')}<div style="margin-top:8px">${dropzone('qcdoc','qcdoc','Upload report / photos')}</div>
+    <button class="btn primary" style="margin-top:12px" data-act="qcSubmit">Submit to QC manager</button>`:`
+    <dl class="kv" style="margin-top:12px"><dt>Result</dt><dd>${q.result==='pass'?chip('Pass','ok'):chip('Fail','bad')}</dd>${q.ncr&&q.result==='fail'?`<dt>NCR</dt><dd>${esc(q.ncr)}</dd>`:''}<dt>Remarks</dt><dd>${esc(q.remarks||'—')}</dd></dl>
+    <h3 style="margin-top:12px">Inspection report &amp; photos</h3>${fileList(q.files)||'<p class="faint" style="margin:0">None uploaded.</p>'}
+    ${q.status==='submitted'?`<label class="field" style="margin-top:12px">Note (when returning)<input id="qcback"></label><div class="row"><button class="btn ok" data-act="qcApprove">Approve report (final)</button><button class="btn danger" data-act="qcReturn">Return to QC engineer</button></div>`:''}`}
+  </div>
+ </div><div>
+  <div class="panel"><h3>Inspections</h3>${groups.map(([st,lab])=>{const xs=S.qc.map((x,i)=>[x,i]).filter(([x])=>x.status===st);return xs.length?`<div class="faint" style="margin:8px 0 4px">${lab} (${xs.length})</div><div class="reqs">${xs.map(([x,i])=>`<button class="${i===S.qcSel?'on':''}" data-act="qcSelect" data-i="${i}"><span>${x.no} · ${esc(SOURCE_KIND[x.source])}<br><span class="faint">${esc(x.ref)}</span></span>${qcChip(x)}</button>`).join('')}</div>`:''}).join('')}</div>
+  <div class="panel"><h3>Activity</h3><ul class="log">${q.log.map(l=>`<li><time>${l.at}</time><b>${esc(l.who)}</b> ${esc(l.what)}</li>`).join('')}</ul></div>
+ </div></div>`;
+}
+function curQc(){return S.qc[S.qcSel];}
+Object.assign(ACT,{
+ gotoQc(b){const i=S.qc.findIndex(x=>x.no===b.dataset.no);if(i>=0){S.qcSel=i;S.tab='quality';commit();}},
+ qcSelect(b){S.qcSel=+b.dataset.i;commit();},
+ qcCk(b){const q=curQc();q.checklist[+b.dataset.i].ok=b.dataset.v==='1';keepQcForm(q);commit();},
+ rmQcFile(b){const q=curQc();q.files=q.files.filter(f=>f.id!==b.dataset.id);keepQcForm(q);commit();},
+ qcSubmit(){const q=curQc();keepQcForm(q);
+  if(q.checklist.some(c=>c.ok==null))return toast('Mark every checklist item OK or Not OK.',true);
+  if(!q.result)return toast('Choose Pass or Fail.',true);
+  if(q.result==='pass'&&q.checklist.some(c=>c.ok===false))return toast('A Not OK item cannot pass: choose Fail and write the NCR.',true);
+  if(q.result==='fail'&&q.ncr.trim().length<3)return toast('Describe the non-conformance.',true);
+  q.status='submitted';q.log.unshift({at:now(),who:'QC engineer',what:`submitted the report: ${q.result}${q.files.length?' with '+q.files.length+' file(s)':''}`});commit();},
+ qcApprove(){const q=curQc();q.status='approved';q.log.unshift({at:now(),who:'QC manager',what:'approved the report — final ('+q.result+')'});qcApplied(q);commit();},
+ qcReturn(){const q=curQc();const n=$('#qcback').value.trim();if(!n)return toast('Say what to correct.',true);q.status='pending';q.log.unshift({at:now(),who:'QC manager',what:'returned to QC engineer: '+n});commit();},
+});
+function keepQcForm(q){const g=id=>{const el=document.getElementById(id);return el?el.value:null;};
+ const r=g('qcres'),m=g('qcrem'),n=g('qcncr');if(r!=null)q.result=r;if(m!=null)q.remarks=m;if(n!=null)q.ncr=n;}
+
+/* ===================== GM DASHBOARD & PROCESS CONTROL (packages/core/src/holds.ts) ===================== */
+function prHold(r){return S.holds['pr:'+r.no]||(r.origin&&(S.holds.wo||S.holds['mr:'+r.origin.ref]))||null;}
+function holdBanner(h){return h?`<div class="held"><b>Stopped by the General manager</b> · ${esc(h.at)}<br>${esc(h.reason)}<div class="faint" style="margin-top:4px">Nothing can move on until the GM resumes it (GM dashboard → Process control).</div></div>`:'';}
+const MOVE_PR=['submitpr','stockcheck','approve','reject','addquote','award','issuepo','receive','invoice','stockissue','reinspect'];
+const MOVE_WO=['woSubmit','woRelease','woBack','report','dispatch','mrRaise','mrIssueStock','mrForward','mrApprove','mrIssue'];
+const MOVE_QC=['qcSubmit','qcApprove','qcReturn','qcCk'];
+function blocked(act,b){
+ if(MOVE_PR.includes(act)&&S.tab==='purchase'){const r=cur();return r.no&&prHold(r);}
+ if(MOVE_WO.includes(act)){if(S.holds.wo)return S.holds.wo;const i=b.dataset.i;if(act.startsWith('mr')&&i!=null){const m=S.wo.mrs[+i];return m&&S.holds['mr:'+m.ref];}}
+ if(MOVE_QC.includes(act)){const q=curQc();if(!q)return null;if(S.holds['qc:'+q.no])return S.holds['qc:'+q.no];
+  if(q.source==='purchase'){const r=S.requests.find(x=>x.no===q.prNo);return r&&prHold(r);}return S.holds.wo;}
+ return null;
+}
+function processes(){
+ const out=[];
+ S.requests.filter(r=>r.no).forEach(r=>out.push({key:'pr:'+r.no,ref:r.no,kind:'Purchase request',title:r.lines.map(l=>l.desc).join(', '),status:r.stage==='stock_issue'?'Issue from stock':(STAGES.find(s=>s[0]===r.stage)||[,r.stage])[1],done:['closed','rejected'].includes(r.stage),tab:'purchase'}));
+ const w=S.wo;out.push({key:'wo',ref:w.number,kind:'Work order',title:w.customer,status:WO_FLOW.find(s=>s[0]===w.status)[1],done:w.status==='dispatched',tab:'production'});
+ w.mrs.forEach(m=>out.push({key:'mr:'+m.ref,ref:m.ref,kind:'Material request',title:`${m.item} ${qty(m.qty)}`,status:(MR_FLOW.find(s=>s[0]===m.status)||[,m.status])[1],done:m.status==='issued',tab:'production'}));
+ S.qc.forEach(q=>out.push({key:'qc:'+q.no,ref:q.no,kind:'Inspection',title:q.ref,status:q.status==='approved'?'Final ('+q.result+')':QC_STATUS[q.status][0],done:q.status==='approved',tab:'quality'}));
+ return out;
+}
+function renderGM(){
+ const reqs=S.requests.filter(r=>r.no);const open=reqs.filter(r=>!['closed','rejected'].includes(r.stage));
+ const poVal=r=>{const q=r.award&&r.quotes.find(x=>x.id===r.award);return q?q.total:0;};
+ const committed=reqs.filter(r=>r.po).reduce((t,r)=>t+poVal(r),0);
+ const waitAppr=open.filter(r=>/approval/.test(r.stage)).length;
+ const w=S.wo;const pctAll=Math.round(w.ops.reduce((t,o)=>t+Math.min(1,o.done/w.qty),0)/w.ops.length*100);
+ const qcOpen=S.qc.filter(q=>q.status!=='approved').length;const qcDone=S.qc.filter(q=>q.status==='approved');
+ const pass=S.qcHistory.pass+qcDone.filter(q=>q.result==='pass').length,fail=S.qcHistory.fail+qcDone.filter(q=>q.result==='fail').length;
+ // an NCR stays open until a later inspection of the same thing passes
+ const ncrs=qcDone.filter((q,i)=>q.result==='fail'&&!qcDone.some((x,j)=>j>i&&x.ref===q.ref&&x.result==='pass'));
+ const procs=processes();const heldN=Object.keys(S.holds).length;
+ const mrPurch=w.mrs.filter(m=>m.status==='purchase').length;
+ const pipe=STAGES.slice(1,-1).map(s=>({l:s[1],n:open.filter(r=>r.stage===s[0]).length,v:open.filter(r=>r.stage===s[0]).reduce((t,r)=>t+(r.award?poVal(r):estValue(r)),0)}));
+ const maxN=Math.max(1,...pipe.map(p=>p.n));
+ const months=[...S.history.map(h=>({...h,sample:true})),{m:'Dec',po:committed,out:w.status==='dispatched'?w.qty:0}];
+ const maxPo=Math.max(...months.map(m=>m.po),1),maxOut=Math.max(...months.map(m=>m.out),1);
+ const late=new Date(w.due)<new Date()&&w.status!=='dispatched';
+ const finding=heldN?`${heldN} process${heldN>1?'es are':' is'} stopped by you`:waitAppr?`${waitAppr} purchase request${waitAppr>1?'s':''} waiting for approval`:qcOpen?`${qcOpen} inspection${qcOpen>1?'s':''} open in Quality`:`${w.number} is ${pctAll}% through production`;
+ $('#tab-gm').innerHTML=`
+ <h1>${esc(finding)}</h1>
+ <p class="lead">General manager view across Purchase, Production and Quality. The GM approves nothing: they watch, <b>stop any process with a reason</b>, resume it with a note, and comment. Months before December are sample history; December is live from this demo.</p>
+ <div class="kpis">
+  <div class="kpi"><span>Open purchase requests</span><b>${open.length}</b></div>
+  <div class="kpi"><span>PO value committed</span><b>${money(committed)}</b></div>
+  <div class="kpi ${waitAppr?'alert':''}"><span>Waiting approval</span><b>${waitAppr}</b></div>
+  <div class="kpi"><span>${w.number} complete</span><b>${pctAll}%</b></div>
+  <div class="kpi"><span>Material with Purchase</span><b>${mrPurch}</b></div>
+  <div class="kpi"><span>Open inspections</span><b>${qcOpen}</b></div>
+  <div class="kpi"><span>QC first-time pass rate</span><b>${Math.round(pass/Math.max(1,pass+fail)*100)}%</b></div>
+  <div class="kpi ${heldN?'alert':''}"><span>Stopped processes</span><b>${heldN}</b></div>
+ </div>
+ <div class="g2c">
+  <div class="panel"><div class="panel-head"><h2>Purchase pipeline</h2><span class="faint">open requests by stage</span></div>
+   ${pipe.map(p=>`<div class="hbar"><span>${p.l}</span><span class="t"><i style="width:${p.n/maxN*100}%"></i></span><em>${p.n}${p.n?' · '+money(p.v):''}</em></div>`).join('')}</div>
+  <div class="panel"><div class="panel-head"><h2>PO value by month</h2><span class="faint">pale = sample</span></div>
+   <div class="cols">${months.map(m=>`<div><b>${(m.po/100000).toFixed(1)}L</b><i class="${m.sample?'sample':''}" style="height:${Math.max(2,m.po/maxPo*140)}px"></i>${m.m}</div>`).join('')}</div></div>
+  <div class="panel"><div class="panel-head"><h2>${w.number} by operation</h2>${late?chip('Past due','bad'):chip('Due '+w.due,'steel')}</div>
+   ${w.ops.map(o=>`<div class="hbar"><span>${esc(o.name)}</span><span class="t"><i class="${o.st==='done'?'ok':o.st==='awaiting_qc'||o.st==='rework'?'hivis':''}" style="width:${Math.min(100,o.done/w.qty*100)}%"></i></span><em>${Math.round(Math.min(1,o.done/w.qty)*100)}%</em></div>`).join('')}
+   <p class="faint" style="margin:8px 0 0">Green done · orange with QC or rework · blue in progress</p></div>
+  <div class="panel"><div class="panel-head"><h2>Quality</h2><span class="faint">${pass} passed · ${fail} failed (incl. sample)</span></div>
+   <div class="hbar"><span>Passed</span><span class="t"><i class="ok" style="width:${pass/Math.max(1,pass+fail)*100}%"></i></span><em>${pass}</em></div>
+   <div class="hbar"><span>Failed (NCR)</span><span class="t"><i class="hivis" style="width:${fail/Math.max(1,pass+fail)*100}%;background:var(--bad)"></i></span><em>${fail}</em></div>
+   <div class="hbar"><span>Dispatched (t)</span><span class="t"><i style="width:${months[months.length-1].out/maxOut*100}%"></i></span><em>${months[months.length-1].out} this month</em></div>
+   <h3 style="margin-top:12px">Open NCRs</h3>${ncrs.length?ncrs.map(q=>`<div class="cmt"><b>${q.no}</b> ${esc(q.ref)}: ${esc(q.ncr)}</div>`).join(''):'<p class="faint" style="margin:0">None open.</p>'}</div>
+ </div>
+ <div class="panel"><div class="panel-head"><h2>Process control</h2><span class="faint">Stop or resume anything; a stop on a work order also stops its material requests and the purchase requests raised for them.</span></div>
+  <div class="tbl"><table><thead><tr><th>Ref</th><th>Process</th><th>Status</th><th>Control</th></tr></thead><tbody>
+  ${procs.map(p=>{const h=S.holds[p.key];return `<tr><td><button class="btn small" data-act="gmOpen" data-tab2="${p.tab}" data-key="${p.key}">${esc(p.ref)}</button></td><td>${esc(p.kind)}<br><span class="faint">${esc(p.title)}</span></td><td>${h?chip('Stopped','bad'):chip(p.status,p.done?'ok':'steel')}</td>
+   <td>${p.done?'<span class="faint">Finished</span>':h?`<div class="faint" style="margin-bottom:4px">${esc(h.reason)}</div><div class="row"><input data-note="${p.key}" placeholder="Note to resume" style="max-width:200px"><button class="btn small ok" data-act="gmResume" data-key="${p.key}">Resume</button></div>`:`<div class="row"><input data-note="${p.key}" placeholder="Reason to stop" style="max-width:200px"><button class="btn small danger" data-act="gmStop" data-key="${p.key}">Stop</button></div>`}</td></tr>`;}).join('')}
+  </tbody></table></div></div>
+ <div class="panel"><div class="panel-head"><h2>Comments</h2></div>
+  <div class="g3" style="grid-template-columns:1fr 2fr auto;align-items:end"><label class="field">On<select id="cmton">${procs.map(p=>`<option value="${p.key}">${esc(p.ref)} · ${esc(p.kind)}</option>`).join('')}</select></label>
+  <label class="field">Comment<input id="cmttx" placeholder="e.g. Prioritise MR-0001, client walkthrough on Friday"></label><button class="btn small primary" style="margin-bottom:10px" data-act="gmComment">Post</button></div>
+  ${S.comments.map(c=>`<div class="cmt"><b>General manager</b> on ${esc(c.ref)} · <span class="faint">${c.at}</span><br>${esc(c.text)}</div>`).join('')||'<p class="faint" style="margin:0">No comments yet.</p>'}</div>`;
+}
+Object.assign(ACT,{
+ gmStop(b){const k=b.dataset.key;const r=document.querySelector(`[data-note="${k}"]`).value.trim();if(r.length<3)return toast('Give a reason for stopping.',true);
+  S.holds[k]={reason:r,at:now()};gmLog(k,'stopped: '+r);commit();},
+ gmResume(b){const k=b.dataset.key;const n=document.querySelector(`[data-note="${k}"]`).value.trim();if(n.length<3)return toast('Add a note to resume.',true);
+  delete S.holds[k];gmLog(k,'resumed: '+n);commit();},
+ gmComment(){const k=$('#cmton').value,t=$('#cmttx').value.trim();if(!t)return toast('Write a comment.',true);
+  const p=processes().find(x=>x.key===k);S.comments.unshift({key:k,ref:p?p.ref:k,text:t,at:now()});gmLog(k,'commented: '+t);commit();},
+ gmOpen(b){const k=b.dataset.key;S.tab=b.dataset.tab2;
+  if(k.startsWith('pr:')){const i=S.requests.findIndex(r=>r.no===k.slice(3));if(i>=0)S.sel=i;}
+  if(k.startsWith('qc:')){const i=S.qc.findIndex(q=>q.no===k.slice(3));if(i>=0)S.qcSel=i;}commit();},
+});
+function gmLog(k,what){
+ if(k.startsWith('pr:')){const r=S.requests.find(x=>x.no===k.slice(3));if(r)plog(r,'General manager',what);}
+ else if(k.startsWith('qc:')){const q=S.qc.find(x=>x.no===k.slice(3));if(q)q.log.unshift({at:now(),who:'General manager',what});}
+ else wlog('General manager',(k==='wo'?S.wo.number:k.slice(3))+' '+what);
+}
+
 /* ===================== Wiring ===================== */
-document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b&&ACT[b.dataset.act]){e.preventDefault();ACT[b.dataset.act](b);}});
+document.addEventListener('click',e=>{const g=e.target.closest('[data-tab-go]');if(g){S.tab=g.dataset.tabGo;commit();return;}
+ const b=e.target.closest('[data-act]');if(b&&ACT[b.dataset.act]){e.preventDefault();const h=blocked(b.dataset.act,b);
+  if(h)return toast('Stopped by the General manager: '+h.reason,true);ACT[b.dataset.act](b);}});
 document.addEventListener('input',e=>{const t=e.target;const r=cur();
  if(t.dataset.h){r.header[t.dataset.h]=t.type==='checkbox'?t.checked:t.value;save();}
  if(t.dataset.l){const l=r.lines[+t.dataset.i];if(t.dataset.l==='desc'){l.desc=t.value;l.unit=S.units[t.value]||'t';commit();}else{l[t.dataset.l]=+t.value;save();}}
 });
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b){S.tab=b.dataset.tab;commit();}});
-$('#reset').addEventListener('click',()=>{if(confirm('Start the demo again?')){S=fresh();IMP=null;pendingQuoteFiles=[];commit();}});
+$('#reset').addEventListener('click',e=>{const b=e.currentTarget;
+ if(b.dataset.armed){S=fresh();IMP=null;pendingQuoteFiles=[];b.textContent='Reset demo';delete b.dataset.armed;commit();toast('Demo started again.');return;}
+ b.dataset.armed='1';b.textContent='Click again to reset';setTimeout(()=>{delete b.dataset.armed;b.textContent='Reset demo';},3000);});
+const VIEWS={purchase:()=>renderPurchase(),production:()=>renderProduction(),quality:()=>renderQuality(),stock:()=>renderStock(),gm:()=>renderGM()};
 function render(){
+ if(!VIEWS[S.tab])S.tab='purchase';
  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===S.tab));
- ['purchase','production','stock'].forEach(t=>$('#tab-'+t).classList.toggle('hide',t!==S.tab));
- if(S.tab==='purchase')renderPurchase();else if(S.tab==='production')renderProduction();else renderStock();
+ Object.keys(VIEWS).forEach(t=>$('#tab-'+t).classList.toggle('hide',t!==S.tab));
+ VIEWS[S.tab]();if(render.last!==S.tab){render.last=S.tab;try{window.scrollTo(0,0);}catch(e){}}
 }
 function commit(){save();render();}
 render();

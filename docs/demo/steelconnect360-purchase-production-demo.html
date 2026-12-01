@@ -1,0 +1,617 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SteelConnect360 Workflow Demo</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{
+  --graphite:#1f252b;--graphite-2:#2b323a;--paper:#f5f6f4;--sheet:#fff;--ink:#1a2026;--ink-2:#55616b;--ink-3:#87919a;
+  --line:#d9dee2;--line-2:#eceff1;--wash:#f7f8f9;--steel:#2b5a88;--steel-dark:#234b72;--steel-tint:#e7eff7;
+  --ok:#2a7556;--ok-tint:#e4f2eb;--hivis:#d95f14;--hivis-tint:#fdeee4;--warn:#9c6614;--warn-tint:#fbf1e1;--bad:#b42318;--bad-tint:#fbe9e7;
+  --radius:8px;--font:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --paper:#15191d;--sheet:#1e2328;--ink:#e8ecef;--ink-2:#aab3bb;--ink-3:#7d8790;--line:#343c44;--line-2:#2a3138;--wash:#232930;
+  --steel:#6ea1d4;--steel-dark:#8db7e0;--steel-tint:#1f3245;--ok:#5cbf95;--ok-tint:#1b3229;--hivis:#f0874a;--hivis-tint:#3a2618;
+  --warn:#d9a54a;--warn-tint:#33291a;--bad:#f07a6f;--bad-tint:#3a1f1c;}}
+:root[data-theme="dark"]{
+  --paper:#15191d;--sheet:#1e2328;--ink:#e8ecef;--ink-2:#aab3bb;--ink-3:#7d8790;--line:#343c44;--line-2:#2a3138;--wash:#232930;
+  --steel:#6ea1d4;--steel-dark:#8db7e0;--steel-tint:#1f3245;--ok:#5cbf95;--ok-tint:#1b3229;--hivis:#f0874a;--hivis-tint:#3a2618;
+  --warn:#d9a54a;--warn-tint:#33291a;--bad:#f07a6f;--bad-tint:#3a1f1c;}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.45 var(--font)}
+header{background:var(--graphite);color:#fff;padding:12px 16px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+header .brand{font-weight:700;letter-spacing:.2px}
+header .brand span{color:#f0874a}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav button{background:transparent;border:0;color:#c9d1d8;padding:8px 12px;border-radius:6px;font:inherit;cursor:pointer}
+nav button.on{background:var(--graphite-2);color:#fff;box-shadow:inset 0 -2px 0 #f0874a}
+header .sp{flex:1}
+header .reset{background:transparent;border:1px solid #4a535c;color:#c9d1d8;border-radius:6px;padding:6px 10px;cursor:pointer;font:inherit;font-size:12px}
+main{max-width:1180px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:15px;margin:0}h3{font-size:13px;margin:0 0 6px;color:var(--ink-2);text-transform:uppercase;letter-spacing:.5px}
+.lead{color:var(--ink-2);margin:0 0 16px;max-width:820px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px}
+@media(max-width:900px){.grid{grid-template-columns:1fr}}
+.panel{background:var(--sheet);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:16px}
+.panel-head{display:flex;align-items:center;gap:10px;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap}
+.muted{color:var(--ink-2)}.faint{color:var(--ink-3);font-size:12px}
+.chip{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--line-2);color:var(--ink-2);white-space:nowrap}
+.chip.steel{background:var(--steel-tint);color:var(--steel)}.chip.ok{background:var(--ok-tint);color:var(--ok)}
+.chip.warn{background:var(--warn-tint);color:var(--warn)}.chip.bad{background:var(--bad-tint);color:var(--bad)}.chip.hivis{background:var(--hivis-tint);color:var(--hivis)}
+.track{display:flex;gap:0;overflow-x:auto;padding-bottom:4px;margin-bottom:16px}
+.track .st{flex:1 0 auto;min-width:92px;padding:8px 10px;border-top:4px solid var(--line);font-size:12px;color:var(--ink-3)}
+.track .st.done{border-color:var(--ok);color:var(--ink-2)}
+.track .st.cur{border-color:var(--hivis);color:var(--ink);font-weight:600}
+.track .st small{display:block;font-weight:400;font-size:10.5px;color:var(--ink-3)}
+.actor{display:flex;gap:10px;align-items:center;background:var(--hivis-tint);border-left:4px solid var(--hivis);padding:8px 12px;border-radius:6px;margin-bottom:14px;font-size:13px}
+.field{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--ink-2);margin-bottom:10px}
+input,select,textarea{font:inherit;color:var(--ink);background:var(--sheet);border:1px solid var(--line);border-radius:6px;padding:7px 9px;min-width:0;width:100%}
+input[type=checkbox]{width:auto}
+input:focus,select:focus{outline:none;border-color:var(--steel);box-shadow:0 0 0 3px rgba(43,90,136,.22)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+@media(max-width:600px){.g2,.g3{grid-template-columns:1fr}}
+.btn{font:inherit;font-size:13px;font-weight:600;border:1px solid var(--line);background:var(--sheet);color:var(--ink);padding:7px 14px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.btn:hover{border-color:var(--ink-3)}.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.primary{background:var(--steel);border-color:var(--steel);color:#fff}
+.btn.ok{background:var(--ok);border-color:var(--ok);color:#fff}.btn.danger{color:var(--bad);border-color:var(--bad)}
+.btn.small{padding:4px 10px;font-size:12px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.4px;color:var(--ink-3);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--line)}
+td{padding:7px 8px;border-bottom:1px solid var(--line-2);vertical-align:middle}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.tbl{overflow-x:auto}
+.drop{border:2px dashed var(--line);border-radius:8px;padding:16px;text-align:center;color:var(--ink-2);cursor:pointer;transition:.15s;background:var(--wash)}
+.drop:hover,.drop.over{border-color:var(--steel);background:var(--steel-tint)}
+.drop strong{color:var(--steel)}
+.files{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.files li{display:flex;align-items:center;gap:10px;font-size:12.5px;padding:6px 8px;border:1px solid var(--line-2);border-radius:6px;background:var(--sheet)}
+.files .ic{font-size:10px;font-weight:700;padding:3px 5px;border-radius:4px;background:var(--steel-tint);color:var(--steel);min-width:34px;text-align:center}
+.files .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar{height:4px;background:var(--line-2);border-radius:2px;overflow:hidden;width:80px}.bar i{display:block;height:100%;background:var(--steel);transition:width .1s}
+.quote{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px}
+.quote.best{border-color:var(--ok);background:var(--ok-tint)}
+.sub{border:1px solid var(--line-2);background:var(--wash);border-radius:8px;padding:12px;margin-top:12px}
+.log{list-style:none;margin:0;padding:0;font-size:12.5px;max-height:460px;overflow:auto}
+.log li{padding:7px 0;border-bottom:1px solid var(--line-2)}.log li b{font-weight:600}
+.log time{display:block;color:var(--ink-3);font-size:11px}
+.reqs{display:flex;flex-direction:column;gap:6px}
+.reqs button{all:unset;cursor:pointer;padding:8px 10px;border:1px solid var(--line);border-radius:6px;display:flex;justify-content:space-between;gap:8px;font-size:12.5px;background:var(--sheet)}
+.reqs button.on{border-color:var(--steel);box-shadow:inset 3px 0 0 var(--steel)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:13px}.kv dt{color:var(--ink-3)}.kv dd{margin:0}
+.ops{display:flex;flex-direction:column;gap:8px}
+.op{display:grid;grid-template-columns:1fr 90px auto;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--line-2);border-radius:6px}
+.prog{height:6px;background:var(--line-2);border-radius:3px;overflow:hidden;margin-top:4px}.prog i{display:block;height:100%;background:var(--ok)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--graphite);color:#fff;padding:10px 16px;border-radius:8px;font-size:13px;box-shadow:0 12px 32px rgba(0,0,0,.25);opacity:0;transition:.2s;pointer-events:none;max-width:90vw}
+.toast.show{opacity:1}.toast.bad{background:var(--bad)}
+.note{font-size:12px;color:var(--ink-2);background:var(--steel-tint);border-radius:6px;padding:8px 10px;margin:8px 0}
+.hide{display:none}
+details summary{cursor:pointer;font-size:12px;color:var(--ink-2)}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Steel<span>Connect</span>360 <span style="color:#87919a;font-weight:400">· demo</span></div>
+  <nav id="tabs">
+    <button data-tab="purchase" class="on">Purchase</button>
+    <button data-tab="production">Production</button>
+    <button data-tab="stock">Stores &amp; opening stock</button>
+  </nav>
+  <div class="sp"></div>
+  <button class="reset" id="reset">Reset demo</button>
+</header>
+<main>
+  <section id="tab-purchase"></section>
+  <section id="tab-production" class="hide"></section>
+  <section id="tab-stock" class="hide"></section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ===================== Shared data (mirrors portals/procurement + portals/production config) ===================== */
+const CUR='₹', TAX={name:'GST',rate:18}, TOLERANCE=2, MIN_QUOTES=2;
+const STAGES=[
+ ['draft','Draft','Site engineer'],
+ ['stock_check','Stock check','Purchase engineer / store keeper'],
+ ['pr_approval','Requisition approval','Purchase manager'],
+ ['rfq','Sourcing and quotes','Purchase engineer'],
+ ['po_approval','PO approval','Purchase manager'],
+ ['issue','Issue PO','Purchase engineer'],
+ ['receiving','Goods receipt','Purchase store keeper'],
+ ['inspection','Quality inspection','Quality portal (QC engineer → QC manager)'],
+ ['invoice','Invoice match','Accounts'],
+ ['closed','Closed','']];
+const STAGE_WHAT={
+ draft:'The site engineer fills the company\'s requisition form (here: the Steel fabrication template) and submits it.',
+ stock_check:'Compare each line with the main store, reserve what is available and buy only the shortfall. If stock covers everything, the request goes to "Issue from stock" and closes without a PO.',
+ pr_approval:'Approval levels sign off the estimated value of what will be bought.',
+ rfq:'Enter supplier quotes (with the supplier\'s quotation file), compare them and award one supplier once the minimum number of quotes is in.',
+ po_approval:'Approval levels sign off the awarded value.',
+ issue:'A PO number is generated and the order goes to the supplier.',
+ receiving:'Record the delivery note, heat numbers, where the goods arrived and upload the MTC / test certificates. Partial deliveries keep the step open.',
+ inspection:'Done in the Quality portal (QC engineer, then QC manager). QC sees the MTC uploaded at receipt.',
+ invoice:'Three-way match of PO, receipt and supplier invoice within the tolerance.',
+ stock_issue:'Stock covers the whole request: the store keeper issues it and the request closes.',
+ closed:'Done. Every step is in the activity log.'};
+const LEVELS=[{name:'Purchase manager',min:0},{name:'Purchase manager (high value, 2nd sign-off)',min:500000}];
+const SUPPLIERS=['Bharat Steel Traders','Kerala Metals Pvt Ltd','Southern Structurals','Coastal Iron & Steel'];
+
+const WO_FLOW=[['draft','Draft','Production engineer'],['pending_release','Waiting release','Production manager'],['released','Released','Supervisor'],['in_progress','In production','Supervisor'],['final_qc','With QC','Quality portal'],['completed','Ready to dispatch','Production store keeper'],['dispatched','Dispatched','']];
+const MR_FLOW=[['store','With production store','Production store keeper'],['engineer','Production engineer approval','Production engineer'],['manager','Production manager approval','Production manager'],['purchase','With Purchase','Purchase'],['ready','Arrived, to issue','Production store keeper'],['issued','Issued','']];
+
+/* File rules copied from the code */
+const RULES={
+ quote:{accept:'.pdf,.png,.jpg,.jpeg,.webp,.xlsx,.docx',exts:['pdf','png','jpg','jpeg','webp','xlsx','docx'],max:10*1024*1024,hint:'PDF, image, Word or Excel up to 10 MB'},
+ mtc:{accept:'.pdf,.png,.jpg,.jpeg,.webp',exts:['pdf','png','jpg','jpeg','webp'],max:25*1024*1024,hint:'MTC / test certificates: PDF or photo up to 25 MB, max 20 files'},
+ drawing:{accept:'.pdf,.dwg,.dxf,.png,.jpg,.jpeg,.webp',exts:['pdf','dwg','dxf','png','jpg','jpeg','webp'],max:100*1024*1024,maxImg:20*1024*1024,hint:'PDF, DWG, DXF up to 100 MB; images up to 20 MB; up to 30 per work order. Bigger: add a link.'},
+};
+
+/* ===================== Helpers ===================== */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const r2=v=>Math.round(v*100)/100, r3=v=>Math.round(v*1000)/1000;
+const money=v=>CUR+' '+Number(v||0).toLocaleString('en-IN',{maximumFractionDigits:2});
+const qty=v=>Number(v||0).toLocaleString('en-IN',{maximumFractionDigits:3});
+const bytes=n=>n>=1048576?(n/1048576).toFixed(1).replace(/\.0$/,'')+' MB':Math.max(1,Math.round(n/1024))+' KB';
+const now=()=>new Date().toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
+const ext=n=>(n.toLowerCase().split('.').pop()||'');
+const icon=n=>{const e=ext(n);return e==='pdf'?'PDF':['png','jpg','jpeg','webp'].includes(e)?'IMG':e.toUpperCase();};
+function toast(m,bad){const t=$('#toast');t.textContent=m;t.className='toast show'+(bad?' bad':'');clearTimeout(t._h);t._h=setTimeout(()=>t.className='toast',3200);}
+const chip=(t,tone)=>`<span class="chip ${tone||''}">${esc(t)}</span>`;
+
+/* ===================== State ===================== */
+let S;
+function fresh(){
+ return {
+  tab:'purchase',
+  mainStore:{'ISMB 300 beam (S355)':4,'Plate 20 mm (E250)':0,'Angle 75x75x6':2.5,'Welding wire ER70S-6':0.3,'Zinc primer':120},
+  prodStore:{'Angle 75x75x6':0.8,'Welding wire ER70S-6':0.15},
+  units:{'ISMB 300 beam (S355)':'t','Plate 20 mm (E250)':'t','Angle 75x75x6':'t','Welding wire ER70S-6':'t','Zinc primer':'L'},
+  prSeq:1, poSeq:1, mrSeq:1, sel:0,
+  requests:[newRequest()],
+  wo:{number:'WO-0001',trade:'Structural steel fabrication',customer:'Metro Depot Shed — Phase 2',qty:24,unit:'MT',due:'2027-01-20',priority:'High',status:'draft',
+   fields:{drawing:'MD-ST-104 Rev B',steel:'E350',weld:'MIG/MAG (GMAW)',surface:'SA 2.5 blasting',paint:'Zinc primer 75µ + PU 50µ'},
+   ops:[{name:'Cutting',qc:false,done:0,st:'pending'},{name:'Drilling / punching',qc:false,done:0,st:'pending'},{name:'Fit-up',qc:true,done:0,st:'pending'},{name:'Welding',qc:true,done:0,st:'pending'},{name:'Blasting / surface prep',qc:true,done:0,st:'pending'},{name:'Painting',qc:true,done:0,st:'pending'}],
+   drawings:[],links:[],mrs:[],reports:[],dispatch:null,note:''},
+  prodLog:[], openingImports:[]
+ };
+}
+function newRequest(origin){
+ return {no:null,stage:'draft',origin:origin||null,
+  header:{dwg:'MD-ST-104 Rev B',bay:'Bay 2',mtc:true,project:'Metro Depot Shed — Phase 2',need:'2026-12-18'},
+  lines:origin?origin.lines:[
+   {desc:'ISMB 300 beam (S355)',unit:'t',qty:12,estRate:68000,heat:''},
+   {desc:'Plate 20 mm (E250)',unit:'t',qty:4,estRate:72000,heat:''}],
+  approvals:[],quotes:[],award:null,po:null,receipts:[],files:[],qc:null,invoice:null,log:[]};
+}
+function load(){try{const v=JSON.parse(localStorage.getItem('sc360demo'));if(v&&v.requests)return v;}catch(e){}return fresh();}
+function save(){try{const c=JSON.parse(JSON.stringify(S,(k,v)=>k==='url'?undefined:v));localStorage.setItem('sc360demo',JSON.stringify(c));}catch(e){}}
+S=load();
+/* object URLs of uploaded files live only in memory */
+const BLOBS={};
+
+/* ===================== Generic upload widget ===================== */
+// Simulates the real flow: validate type + size -> ask server for a signed URL -> PUT with progress -> confirm.
+function dropzone(id,rule,label){
+ return `<div class="drop" data-drop="${id}" tabindex="0" role="button" aria-label="${esc(label)}">
+   <strong>${esc(label)}</strong><div class="faint" style="margin-top:4px">Drop files here or click to choose · ${esc(RULES[rule].hint)}</div>
+   <input type="file" multiple accept="${RULES[rule].accept}" hidden data-file="${id}" data-rule="${rule}">
+ </div><ul class="files" id="prog-${id}"></ul>`;
+}
+function validate(f,rule){
+ const R=RULES[rule],e=ext(f.name);
+ if(!R.exts.includes(e))return `${f.name}: type not allowed`;
+ const lim=rule==='drawing'&&['png','jpg','jpeg','webp'].includes(e)?R.maxImg:R.max;
+ if(f.size>lim)return `${f.name}: larger than ${bytes(lim)}`;
+ return null;
+}
+function upload(files,rule,id,done){
+ const ul=document.getElementById('prog-'+id);const ok=[],bad=[];
+ let pending=files.length;
+ files.forEach(f=>{
+  const err=validate(f,rule);
+  if(err){bad.push(err);if(--pending===0)finish();return;}
+  const li=document.createElement('li');li.innerHTML=`<span class="ic">${icon(f.name)}</span><span class="nm">${esc(f.name)}</span><span class="faint">${bytes(f.size)}</span><span class="bar"><i style="width:0"></i></span>`;
+  ul&&ul.appendChild(li);
+  let p=0;const t=setInterval(()=>{p+=8+Math.random()*22;if(p>=100){p=100;clearInterval(t);
+    const fid='f'+Math.random().toString(36).slice(2,9);BLOBS[fid]=URL.createObjectURL(f);
+    ok.push({id:fid,name:f.name,size:f.size,at:now()});if(--pending===0)finish();}
+   li.querySelector('i').style.width=p+'%';},120);
+ });
+ function finish(){done(ok);if(bad.length)toast('Not uploaded: '+bad.join('; '),true);else if(ok.length)toast(ok.length+' file(s) uploaded.');}
+}
+function fileList(files,removable){
+ if(!files||!files.length)return '';
+ return `<ul class="files">${files.map(f=>`<li><span class="ic">${icon(f.name)}</span>
+  ${BLOBS[f.id]?`<a class="nm" href="${BLOBS[f.id]}" target="_blank" rel="noreferrer">${esc(f.name)}</a>`:`<span class="nm">${esc(f.name)}</span>`}
+  <span class="faint">${f.size?bytes(f.size):'link'} · ${esc(f.at||'')}</span>${removable?`<button class="btn small danger" data-act="${removable}" data-id="${f.id}">Remove</button>`:''}</li>`).join('')}</ul>`;
+}
+document.addEventListener('click',e=>{const d=e.target.closest('[data-drop]');if(d&&!e.target.closest('input'))d.querySelector('input[type=file]').click();});
+document.addEventListener('keydown',e=>{const d=e.target.closest('[data-drop]');if(d&&(e.key==='Enter'||e.key===' ')){e.preventDefault();d.querySelector('input').click();}});
+['dragover','dragenter'].forEach(ev=>document.addEventListener(ev,e=>{const d=e.target.closest('[data-drop]');if(d){e.preventDefault();d.classList.add('over');}}));
+document.addEventListener('dragleave',e=>{const d=e.target.closest('[data-drop]');if(d)d.classList.remove('over');});
+document.addEventListener('drop',e=>{const d=e.target.closest('[data-drop]');if(!d)return;e.preventDefault();d.classList.remove('over');
+ const inp=d.querySelector('input');handleFiles(inp.dataset.file,inp.dataset.rule,Array.from(e.dataTransfer.files));});
+document.addEventListener('change',e=>{const i=e.target;if(i.dataset&&i.dataset.file){const fs=Array.from(i.files||[]);i.value='';if(fs.length)handleFiles(i.dataset.file,i.dataset.rule,fs);}});
+let pendingQuoteFiles=[];
+function handleFiles(id,rule,files){
+ if(id==='quote-new'){upload(files.slice(0,10),rule,id,ok=>{pendingQuoteFiles.push(...ok);});return;}
+ if(id.startsWith('quote-')){const q=cur().quotes.find(x=>x.id===id.slice(6));upload(files,rule,id,ok=>{q.files.push(...ok);commit();});return;}
+ if(id==='mtc'){const r=cur();if(r.files.length+files.length>20){toast('Up to 20 receipt documents.',true);return;}
+   upload(files,rule,id,ok=>{r.files.push(...ok);plog(r,'Purchase store keeper',`uploaded ${ok.length} receipt document(s) (MTC)`);commit();});return;}
+ if(id==='drawings'){const w=S.wo;if(w.drawings.length+w.links.length+files.length>30){toast('Up to 30 drawings per work order.',true);return;}
+   upload(files,rule,id,ok=>{w.drawings.push(...ok);wlog('Production engineer',`attached ${ok.length} drawing(s)`);commit();});return;}
+}
+
+/* ===================== PURCHASE ===================== */
+const cur=()=>S.requests[S.sel];
+const buyOf=l=>l.buy==null?l.qty:l.buy;
+const estValue=r=>r2(r.lines.reduce((t,l)=>t+buyOf(l)*l.estRate,0));
+const quoteTotal=(r,rates)=>r2(r.lines.reduce((t,l,i)=>t+buyOf(l)*(rates[i]||0),0));
+const received=r=>r.lines.map((l,i)=>r3(r.receipts.reduce((t,g)=>t+(g.qty[i]||0),0)));
+function plog(r,who,what){r.log.unshift({at:now(),who,what});}
+function chain(r,value){return LEVELS.filter(l=>value>=l.min);}
+function nextStage(r){
+ const order=STAGES.map(s=>s[0]);
+ if(r.stage==='stock_issue')return 'closed';
+ if(r.stage==='stock_check'&&r.lines.every(l=>buyOf(l)<=0))return 'stock_issue';
+ return order[order.indexOf(r.stage)+1]||'closed';
+}
+function advance(r,who,what){const from=r.stage;r.stage=nextStage(r);plog(r,who,what);
+ if(r.origin&&r.stage==='closed')mrPurchaseClosed(r);commit();}
+
+function renderPurchase(){
+ const r=cur();
+ const order=STAGES.map(s=>s[0]);const ci=order.indexOf(r.stage);
+ const stInfo=STAGES.find(s=>s[0]===r.stage)||['stock_issue','Issue from stock','Purchase store keeper'];
+ $('#tab-purchase').innerHTML=`
+ <h1>Purchase portal</h1>
+ <p class="lead">A material request moves through the company's purchase workflow. Each step is done by one role; the demo lets you act as each in turn. File uploads work exactly as in the app: <b>supplier quotations</b> on quotes and <b>MTC / test certificates</b> at goods receipt.</p>
+ <div class="grid"><div>
+  <div class="panel">
+   <div class="panel-head"><div><h2>${esc(r.no||'New requisition (draft)')} ${r.origin?chip('From Production '+r.origin.ref+' · '+r.origin.wo,'hivis'):''}</h2>
+     <div class="faint">Steel fabrication requisition · ${esc(r.header.project)}</div></div>
+     ${chip(r.stage==='stock_issue'?'Issue from stock':stInfo[1],r.stage==='closed'?'ok':/approval/.test(r.stage)?'warn':/receiving|inspection|invoice/.test(r.stage)?'hivis':'steel')}</div>
+   <div class="track">${STAGES.map((s,i)=>`<div class="st ${i<ci||r.stage==='closed'?'done':''} ${s[0]===r.stage?'cur':''}">${s[1]}<small>${esc(s[2])}</small></div>`).join('')}</div>
+   ${r.stage!=='closed'?`<div class="actor">${chip('Now acting','hivis')}<div><b>${esc(stInfo[2])}</b><div class="faint">${esc(STAGE_WHAT[r.stage])}</div></div></div>`:`<div class="note">${STAGE_WHAT.closed}</div>`}
+   <div id="step">${stepView(r)}</div>
+  </div>
+  ${linesPanel(r)}
+  ${r.files.length||['receiving','inspection','invoice','closed'].includes(r.stage)?receiptDocsPanel(r):''}
+ </div><div>
+  <div class="panel"><div class="panel-head"><h2>Requests</h2><button class="btn small" data-act="newpr">+ New request</button></div>
+   <div class="reqs">${S.requests.map((x,i)=>`<button class="${i===S.sel?'on':''}" data-act="selpr" data-i="${i}"><span>${esc(x.no||'Draft')}${x.origin?' · '+esc(x.origin.ref):''}</span>${chip(x.stage==='stock_issue'?'Issue from stock':(STAGES.find(s=>s[0]===x.stage)||[,x.stage])[1],x.stage==='closed'?'ok':'')}</button>`).join('')}</div></div>
+  <div class="panel"><h3>Activity</h3><ul class="log">${r.log.map(l=>`<li><time>${l.at}</time><b>${esc(l.who)}</b> ${esc(l.what)}</li>`).join('')||'<li class="faint">Nothing yet.</li>'}</ul></div>
+ </div></div>`;
+}
+function linesPanel(r){
+ const rec=received(r);
+ const rates=r.award?r.quotes.find(q=>q.id===r.award).rates:null;
+ return `<div class="panel"><div class="panel-head"><h2>Lines</h2><span class="faint">Est. value ${money(estValue(r))}${rates?' · PO value '+money(quoteTotal(r,rates)):''}</span></div>
+ <div class="tbl"><table><thead><tr><th>Item</th><th class="n">Requested</th><th class="n">From stock</th><th class="n">To buy</th><th class="n">Est. rate</th>${rates?'<th class="n">PO rate</th>':''}<th class="n">Received</th><th>Heat no.</th></tr></thead><tbody>
+ ${r.lines.map((l,i)=>`<tr><td>${esc(l.desc)}</td><td class="n">${qty(l.qty)} ${l.unit}</td><td class="n">${l.buy==null?'—':qty(l.qty-l.buy)}</td><td class="n">${qty(buyOf(l))}</td><td class="n">${money(l.estRate)}</td>${rates?`<td class="n">${money(rates[i])}</td>`:''}<td class="n">${qty(rec[i])}</td><td>${esc(l.heat||'—')}</td></tr>`).join('')}
+ </tbody></table></div>
+ <dl class="kv" style="margin-top:12px"><dt>Drawing / model ref</dt><dd>${esc(r.header.dwg)}</dd><dt>Fabrication bay</dt><dd>${esc(r.header.bay)}</dd><dt>MTC required</dt><dd>${r.header.mtc?'Yes':'No'}</dd><dt>Needed by</dt><dd>${esc(r.header.need)}</dd>${r.po?`<dt>PO</dt><dd>${esc(r.po.no)} · ${esc(r.po.supplier)}</dd>`:''}</dl></div>`;
+}
+function receiptDocsPanel(r){
+ const can=['receiving','inspection'].includes(r.stage);
+ return `<div class="panel"><div class="panel-head"><h2>Receipt documents (MTC)</h2><span class="faint">${r.files.length} of 20</span></div>
+  ${r.files.length?fileList(r.files):'<p class="faint" style="margin:0 0 10px">Mill test certificates, test reports and the delivery documents. QC sees them with the incoming inspection.</p>'}
+  ${can?'<div style="margin-top:10px">'+dropzone('mtc','mtc','Upload MTC / documents')+'</div>':''}</div>`;
+}
+function stepView(r){
+ const L=r.lines;
+ switch(r.stage){
+ case 'draft': return `
+  <div class="g2"><label class="field">Drawing / model ref *<input data-h="dwg" value="${esc(r.header.dwg)}"></label>
+  <label class="field">Fabrication bay<select data-h="bay">${['Bay 1','Bay 2','Bay 3'].map(b=>`<option ${b===r.header.bay?'selected':''}>${b}</option>`).join('')}</select></label>
+  <label class="field">Project<input data-h="project" value="${esc(r.header.project)}"></label>
+  <label class="field">Needed by<input type="date" data-h="need" value="${esc(r.header.need)}"></label></div>
+  <label class="row" style="font-size:13px;margin-bottom:10px"><input type="checkbox" data-h="mtc" ${r.header.mtc?'checked':''}> Mill test certificates required</label>
+  <h3>Lines</h3>
+  ${L.map((l,i)=>`<div class="g3" style="grid-template-columns:2fr 1fr 1fr auto;align-items:end"><label class="field">Profile / item<select data-l="desc" data-i="${i}">${Object.keys(S.units).map(k=>`<option ${k===l.desc?'selected':''}>${esc(k)}</option>`).join('')}</select></label>
+  <label class="field">Qty (${l.unit})<input type="number" min="0" step="any" data-l="qty" data-i="${i}" value="${l.qty}"></label>
+  <label class="field">Est. rate<input type="number" min="0" data-l="estRate" data-i="${i}" value="${l.estRate}"></label>
+  <button class="btn small danger" style="margin-bottom:10px" data-act="dline" data-i="${i}" ${L.length<2?'disabled':''}>×</button></div>`).join('')}
+  <div class="row"><button class="btn small" data-act="aline">+ Add line</button><span class="sp" style="flex:1"></span><button class="btn primary" data-act="submitpr">Submit request</button></div>`;
+ case 'stock_check': return `
+  <div class="tbl"><table><thead><tr><th>Item</th><th class="n">Requested</th><th class="n">In main store</th><th class="n">Take from stock</th></tr></thead><tbody>
+  ${L.map((l,i)=>{const av=S.mainStore[l.desc]||0;return `<tr><td>${esc(l.desc)}</td><td class="n">${qty(l.qty)} ${l.unit}</td><td class="n">${qty(av)}</td><td class="n"><input style="width:100px;text-align:right" type="number" min="0" max="${Math.min(av,l.qty)}" step="any" data-sc="${i}" value="${Math.min(av,l.qty)}"></td></tr>`;}).join('')}
+  </tbody></table></div><p class="faint">The rest is bought. Stock is updated from the Stores tab (opening stock import).</p>
+  <button class="btn primary" data-act="stockcheck">Reserve stock &amp; continue</button>`;
+ case 'pr_approval': case 'po_approval': {
+  const val=r.stage==='pr_approval'?estValue(r):quoteTotal(r,r.quotes.find(q=>q.id===r.award).rates);
+  const ch=chain(r,val);const done=r.approvals.filter(a=>a.stage===r.stage).length;const lvl=ch[done];
+  return `<p>Value to approve: <b>${money(val)}</b> ${r.stage==='po_approval'?'(awarded to '+esc(r.quotes.find(q=>q.id===r.award).supplier)+')':''}</p>
+  <div class="row" style="margin-bottom:10px">${ch.map((c,i)=>chip((i<done?'✓ ':'')+c.name,i<done?'ok':i===done?'warn':'')).join(' → ')}</div>
+  <label class="field">Comment<input id="apcomment" placeholder="Optional"></label>
+  <div class="row"><button class="btn ok" data-act="approve">Approve as ${esc(lvl.name)}</button><button class="btn danger" data-act="reject">Reject</button></div>`;}
+ case 'rfq': {
+  const best=r.quotes.length?r.quotes.reduce((a,b)=>b.total<a.total?b:a):null;const enough=r.quotes.length>=MIN_QUOTES;
+  const used=r.quotes.map(q=>q.supplier);
+  return `<p class="faint" style="margin-top:0">${r.quotes.length} of ${MIN_QUOTES} quotes needed before award.</p>
+  ${r.quotes.map(q=>`<div class="quote ${best&&best.id===q.id?'best':''}"><div><b>${esc(q.supplier)}</b><div class="faint">${q.lead} days · ${esc(q.terms)} ${best&&best.id===q.id?'· Lowest':''}</div>${fileList(q.files)}</div>
+   <b>${money(q.total)}</b><div class="row"><label class="btn small" style="position:relative">Attach quotation<input type="file" multiple accept="${RULES.quote.accept}" data-file="quote-${q.id}" data-rule="quote" hidden></label>
+   <button class="btn small primary" data-act="award" data-id="${q.id}" ${enough?'':'disabled'}>Award</button></div><ul class="files" id="prog-quote-${q.id}" style="grid-column:1/-1"></ul></div>`).join('')}
+  <div class="sub"><b style="font-size:13px">Add a quote</b>
+   <label class="field" style="margin-top:8px">Supplier<select id="qsup"><option value="">Choose supplier</option>${SUPPLIERS.filter(s=>!used.includes(s)).map(s=>`<option>${esc(s)}</option>`).join('')}</select></label>
+   ${L.map((l,i)=>buyOf(l)>0?`<label class="field">Rate: ${esc(l.desc)} (${qty(buyOf(l))} ${l.unit})<input type="number" min="0" data-qr="${i}" placeholder="${l.estRate}"></label>`:'').join('')}
+   <div class="g2"><label class="field">Lead time (days)<input id="qlead" type="number" value="14"></label><label class="field">Payment terms<input id="qterms" value="30 days"></label></div>
+   <div class="field">Supplier's quotation (PDF or photo, optional)</div>
+   ${dropzone('quote-new','quote','Attach quotation')}
+   <button class="btn" style="width:100%;justify-content:center;margin-top:10px" data-act="addquote">Add quote</button></div>`;}
+ case 'issue': {
+  const q=r.quotes.find(x=>x.id===r.award);
+  return `<p>Awarded to <b>${esc(q.supplier)}</b> for ${money(q.total)} + ${TAX.name} ${TAX.rate}% = <b>${money(q.total*(1+TAX.rate/100))}</b>.</p>
+  <p class="faint">PO number on issue: PO-${String(S.poSeq).padStart(4,'0')}</p>
+  <label class="row" style="font-size:13px;margin-bottom:10px"><input type="checkbox" id="mtconcheck"> MTC requirement and drawing revision stated on the PO</label>
+  <button class="btn primary" data-act="issuepo">Issue PO to supplier</button>`;}
+ case 'receiving': {
+  const rec=received(r);
+  return `<div class="g2"><label class="field">Delivery note no. *<input id="dn" placeholder="e.g. DN-48812"></label>
+   <label class="field">Received at<select id="recat"><option value="purchase" ${r.origin?'':'selected'}>Purchase (main) store</option><option value="production" ${r.origin?'selected':''}>Production store</option></select></label></div>
+  ${r.origin?`<p class="faint">For ${esc(r.origin.ref)} (${esc(r.origin.wo)}): once accepted it goes into the production store stock.</p>`:''}
+  ${L.map((l,i)=>buyOf(l)>0?`<div class="g2" style="align-items:end"><label class="field">${esc(l.desc)} <span class="faint">Ordered ${qty(buyOf(l))} ${l.unit}, received ${qty(rec[i])}</span><input type="number" min="0" step="any" data-rq="${i}" value="${Math.max(0,r3(buyOf(l)-rec[i]))}"></label>
+   <label class="field">Heat no.<input data-rh="${i}" placeholder="Heat no." value="${esc(l.heat)}"></label></div>`:'').join('')}
+  <div class="g2"><label class="field">Condition<select id="cond"><option>Good</option><option>Damaged</option><option>Short</option></select></label>
+   <label class="field">&nbsp;<span class="row" style="font-size:13px;color:var(--ink)"><input type="checkbox" id="docsok"> Documents received (required)</span></label></div>
+  <p class="faint">Mill test certificate is mandatory for this template: upload it under <b>Receipt documents (MTC)</b> below and tick the box.</p>
+  <button class="btn primary" data-act="receive">Save goods receipt</button>
+  ${r.receipts.length?`<h3 style="margin-top:14px">Receipts so far</h3>${r.receipts.map(g=>`<div class="faint">${esc(g.dn)} · ${esc(g.cond)} · ${g.at==='production'?'Production store':'Main store'} · ${g.qty.map(qty).join(' / ')}</div>`).join('')}`:''}`;}
+ case 'inspection': {
+  const q=r.qc;
+  return `<div class="note">In the real app this happens in the <b>Quality portal</b>: the QC engineer inspects with the MTC uploaded at receipt (${r.files.length} file(s)), then the QC manager approves.</div>
+  ${q&&q.result==='fail'?`<p><b>Non-conformance:</b> ${esc(q.ncr)}</p><label class="field">What did the supplier rectify?<input id="rectify"></label><button class="btn primary" data-act="reinspect">Ask QC to inspect again</button>`:
+  `<p>${q?chip('Round '+q.round,'hivis'):''} ${r.files.length?'':chip('No MTC uploaded yet','bad')}</p>
+   <label class="field">NCR text (if failing)<input id="ncr" placeholder="e.g. Heat 4471 thickness under tolerance"></label>
+   <div class="row"><button class="btn ok" data-act="qcpass">QC passes</button><button class="btn danger" data-act="qcfail">QC fails (raise NCR)</button></div>`}`;}
+ case 'invoice': {
+  const q=r.quotes.find(x=>x.id===r.award);const rec=received(r);
+  const v=r2(r.lines.reduce((t,l,i)=>t+Math.min(rec[i],buyOf(l))*q.rates[i],0));const exp=r2(v*(1+TAX.rate/100));
+  return `<p>Expected invoice (received value + ${TAX.name}): <b>${money(exp)}</b> · tolerance ±${TOLERANCE}%</p>
+  <div class="g2"><label class="field">Supplier invoice no.<input id="invno" placeholder="INV-2291"></label><label class="field">Invoice amount (incl. tax)<input id="invamt" type="number" value="${exp}"></label></div>
+  <button class="btn primary" data-act="invoice" data-exp="${exp}">Match &amp; close</button>`;}
+ case 'stock_issue': return `<p>Stock covers the whole request. Issue it from the main store.</p><button class="btn primary" data-act="stockissue">Issue from stock</button>`;
+ case 'rejected': return `<p>${chip('Rejected','bad')} The requester can raise a new request.</p>`;
+ default: return `<p>${chip('Closed','ok')} PO ${esc(r.po?r.po.no:'—')}. ${r.origin?'The production store has been told the material is in.':''}</p>`;
+ }
+}
+
+/* Purchase actions */
+const ACT={
+ newpr(){S.requests.push(newRequest());S.sel=S.requests.length-1;commit();},
+ selpr(b){S.sel=+b.dataset.i;commit();},
+ aline(){cur().lines.push({desc:'Angle 75x75x6',unit:'t',qty:1,estRate:65000,heat:''});commit();},
+ dline(b){cur().lines.splice(+b.dataset.i,1);commit();},
+ submitpr(){const r=cur();if(!r.header.dwg.trim())return toast('Drawing / model ref is required.',true);
+  r.no='PR-'+String(S.prSeq++).padStart(4,'0');advance(r,'Site engineer','submitted the requisition');},
+ stockcheck(){const r=cur();r.lines.forEach((l,i)=>{const take=Math.max(0,Math.min(+document.querySelector(`[data-sc="${i}"]`).value||0,S.mainStore[l.desc]||0,l.qty));l.buy=r3(l.qty-take);l.reserved=take;S.mainStore[l.desc]=r3((S.mainStore[l.desc]||0)-take);});
+  advance(r,'Purchase engineer','checked stock: '+r.lines.map(l=>`${qty(l.reserved)} ${l.unit} reserved`).join(', '));},
+ approve(){const r=cur();const val=r.stage==='pr_approval'?estValue(r):quoteTotal(r,r.quotes.find(q=>q.id===r.award).rates);
+  const ch=chain(r,val);const done=r.approvals.filter(a=>a.stage===r.stage).length;const c=$('#apcomment').value;
+  r.approvals.push({stage:r.stage,level:ch[done].name});
+  if(done+1<ch.length){plog(r,ch[done].name,'approved'+(c?': '+c:'')+' — next level needed');commit();}
+  else advance(r,ch[done].name,'approved '+money(val)+(c?': '+c:''));},
+ reject(){const r=cur();r.stage='rejected';plog(r,'Purchase manager','rejected the request');commit();},
+ addquote(){const r=cur();const sup=$('#qsup').value;if(!sup)return toast('Choose a supplier.',true);
+  const rates=r.lines.map((l,i)=>{const el=document.querySelector(`[data-qr="${i}"]`);return el?(+el.value||l.estRate):0;});
+  const q={id:'q'+Date.now(),supplier:sup,rates,total:quoteTotal(r,rates),lead:+$('#qlead').value||0,terms:$('#qterms').value,files:pendingQuoteFiles.splice(0)};
+  r.quotes.push(q);plog(r,'Purchase engineer',`added quote from ${sup}: ${money(q.total)}${q.files.length?' with '+q.files.length+' quotation file(s)':''}`);commit();},
+ award(b){const r=cur();r.award=b.dataset.id;const q=r.quotes.find(x=>x.id===r.award);advance(r,'Purchase engineer',`awarded to ${q.supplier} (${money(q.total)})`);},
+ issuepo(){const r=cur();if(!$('#mtconcheck').checked)return toast('Confirm the MTC requirement is on the PO.',true);
+  const q=r.quotes.find(x=>x.id===r.award);r.po={no:'PO-'+String(S.poSeq++).padStart(4,'0'),supplier:q.supplier};advance(r,'Purchase engineer','issued '+r.po.no+' to '+q.supplier);},
+ receive(){const r=cur();const dn=$('#dn').value.trim();if(!dn)return toast('Delivery note no. is required.',true);
+  if(!$('#docsok').checked)return toast('Mill test certificate is mandatory: confirm documents received.',true);
+  if(!r.files.length)return toast('Upload the MTC first (Receipt documents below).',true);
+  const q=r.lines.map((l,i)=>{const el=document.querySelector(`[data-rq="${i}"]`);return el?Math.max(0,+el.value||0):0;});
+  r.lines.forEach((l,i)=>{const h=document.querySelector(`[data-rh="${i}"]`);if(h&&h.value)l.heat=h.value;});
+  const at=$('#recat').value;r.receipts.push({dn,qty:q,cond:$('#cond').value,at});
+  const rec=received(r);const full=r.lines.every((l,i)=>buyOf(l)<=0||rec[i]>=buyOf(l)-1e-9);
+  if(full)advance(r,'Purchase store keeper',`received ${dn} (complete) at ${at==='production'?'production store':'main store'}`);
+  else{plog(r,'Purchase store keeper',`received ${dn} (partial) — step stays open`);commit();}},
+ qcpass(){const r=cur();r.qc={...(r.qc||{round:1}),result:'pass'};
+  r.lines.forEach((l,i)=>{const got=received(r)[i];if(!r.origin)S.mainStore[l.desc]=r3((S.mainStore[l.desc]||0)+0);});
+  advance(r,'QC manager (Quality portal)','passed incoming inspection');},
+ qcfail(){const r=cur();const n=$('#ncr').value.trim()||'Not conforming to spec';r.qc={round:(r.qc?r.qc.round:1),result:'fail',ncr:n};plog(r,'QC manager (Quality portal)','failed inspection: '+n);commit();},
+ reinspect(){const r=cur();const t=$('#rectify').value.trim();if(t.length<3)return toast('Say what the supplier rectified.',true);r.qc={round:r.qc.round+1,result:null};plog(r,'Purchase engineer','asked QC to inspect again: '+t);commit();},
+ invoice(b){const r=cur();const amt=+$('#invamt').value;const exp=+b.dataset.exp;const pct=exp?r2((amt-exp)/exp*100):0;
+  if(Math.abs(pct)>TOLERANCE)return toast(`Variance ${pct}% is outside ±${TOLERANCE}%. Hold the invoice.`,true);
+  r.invoice={no:$('#invno').value,amt};advance(r,'Accounts',`matched invoice ${r.invoice.no||''} ${money(amt)} (variance ${pct}%)`);},
+ stockissue(){const r=cur();advance(r,'Purchase store keeper','issued the whole request from stock');},
+};
+function mrPurchaseClosed(r){const mr=S.wo.mrs.find(m=>m.ref===r.origin.ref);if(!mr)return;mr.status='ready';mr.pr=r.no;mr.po=r.po&&r.po.no;mr.files=r.files.slice();
+ r.lines.forEach(l=>{S.prodStore[l.desc]=r3((S.prodStore[l.desc]||0)+buyOf(l));});wlog('Purchase',`${r.no} closed: material for ${mr.ref} is in the production store`);}
+
+/* ===================== PRODUCTION ===================== */
+function wlog(who,what){S.prodLog.unshift({at:now(),who,what});}
+function renderProduction(){
+ const w=S.wo;const ci=WO_FLOW.findIndex(s=>s[0]===w.status);const cs=WO_FLOW[ci];
+ const total=w.ops.reduce((t,o)=>t+o.done,0);const pctAll=Math.round(w.ops.reduce((t,o)=>t+Math.min(1,o.done/w.qty),0)/w.ops.length*100);
+ $('#tab-production').innerHTML=`
+ <h1>Production portal</h1>
+ <p class="lead">A work order is planned with the trade form (here: <b>Structural steel fabrication</b>), released to the floor, fed by <b>material requests</b> that go to Purchase when the production store is short, reported daily, inspected by QC and dispatched. Uploads: <b>workshop drawings</b> (PDF / DWG / DXF / images or links) and the <b>MTC</b> that come with material.</p>
+ <div class="grid"><div>
+  <div class="panel">
+   <div class="panel-head"><div><h2>${w.number} · ${esc(w.customer)}</h2><div class="faint">${w.trade} · ${w.qty} ${w.unit} · due ${w.due} · ${chip(w.priority,'warn')}</div></div>${chip(cs[1],w.status==='dispatched'||w.status==='completed'?'ok':w.status==='final_qc'||w.status==='pending_release'?'hivis':w.status==='in_progress'?'warn':'steel')}</div>
+   <div class="track">${WO_FLOW.map((s,i)=>`<div class="st ${i<ci?'done':''} ${i===ci?'cur':''}">${s[1]}<small>${s[2]}</small></div>`).join('')}</div>
+   ${w.status!=='dispatched'?`<div class="actor">${chip('Now acting','hivis')}<b>${cs[2]}</b></div>`:''}
+   ${woStep(w,pctAll)}
+  </div>
+  ${drawingsPanel(w)}
+  ${opsPanel(w,pctAll)}
+  ${mrPanel(w)}
+ </div><div>
+  <div class="panel"><h3>Production store</h3><table><tbody>${Object.entries(S.prodStore).map(([k,v])=>`<tr><td>${esc(k)}</td><td class="n">${qty(v)} ${S.units[k]||''}</td></tr>`).join('')||'<tr><td class="faint">Empty</td></tr>'}</tbody></table></div>
+  <div class="panel"><h3>Activity</h3><ul class="log">${S.prodLog.map(l=>`<li><time>${l.at}</time><b>${esc(l.who)}</b> ${esc(l.what)}</li>`).join('')||'<li class="faint">Nothing yet.</li>'}</ul></div>
+ </div></div>`;
+}
+function woStep(w,p){
+ switch(w.status){
+ case 'draft': return `<h3>Trade form</h3><div class="g2">
+   <label class="field">Drawing number / revision *<input data-wf="drawing" value="${esc(w.fields.drawing)}"></label>
+   <label class="field">Steel grade<select data-wf="steel">${['E250 (IS 2062)','E350','S275','S355','A36','A572 Gr 50'].map(o=>`<option ${o===w.fields.steel?'selected':''}>${o}</option>`).join('')}</select></label>
+   <label class="field">Welding process<select data-wf="weld">${['SMAW','MIG/MAG (GMAW)','SAW','FCAW'].map(o=>`<option ${o===w.fields.weld?'selected':''}>${o}</option>`).join('')}</select></label>
+   <label class="field">Surface preparation<select data-wf="surface">${['SA 2.5 blasting','SA 2','Power tool cleaning','None'].map(o=>`<option ${o===w.fields.surface?'selected':''}>${o}</option>`).join('')}</select></label>
+   <label class="field">Paint system<input data-wf="paint" value="${esc(w.fields.paint)}"></label>
+   <label class="field">Quantity (MT)<input type="number" data-wq value="${w.qty}"></label></div>
+   ${w.note?`<div class="note"><b>Sent back:</b> ${esc(w.note)}</div>`:''}
+   <p class="faint">Attach the workshop drawings below before sending for release.</p>
+   <button class="btn primary" data-act="woSubmit">Send for release</button>`;
+ case 'pending_release': return `<p>Plan from the production engineer: ${w.ops.length} operations (${w.ops.filter(o=>o.qc).length} with QC hold), ${w.drawings.length+w.links.length} drawing(s).</p>
+   <label class="field">Reason (if sending back)<input id="backnote"></label>
+   <div class="row"><button class="btn ok" data-act="woRelease">Release to the floor</button><button class="btn danger" data-act="woBack">Send back</button></div>`;
+ case 'released': case 'in_progress': return `<p>On the floor. Supervisor reports daily output per operation below; operations marked <b>QC</b> wait for the Quality portal before they count as done. Overall ${p}%.</p>`;
+ case 'final_qc': return `<div class="note">Final inspection in the Quality portal.</div><h3>Final checklist</h3>
+   ${['Overall dimensions and camber','Paint DFT within spec','Member marks match the drawing','Quantity matches the work order','Documents and test certificates attached','Packing / protection for transport'].map((c,i)=>`<label class="row" style="font-size:13px;margin-bottom:4px"><input type="checkbox" data-fc="${i}"> ${c}</label>`).join('')}
+   <button class="btn ok" style="margin-top:8px" data-act="finalPass">Final QC passes</button>`;
+ case 'completed': return `<div class="g2"><label class="field">Dispatch note / vehicle<input id="dsp" placeholder="DSP-0012 · KL-07-AB-1234"></label><label class="field">Quantity dispatched (MT)<input id="dspq" type="number" value="${w.qty}"></label></div>
+   <button class="btn primary" data-act="dispatch">Dispatch</button>`;
+ default: return `<p>${chip('Dispatched','ok')} ${esc(w.dispatch)}</p>`;
+ }
+}
+function drawingsPanel(w){
+ const all=[...w.drawings,...w.links];const canEdit=['draft','pending_release','released','in_progress'].includes(w.status);
+ return `<div class="panel" style="border-left:4px solid var(--steel)"><div class="panel-head"><h2>Workshop drawings</h2><span class="faint">${all.length} of 30</span></div>
+ ${all.length?fileList(w.drawings,canEdit?'rmDrawing':null)+(w.links.length?`<ul class="files">${w.links.map(l=>`<li><span class="ic">LINK</span><a class="nm" href="${esc(l.url)}" target="_blank" rel="noreferrer">${esc(l.name)}</a>${canEdit?`<button class="btn small danger" data-act="rmLink" data-id="${l.id}">Remove</button>`:''}</li>`).join('')}</ul>`:''):'<p class="faint" style="margin:0">No drawings yet. Attach the workshop drawings for the shop floor.</p>'}
+ ${canEdit?`<div style="margin-top:12px">${dropzone('drawings','drawing','Attach drawings')}</div>
+  <div class="g3" style="grid-template-columns:1fr 2fr auto;align-items:end;margin-top:10px"><label class="field">Link name<input id="lname" placeholder="Shop drawings set Rev C"></label>
+  <label class="field">Web link (Drive, OneDrive, Dropbox…)<input id="lurl" placeholder="https://"></label><button class="btn small" style="margin-bottom:10px" data-act="addLink">Add link</button></div>`:''}</div>`;
+}
+function opsPanel(w,p){
+ const live=['released','in_progress'].includes(w.status);
+ return `<div class="panel"><div class="panel-head"><h2>Operations &amp; daily report</h2><span class="faint">${p}% complete</span></div><div class="ops">
+ ${w.ops.map((o,i)=>`<div class="op"><div><b style="font-size:13px">${esc(o.name)}</b> ${o.qc?chip('QC','hivis'):''} ${chip({pending:'Not started',running:'Running',awaiting_qc:'Waiting QC',done:'Done',rework:'Rework'}[o.st],{running:'warn',awaiting_qc:'hivis',done:'ok',rework:'bad'}[o.st])}
+  <div class="prog"><i style="width:${Math.min(100,o.done/w.qty*100)}%"></i></div><span class="faint">${qty(o.done)} / ${w.qty} ${w.unit}</span></div>
+  ${live&&o.st!=='done'&&o.st!=='awaiting_qc'?`<input type="number" min="0" step="any" placeholder="Qty" data-rep="${i}">`:'<span></span>'}
+  <div class="row">${live&&o.st!=='done'&&o.st!=='awaiting_qc'?`<button class="btn small" data-act="report" data-i="${i}">Report</button>`:''}${o.st==='awaiting_qc'?`<button class="btn small ok" data-act="opPass" data-i="${i}">QC pass</button><button class="btn small danger" data-act="opRework" data-i="${i}">Rework</button>`:''}</div></div>`).join('')}
+ </div>${live?'<p class="faint" style="margin-bottom:0">Tip: report the full quantity on an operation to finish it; QC operations then wait for inspection.</p>':''}</div>`;
+}
+function mrPanel(w){
+ const live=['released','in_progress'].includes(w.status);
+ return `<div class="panel"><div class="panel-head"><h2>Material requests</h2></div>
+ ${w.mrs.map((m,mi)=>{const si=MR_FLOW.findIndex(s=>s[0]===m.status);return `<div class="sub" style="margin-top:0;margin-bottom:10px">
+  <div class="panel-head" style="margin-bottom:6px"><b>${m.ref} · ${esc(m.item)} · ${qty(m.qty)} ${S.units[m.item]||''}</b>${chip(MR_FLOW[si]?MR_FLOW[si][1]:m.status,m.status==='issued'?'ok':m.status==='purchase'?'steel':'hivis')}</div>
+  <div class="track" style="margin-bottom:8px">${MR_FLOW.map((s,i)=>`<div class="st ${i<si?'done':''} ${i===si?'cur':''}" style="min-width:80px">${s[1]}<small>${s[2]}</small></div>`).join('')}</div>
+  ${m.status==='store'?`<p class="faint" style="margin:0 0 8px">Production store has ${qty(S.prodStore[m.item]||0)}. Issue what is there, ask for the rest.</p><div class="row"><button class="btn small ok" data-act="mrIssueStock" data-i="${mi}" ${(S.prodStore[m.item]||0)>=m.qty?'':'disabled'}>Issue from production store</button><button class="btn small" data-act="mrForward" data-i="${mi}">Short — send for approval</button></div>`:''}
+  ${m.status==='engineer'||m.status==='manager'?`<button class="btn small ok" data-act="mrApprove" data-i="${mi}">Approve as ${m.status==='engineer'?'production engineer':'production manager'}</button>`:''}
+  ${m.status==='purchase'?`<p class="faint" style="margin:0">Raised in Purchase as <b>${esc(m.pr||'')}</b>. <button class="btn small" data-act="gotoPr" data-ref="${m.ref}">Open in Purchase →</button></p>`:''}
+  ${m.status==='ready'?`<p class="faint" style="margin:0 0 8px">Arrived via ${esc(m.pr)} / ${esc(m.po||'')}. MTC:</p>${fileList(m.files)}<button class="btn small ok" style="margin-top:8px" data-act="mrIssue" data-i="${mi}">Issue to ${w.number}</button>`:''}
+  ${m.status==='issued'&&m.files&&m.files.length?fileList(m.files):''}
+ </div>`;}).join('')||'<p class="faint">No material requests yet.</p>'}
+ ${live?`<div class="g3" style="grid-template-columns:2fr 1fr auto;align-items:end"><label class="field">Material<select id="mritem">${Object.keys(S.units).map(k=>`<option>${esc(k)}</option>`).join('')}</select></label><label class="field">Quantity<input id="mrqty" type="number" value="3"></label><button class="btn small primary" style="margin-bottom:10px" data-act="mrRaise">Request material</button></div>`:'<p class="faint" style="margin:0">Supervisors request material once the work order is on the floor.</p>'}</div>`;
+}
+Object.assign(ACT,{
+ woSubmit(){const w=S.wo;document.querySelectorAll('[data-wf]').forEach(i=>w.fields[i.dataset.wf]=i.value);const q=document.querySelector('[data-wq]');w.qty=+q.value||w.qty;
+  if(!w.fields.drawing.trim())return toast('Drawing number is required.',true);w.status='pending_release';w.note='';wlog('Production engineer','sent the plan for release');commit();},
+ woRelease(){S.wo.status='released';wlog('Production manager','released '+S.wo.number+' to the floor');commit();},
+ woBack(){const n=$('#backnote').value.trim();if(!n)return toast('Give a reason.',true);S.wo.status='draft';S.wo.note=n;wlog('Production manager','sent the plan back: '+n);commit();},
+ addLink(){const n=$('#lname').value.trim(),u=$('#lurl').value.trim();if(!n||!/^https?:\/\//.test(u))return toast('Give a name and an https:// link.',true);
+  S.wo.links.push({id:'l'+Date.now(),name:n,url:u});wlog('Production engineer','added drawing link '+n);commit();},
+ rmDrawing(b){S.wo.drawings=S.wo.drawings.filter(d=>d.id!==b.dataset.id);commit();},
+ rmLink(b){S.wo.links=S.wo.links.filter(d=>d.id!==b.dataset.id);commit();},
+ report(b){const w=S.wo,o=w.ops[+b.dataset.i];const v=+document.querySelector(`[data-rep="${b.dataset.i}"]`).value;if(!(v>0))return toast('Enter the quantity made today.',true);
+  const max=w.qty*1.05;o.done=r3(Math.min(max,o.done+v));w.status='in_progress';
+  o.st=o.done>=w.qty?(o.qc?'awaiting_qc':'done'):'running';wlog('Supervisor',`reported ${qty(v)} ${w.unit} on ${o.name}`);checkOps();commit();},
+ opPass(b){const o=S.wo.ops[+b.dataset.i];o.st='done';wlog('QC (Quality portal)','passed '+o.name);checkOps();commit();},
+ opRework(b){const o=S.wo.ops[+b.dataset.i];o.st='rework';o.done=r3(o.done*0.9);wlog('QC (Quality portal)','sent '+o.name+' for rework');commit();},
+ finalPass(){if([...document.querySelectorAll('[data-fc]')].some(c=>!c.checked))return toast('Tick every item on the final checklist.',true);S.wo.status='completed';wlog('QC (Quality portal)','final inspection passed');commit();},
+ dispatch(){const d=$('#dsp').value.trim();if(!d)return toast('Enter the dispatch note.',true);S.wo.status='dispatched';S.wo.dispatch=`${d} · ${$('#dspq').value} MT`;wlog('Production store keeper','dispatched '+S.wo.dispatch);commit();},
+ mrRaise(){const item=$('#mritem').value,q=+$('#mrqty').value;if(!(q>0))return toast('Enter a quantity.',true);
+  const m={ref:'MR-'+String(S.mrSeq++).padStart(4,'0'),item,qty:q,status:'store',files:[]};S.wo.mrs.push(m);wlog('Supervisor',`requested ${qty(q)} ${S.units[item]} ${item} (${m.ref})`);commit();},
+ mrIssueStock(b){const m=S.wo.mrs[+b.dataset.i];S.prodStore[m.item]=r3(S.prodStore[m.item]-m.qty);m.status='issued';wlog('Production store keeper',`issued ${m.ref} from the production store`);commit();},
+ mrForward(b){const m=S.wo.mrs[+b.dataset.i];m.status='engineer';wlog('Production store keeper',`${m.ref}: store is short, sent for approval`);commit();},
+ mrApprove(b){const m=S.wo.mrs[+b.dataset.i];
+  if(m.status==='engineer'){m.status='manager';wlog('Production engineer','approved '+m.ref);}
+  else{m.status='purchase';const r=newRequest({portal:'production',ref:m.ref,wo:S.wo.number,lines:[{desc:m.item,unit:S.units[m.item]||'t',qty:m.qty,estRate:68000,heat:''}]});
+   r.header.dwg=S.wo.fields.drawing;r.header.project=S.wo.customer;r.no='PR-'+String(S.prSeq++).padStart(4,'0');r.stage='stock_check';
+   plog(r,'Production manager',`approved ${m.ref} on ${S.wo.number}; raised in Purchase`);m.pr=r.no;S.requests.push(r);
+   wlog('Production manager',`approved ${m.ref}; sent to Purchase as ${r.no}`);}
+  commit();},
+ gotoPr(b){const i=S.requests.findIndex(r=>r.origin&&r.origin.ref===b.dataset.ref);if(i>=0){S.sel=i;S.tab='purchase';commit();}},
+ mrIssue(b){const m=S.wo.mrs[+b.dataset.i];S.prodStore[m.item]=r3((S.prodStore[m.item]||0)-m.qty);m.status='issued';wlog('Production store keeper',`issued ${m.ref} to ${S.wo.number}`);commit();},
+});
+function checkOps(){const w=S.wo;if(w.ops.every(o=>o.st==='done')){w.status='final_qc';wlog('System','all operations done — work order goes to final QC');}}
+
+/* ===================== STORES / OPENING STOCK IMPORT ===================== */
+let IMP=null;
+const COLS=[['code','Item code'],['desc','Description',true],['unit','Unit',true],['qty','Quantity',true],['store','Store (Purchase / Production)']];
+function renderStock(){
+ $('#tab-stock').innerHTML=`
+ <h1>Stores &amp; opening stock import</h1>
+ <p class="lead">Starting on SteelConnect360? Load what is already in your stores from one Excel or CSV file: download the template, upload, check the column matching, preview every row (new, update, to fix) and import all or nothing. Material marked <i>Production</i> goes into the shop-floor store.</p>
+ <div class="grid"><div>
+  <div class="panel"><div class="panel-head"><h2>1 · Template</h2><button class="btn small" data-act="tpl">Download template (.csv)</button></div><p class="faint" style="margin:0">Columns: Item code, Description, Unit, Quantity, Store. Your own sheet works too: you match the columns in step 3.</p></div>
+  <div class="panel"><h2 style="margin-bottom:10px">2 · Upload Excel or CSV</h2>
+   <div class="drop" data-drop2 tabindex="0" role="button"><strong>Choose .xlsx or .csv</strong><div class="faint" style="margin-top:4px">Up to 5,000 rows. Old .xls files: open in Excel and save as .xlsx.</div>
+   <input type="file" hidden id="impfile" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></div>
+   ${IMP?`<p class="faint">${esc(IMP.name)} · ${IMP.rows.length} rows</p>`:''}</div>
+  ${IMP?importPreview():''}
+ </div><div>
+  <div class="panel"><h3>Purchase (main) store</h3><table><tbody>${Object.entries(S.mainStore).map(([k,v])=>`<tr><td>${esc(k)}</td><td class="n">${qty(v)} ${S.units[k]||''}</td></tr>`).join('')}</tbody></table></div>
+  <div class="panel"><h3>Production store</h3><table><tbody>${Object.entries(S.prodStore).map(([k,v])=>`<tr><td>${esc(k)}</td><td class="n">${qty(v)} ${S.units[k]||''}</td></tr>`).join('')}</tbody></table></div>
+  <div class="panel"><h3>Imports</h3>${S.openingImports.map((m,i)=>`<div class="row" style="justify-content:space-between;font-size:12.5px;padding:4px 0"><span>${esc(m.name)} · ${m.n} rows · ${m.at}</span><button class="btn small" data-act="undoImp" data-i="${i}">Undo</button></div>`).join('')||'<p class="faint" style="margin:0">None yet.</p>'}</div>
+ </div></div>`;
+}
+function guess(h){const s=String(h).toLowerCase();return s.includes('code')||s.includes('sku')?'code':s.includes('desc')||s.includes('item')||s.includes('material')?'desc':s.includes('unit')||s==='uom'?'unit':s.includes('qty')||s.includes('quant')||s.includes('stock')?'qty':s.includes('store')||s.includes('location')?'store':'';}
+function importPreview(){
+ const st=previewRows();const c={new:0,update:0,fix:0};st.forEach(s=>c[s.kind]++);
+ return `<div class="panel"><h2 style="margin-bottom:10px">3 · Match columns</h2><div class="g3">${IMP.headers.map((h,i)=>`<label class="field">"${esc(h)}"<select data-map="${i}"><option value="">— ignore —</option>${COLS.map(cc=>`<option value="${cc[0]}" ${IMP.map[i]===cc[0]?'selected':''}>${cc[1]}${cc[2]?' *':''}</option>`).join('')}</select></label>`).join('')}</div></div>
+ <div class="panel"><div class="panel-head"><h2>4 · Preview</h2><span>${chip(c.new+' new','ok')} ${chip(c.update+' update','steel')} ${chip(c.fix+' to fix','bad')}</span></div>
+ <div class="tbl" style="max-height:340px;overflow:auto"><table><thead><tr><th>#</th><th>Description</th><th class="n">Qty</th><th>Unit</th><th>Store</th><th>Status</th></tr></thead><tbody>
+ ${st.slice(0,300).map((s,i)=>`<tr><td class="faint">${i+2}</td><td>${esc(s.desc)}</td><td class="n">${esc(s.qty)}</td><td>${esc(s.unit)}</td><td>${esc(s.store)}</td><td>${chip(s.kind==='new'?'New':s.kind==='update'?'Update':'Fix',s.kind==='new'?'ok':s.kind==='update'?'steel':'bad')} <span class="faint">${esc(s.text)}</span></td></tr>`).join('')}</tbody></table></div>
+ <div class="row" style="margin-top:12px"><button class="btn primary" data-act="doImp" ${c.fix||!st.length?'disabled':''}>5 · Import ${st.length} rows</button>${c.fix?'<span class="faint">Fix the marked rows in your file (or the column matching) first: it is all or nothing.</span>':''}</div></div>`;
+}
+function previewRows(){
+ const col=k=>IMP.map.indexOf(k);
+ return IMP.rows.map(r=>{const g=k=>col(k)>=0?String(r[col(k)]??'').trim():'';const desc=g('desc'),unit=g('unit'),q=g('qty');const store=/prod/i.test(g('store'))?'Production':'Purchase';
+  let kind='new',text='';const n=Number(q);
+  if(!desc){kind='fix';text='Description missing';}else if(!unit){kind='fix';text='Unit missing';}else if(q===''||isNaN(n)||n<0){kind='fix';text='Quantity must be a number ≥ 0';}
+  else{const have=(store==='Production'?S.prodStore:S.mainStore)[desc];if(have!=null){kind='update';text=`${qty(have)} → ${qty(n)}`;}else text='New item';}
+  return {desc,unit,qty:q,store,kind,text,n};});
+}
+async function readImport(f){
+ try{let rows;
+  if(/\.csv$/i.test(f.name))rows=(await f.text()).split(/\r?\n/).filter(l=>l.trim()).map(l=>l.match(/("([^"]|"")*"|[^,]*)(,|$)/g).slice(0,-1).map(c=>c.replace(/,$/,'').replace(/^"|"$/g,'').replace(/""/g,'"')));
+  else if(/\.xlsx$/i.test(f.name)){if(!window.XLSX)throw new Error('Excel reader not loaded (offline?). Use CSV.');const wb=XLSX.read(await f.arrayBuffer());rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,blankrows:false});}
+  else throw new Error('Upload an Excel file (.xlsx) or a CSV file.');
+  if(rows.length<2)throw new Error('The sheet has no data rows.');
+  if(rows.length>5001)throw new Error('Up to 5,000 rows per import.');
+  const headers=rows[0].map(String);IMP={name:f.name,headers,rows:rows.slice(1),map:headers.map(guess)};render();
+ }catch(e){toast(e.message,true);}
+}
+document.addEventListener('click',e=>{const d=e.target.closest('[data-drop2]');if(d&&!e.target.closest('input'))$('#impfile').click();});
+document.addEventListener('drop',e=>{const d=e.target.closest('[data-drop2]');if(d){e.preventDefault();d.classList.remove('over');const f=e.dataTransfer.files[0];if(f)readImport(f);}});
+['dragover','dragenter'].forEach(ev=>document.addEventListener(ev,e=>{const d=e.target.closest('[data-drop2]');if(d){e.preventDefault();d.classList.add('over');}}));
+document.addEventListener('change',e=>{if(e.target.id==='impfile'&&e.target.files[0]){readImport(e.target.files[0]);e.target.value='';}
+ if(e.target.dataset.map!=null&&IMP){IMP.map[+e.target.dataset.map]=e.target.value;render();}});
+Object.assign(ACT,{
+ tpl(){const csv='Item code,Description,Unit,Quantity,Store\nST-001,ISMB 300 beam (S355),t,6.5,Purchase\nST-002,Plate 20 mm (E250),t,3,Purchase\nST-003,Angle 75x75x6,t,1.2,Production\nWC-001,Welding wire ER70S-6,t,0.4,Production\nPT-001,Zinc primer,L,200,Purchase\nST-010,ISMC 200 channel,t,2,Purchase\n';
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='opening-stock-template.csv';a.click();},
+ doImp(){const st=previewRows();const before={main:{...S.mainStore},prod:{...S.prodStore},units:{...S.units}};
+  st.forEach(s=>{(s.store==='Production'?S.prodStore:S.mainStore)[s.desc]=s.n;S.units[s.desc]=S.units[s.desc]||s.unit;});
+  S.openingImports.unshift({name:IMP.name,n:st.length,at:now(),before});IMP=null;toast(st.length+' rows imported.');commit();},
+ undoImp(b){const m=S.openingImports[+b.dataset.i];if(+b.dataset.i!==0)return toast('Undo the latest import first.',true);
+  S.mainStore=m.before.main;S.prodStore=m.before.prod;S.units=m.before.units;S.openingImports.shift();toast('Import undone.');commit();},
+});
+
+/* ===================== Wiring ===================== */
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b&&ACT[b.dataset.act]){e.preventDefault();ACT[b.dataset.act](b);}});
+document.addEventListener('input',e=>{const t=e.target;const r=cur();
+ if(t.dataset.h){r.header[t.dataset.h]=t.type==='checkbox'?t.checked:t.value;save();}
+ if(t.dataset.l){const l=r.lines[+t.dataset.i];if(t.dataset.l==='desc'){l.desc=t.value;l.unit=S.units[t.value]||'t';commit();}else{l[t.dataset.l]=+t.value;save();}}
+});
+$('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b){S.tab=b.dataset.tab;commit();}});
+$('#reset').addEventListener('click',()=>{if(confirm('Start the demo again?')){S=fresh();IMP=null;pendingQuoteFiles=[];commit();}});
+function render(){
+ document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===S.tab));
+ ['purchase','production','stock'].forEach(t=>$('#tab-'+t).classList.toggle('hide',t!==S.tab));
+ if(S.tab==='purchase')renderPurchase();else if(S.tab==='production')renderProduction();else renderStock();
+}
+function commit(){save();render();}
+render();
+</script>
+</body>
+</html>

@@ -20,6 +20,7 @@ export const procurementManifest: PortalManifest = {
     { path: 'stock', menu: 'Stock', label: 'Stock register', section: 'main', portalRoles: STOCK },
     { path: 'stock/entry', menu: 'Stock', label: 'Stock entry', section: 'main', portalRoles: ['store', 'admin'] },
     { path: 'stock/ledger', menu: 'Stock', label: 'Stock ledger', section: 'main', portalRoles: ['store', 'manager', 'admin'] },
+    { path: 'stock/import', menu: 'Stock', label: 'Import opening stock', section: 'main', portalRoles: ['store', 'manager', 'admin'] },
     { path: 'suppliers', label: 'Suppliers', section: 'main', portalRoles: ['buyer', 'manager', 'admin'] },
     { path: 'admin/workflow', label: 'Purchase workflow', section: 'admin', roles: ['company_admin'] },
     { path: 'admin/form', label: 'Requisition form', section: 'admin', roles: ['company_admin'] },

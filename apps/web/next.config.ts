@@ -43,6 +43,8 @@ const config: NextConfig = {
   env: { NEXT_PUBLIC_BUILD_ID: buildId },
   transpilePackages: ['@orbit/core', '@orbit/db', '@orbit/ui', '@orbit/portal-timesheet', '@orbit/portal-procurement', '@orbit/portal-sales', '@orbit/portal-production', '@orbit/portal-quality', '@orbit/portal-hr', '@orbit/portal-custom-1'],
   poweredByHeader: false,
+  // Opening stock imports send up to 5,000 rows in one action.
+  experimental: { serverActions: { bodySizeLimit: '4mb' } },
   async headers() {
     return [
       {

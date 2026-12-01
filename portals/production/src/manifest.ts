@@ -20,6 +20,7 @@ export const productionManifest: PortalManifest = {
     { path: 'materials', menu: 'Production store', label: 'Material requests', section: 'main', portalRoles: ALL },
     { path: 'receipts', menu: 'Production store', label: 'Material received', section: 'main', portalRoles: ALL },
     { path: 'stock', menu: 'Production store', label: 'Production stock', section: 'main', portalRoles: ALL },
+    { path: 'stock/import', menu: 'Production store', label: 'Import opening stock', section: 'main', portalRoles: ['store', 'manager', 'admin'] },
     { path: 'store', menu: 'Production store', label: 'Issue and dispatch', section: 'main', portalRoles: ['store', 'manager', 'admin'] },
     { path: 'trades', label: 'Trade forms', section: 'main', portalRoles: ['engineer', 'manager', 'supervisor', 'gm', 'admin'] },
     { path: 'admin/settings', label: 'Production settings', section: 'admin', roles: ['company_admin'] },

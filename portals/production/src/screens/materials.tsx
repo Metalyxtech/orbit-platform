@@ -3,9 +3,11 @@ import type { ReactNode } from 'react';
 import { query } from '@orbit/core/next';
 import { qualityOn } from '@orbit/core/quality';
 import { addProcessCommentAction, setHoldAction } from '@orbit/core/holds-actions';
-import { Chip, DataTable, EmptyState, HoldBanner, ProcessControl, TopBar } from '@orbit/ui';
+import { portalOn } from '@orbit/core/stock-bridge';
+import { Chip, DataTable, EmptyState, HoldBanner, ProcessControl, StockImport, TopBar } from '@orbit/ui';
+import { importOpeningStockAction, undoOpeningStockAction } from '../actions';
 import { fmtDate, fmtQty, MR_FLOW, MR_STATUS, RECEIPT_STATUS } from '../config';
-import { mr, myRole, receipts, stock, type MrFilter } from '../server';
+import { mr, myRole, opening, receipts, stock, type MrFilter } from '../server';
 import { MrActions, MrChip, ReceiveDirectForm, StockAdjustForm, StoreDocsUpload } from './MaterialsClient';
 import { mrHref, PageHead, woHref } from './ui';
 
@@ -193,7 +195,14 @@ export const Stock: Screen = async () => {
       <TopBar crumbs={['Production', 'Production store', 'Stock']} />
       <div className="o-page">
         <PageHead title="Production store stock" lead="What is in the shop-floor store. Material comes in from the main store, from purchases and direct receipts (after QC); it goes out to work orders." />
-        {store && <StockAdjustForm />}
+        {store && (
+          <div className="o-row" style={{ flexWrap: 'wrap' }}>
+            <StockAdjustForm />
+            <Link className="o-btn" href="/production/stock/import">
+              Import opening stock from Excel
+            </Link>
+          </div>
+        )}
         <div className="o-panel flush">
           <DataTable
             rows={d.items}
@@ -224,6 +233,34 @@ export const Stock: Screen = async () => {
             ]}
           />
         </div>
+      </div>
+    </>
+  );
+};
+
+/**
+ * Opening stock from Excel. With Purchase too, opening stock is uploaded once in Purchase (its
+ * Store column sends shop-floor rows here), so this page points there instead.
+ */
+export const StockImportPage: Screen = async () => {
+  const d = await query(async (tx, ctx) => {
+    const purchase = await portalOn(tx, ctx.companyId, 'procurement');
+    return { purchase, batches: purchase ? [] : await opening.openingBatches(tx, ctx) };
+  });
+  return (
+    <>
+      <TopBar crumbs={['Production', 'Production store', 'Import opening stock']} />
+      <div className="o-page">
+        <PageHead title="Import opening stock" lead="Starting on SteelConnect360? Load what is in your shop-floor store from one Excel file." />
+        {d.purchase ? (
+          <div className="o-banner info">
+            <strong>Your company uses Purchase, so opening stock is uploaded once, there.</strong> In the file, mark material already on the shop floor as
+            &ldquo;Production store&rdquo; in the Store column and it comes into this store; the rest goes to the main store, where production requests it from.{' '}
+            <Link href="/procurement/stock/import">Go to Purchase → Import opening stock</Link>
+          </div>
+        ) : (
+          <StockImport target="production" stockHref="/production/stock" batches={d.batches} run={importOpeningStockAction} undo={undoOpeningStockAction} />
+        )}
       </div>
     </>
   );

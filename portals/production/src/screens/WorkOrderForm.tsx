@@ -1,6 +1,7 @@
 'use client';
 import { useMemo, useState } from 'react';
 import { Button, TopBar } from '@orbit/ui';
+import type { StoreItem } from '@orbit/core/stock-bridge';
 import { DRAWINGS, fmtBytes, PRIORITIES, type Priority } from '../config';
 import { TRADES, tradeOf, type Trade } from '../trades';
 import { createWorkOrderAction, submitForReleaseAction, updateWorkOrderAction } from '../actions';
@@ -32,6 +33,7 @@ export function WorkOrderForm({
   trades,
   salesOrders,
   projects = [],
+  stockItems = [],
   initial,
   editId,
   number,
@@ -41,6 +43,8 @@ export function WorkOrderForm({
   salesOrders: { id: string; number: string; title: string; customer: string }[];
   /** Company projects (no Sales portal): the work order belongs to one, for its project team. */
   projects?: { id: string; code: string; name: string }[];
+  /** Items in the production store and the main store, suggested when listing material. */
+  stockItems?: StoreItem[];
   initial?: WoFormValue;
   editId?: string;
   number?: string;
@@ -237,15 +241,24 @@ export function WorkOrderForm({
                   </Button>
                 </div>
                 <datalist id="trade-materials">
-                  {trade.materials.map((m) => (
-                    <option key={m} value={m} />
+                  {stockItems.map((m) => (
+                    <option key={`${m.store}|${m.name}|${m.unit}`} value={m.name} label={`${m.available} ${m.unit} in ${m.store === 'main' ? 'main store' : 'production store'}`} />
                   ))}
+                  {trade.materials
+                    .filter((m) => !stockItems.some((x) => x.name.toLowerCase() === m.toLowerCase()))
+                    .map((m) => (
+                      <option key={m} value={m} />
+                    ))}
                 </datalist>
                 {v.materials.length === 0 && <p className="faint" style={{ fontSize: 12, margin: 0 }}>No materials yet. The store issues against this list.</p>}
                 <div className="o-stack" style={{ gap: 6 }}>
                   {v.materials.map((m, i) => (
                     <div key={i} className="o-row">
-                      <input className="o-input" list="trade-materials" value={m.item} placeholder="Item" aria-label={`Material ${i + 1}`} onChange={(e) => set({ materials: v.materials.map((x, j) => (j === i ? { ...x, item: e.target.value } : x)) })} />
+                      <input className="o-input" list="trade-materials" value={m.item} placeholder="Item" aria-label={`Material ${i + 1}`} onChange={(e) => {
+                          // Picking a stock item also takes its unit, so the store can issue against it.
+                          const hit = stockItems.find((x) => x.name.toLowerCase() === e.target.value.trim().toLowerCase());
+                          set({ materials: v.materials.map((x, j) => (j === i ? { ...x, item: e.target.value, unit: hit ? hit.unit : x.unit } : x)) });
+                        }} />
                       <input className="o-input" type="number" min={0} step="any" value={m.qty} placeholder="Qty" style={{ width: 90 }} aria-label={`Material ${i + 1} quantity`} onChange={(e) => set({ materials: v.materials.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)) })} />
                       <input className="o-input" value={m.unit} style={{ width: 70 }} aria-label={`Material ${i + 1} unit`} onChange={(e) => set({ materials: v.materials.map((x, j) => (j === i ? { ...x, unit: e.target.value } : x)) })} />
                       <Button size="small" onClick={() => set({ materials: v.materials.filter((_, j) => j !== i) })} aria-label={`Remove material ${i + 1}`}>

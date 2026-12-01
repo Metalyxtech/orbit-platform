@@ -1,6 +1,7 @@
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { audit, type ActionContext, type SessionContext } from '@orbit/core';
+import { mainStoreItems, type StoreItem } from '@orbit/core/stock-bridge';
 import { prodStock, prodStockMoves, type Tx } from '@orbit/db';
 import { fmtQty } from '../config';
 import { myRole, requireRole } from './shared';
@@ -13,7 +14,7 @@ export const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const key = (name: string, unit: string) => `${name.trim().toLowerCase()}|${unit.trim().toLowerCase()}`;
 
 /** Finds (and locks) the stock row for an item, creating it when asked. */
-async function stockRow(tx: Tx, companyId: string, name: string, unit: string, create: boolean) {
+export async function stockRow(tx: Tx, companyId: string, name: string, unit: string, create: boolean) {
   const [row] = await tx
     .select()
     .from(prodStock)
@@ -86,4 +87,10 @@ export async function adjustStock(tx: Tx, ctx: ActionContext, raw: z.input<typeo
   await tx.insert(prodStockMoves).values({ companyId: ctx.companyId, stockId: row.id, type: 'ADJ', qty: v.qty, balanceAfter: onHand, reference: 'Adjustment', note: v.note, byId: ctx.membershipId });
   await audit(tx, { companyId: ctx.companyId, actorId: ctx.membershipId, action: 'production.stock.adjust', entity: 'prod_stock', entityId: row.id, data: { summary: [`Production store: ${row.name} ${v.qty > 0 ? '+' : ''}${fmtQty(v.qty)} ${row.unit} (${v.note})`] }, requestId: ctx.requestId });
   return { ok: true as const };
+}
+
+/** Items in the production store and, with Purchase, the main store: offered when listing a work order's material. */
+export async function storeItems(tx: Tx, ctx: SessionContext): Promise<StoreItem[]> {
+  const own = await tx.select({ name: prodStock.name, unit: prodStock.unit, onHand: prodStock.onHand }).from(prodStock).where(eq(prodStock.companyId, ctx.companyId)).orderBy(prodStock.name).limit(3000);
+  return [...own.map((r) => ({ name: r.name, unit: r.unit, available: r.onHand, store: 'production' as const })), ...(await mainStoreItems(tx, ctx.companyId))];
 }

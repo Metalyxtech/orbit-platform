@@ -1,13 +1,12 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSession, query } from '@orbit/core/next';
-import { Icon } from '@orbit/ui';
+import { DataTable, Icon, menuIcon } from '@orbit/ui';
 import { inboxItems } from '@/inbox';
 import { CompanyGlance } from '@/management/CompanyGlance';
-import { MiniCards, PortalCards } from '@/management/PortalCards';
-import { portalColor } from '@/management/glance';
+import { PortalCards } from '@/management/PortalCards';
 import { companyGlance } from '@/management/glance';
-import { isManager } from '@/management/workspaces';
+import { isManager, workspaceFor } from '@/management/workspaces';
 import { listMessages } from '@/messages';
 import { accessiblePortals } from '@/portal-access';
 import { portalModules } from '@/portals';
@@ -83,39 +82,67 @@ export default async function Overview() {
             .map((p) => {
               const name = portalModules[p].manifest.name;
               const mine = d.tasks.filter((t) => t.portal === name);
-              return { portal: p, name, href: `/manage/${p}/activity`, waiting: mine.length, urgent: mine.filter((t) => t.urgent).length, glance: glance.rows.find((r) => r.portal === p), tasks: [...mine].sort((a, b) => Number(!!b.urgent) - Number(!!a.urgent)) };
+              return { portal: p, name, href: `/manage/${p}/activity`, waiting: mine.length, urgent: mine.filter((t) => t.urgent).length, glance: glance.rows.find((r) => r.portal === p) };
             })}
         />
         <CompanyGlance labels={glance.labels} rows={glance.rows} waiting={d.tasks.length} />
         <div className="o-half">
-          <section className="o-panel o-minipanel">
-            <div className="o-panel-head">
+          <div className="o-panel flush">
+            <div className="o-panel-head" style={{ padding: '12px 16px 0' }}>
               <h2>Waiting for you {d.tasks.length ? <span className="o-badge">{d.tasks.length}</span> : null}</h2>
               <Link className="o-btn small" href="/manage/approvals">
-                All approvals
+                Open
               </Link>
             </div>
-            <MiniCards
-              empty="Nothing waiting. You are up to date."
-              items={d.tasks.slice(0, 6).map((t) => {
-                const id = d.portals.find((p) => portalModules[p]?.manifest.name === t.portal);
-                return { id: t.id, href: t.href, title: t.title, sub: t.detail, tag: t.portal, color: id ? portalColor(id) : undefined, hot: t.urgent };
-              })}
+            <DataTable
+              rows={d.tasks.slice(0, 5)}
+              rowKey={(r) => r.id}
+              empty={<span className="faint">Nothing waiting. You are up to date.</span>}
+              columns={[
+                { key: 'p', header: 'Portal', render: (r) => <span className="o-chip steel">{r.portal}</span> },
+                { key: 't', header: 'Task', render: (r) => <Link href={r.href}>{r.title}</Link> },
+                { key: 'o', header: '', render: (r) => (r.urgent ? <span className="o-chip hivis">Needs action</span> : null) },
+              ]}
             />
-          </section>
-          <section className="o-panel o-minipanel">
-            <div className="o-panel-head">
+          </div>
+          <div className="o-panel flush">
+            <div className="o-panel-head" style={{ padding: '12px 16px 0' }}>
               <h2>Messages {unread.length ? <span className="o-badge">{unread.length}</span> : null}</h2>
               <Link className="o-btn small" href="/manage/messages">
-                Open inbox
+                Write
               </Link>
             </div>
-            <MiniCards
-              empty={d.inbox.ok ? 'No messages yet.' : 'Messages switch on after the latest database update.'}
-              items={d.inbox.data.slice(0, 6).map((m) => ({ id: m.id, href: '/manage/messages', title: m.subject, sub: m.otherName, tag: m.kind === 'review' ? 'Review' : m.readAt ? undefined : 'New', unread: !m.readAt }))}
+            <DataTable
+              rows={d.inbox.data.slice(0, 5)}
+              rowKey={(r) => r.id}
+              empty={<span className="faint">{d.inbox.ok ? 'No messages yet.' : 'Messages switch on after the latest database update.'}</span>}
+              columns={[
+                { key: 'f', header: 'From', render: (r) => (r.readAt ? r.otherName : <strong>{r.otherName}</strong>) },
+                { key: 's', header: 'Subject', render: (r) => <>{r.kind === 'review' && <span className="o-chip warn">Review</span>} {r.subject}</> },
+              ]}
             />
-          </section>
+          </div>
         </div>
+        {d.portals.map((p) => {
+          const mod = workspaceFor(s.ctx).modules[p];
+          if (!mod || !portalModules[p]) return null;
+          const Headline = mod.overview ?? mod.headline;
+          return (
+            <section key={p} className="o-stack" style={{ gap: 12 }}>
+              <div className="o-sec-title">
+                <span className="o-sec-ico" aria-hidden>
+                  <Icon name={menuIcon(portalModules[p].manifest.name)} size={16} />
+                </span>
+                <h2>{portalModules[p].manifest.name}</h2>
+                <span className="rule" />
+                <Link className="o-btn small" href={`/manage/${p}`}>
+                  Open details
+                </Link>
+              </div>
+              {Headline && <Headline />}
+            </section>
+          );
+        })}
       </div>
     </>
   );

@@ -3,6 +3,7 @@ import { devAuthEnabled, getDb } from '@orbit/core/next';
 import { users } from '@orbit/db';
 import { Icon } from '@orbit/ui';
 import { AuthCard } from '../AuthCard';
+import { EmailSignIn } from '../EmailSignIn';
 import { PortalShowcase } from '../PortalShowcase';
 
 export const dynamic = 'force-dynamic';
@@ -77,18 +78,7 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
         <span>or use your work email</span>
       </div>
 
-      <form action="/auth/login" method="get" className="o-auth-form">
-        <label htmlFor="signin-email">Work email</label>
-        <div className="o-auth-input">
-          <Icon name="mail" size={16} />
-          <input id="signin-email" name="email" type="email" required autoComplete="email" inputMode="email" placeholder="you@company.com" />
-        </div>
-        <button type="submit" className="o-btn primary block o-auth-submit">
-          Continue with email
-          <Icon name="right" size={14} />
-        </button>
-        <p className="o-auth-help">We will send a one-time code to your inbox, or use the sign-in your company has set up.</p>
-      </form>
+      <EmailSignIn />
 
       <ul className="o-auth-trust" aria-label="Security">
         {TRUST.map((t) => (

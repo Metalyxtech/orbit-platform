@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { query } from '@orbit/core/next';
-import { Icon, KpiStrip, menuIcon } from '@orbit/ui';
+import { Icon, menuIcon, type IconName } from '@orbit/ui';
 import { listChanges } from '@/history';
 import { inboxItems } from '@/inbox';
 import { portalNavItems } from '@/portal-nav';
@@ -36,15 +36,22 @@ export async function PortalActivity({ portal }: { portal: string }) {
       /* change history not available for this role */
     }
     const role = (await portalRolesFor(tx, ctx, [portal]))[portal] ?? null;
-    const pages = portalNavItems(portal, ctx, {}, role).filter((n) => n.section === 'main' && n.href !== `/${portal}`).slice(0, 4);
+    const pages = portalNavItems(portal, ctx, {}, role).filter((n) => n.section === 'main');
     return { waiting, glance, changes, pages };
   });
   const info = portalInfo(portal);
   const urgent = d.waiting.filter((w) => w.urgent).length;
   const g = d.glance;
+  const color = portalColor(portal);
+  const stats: { label: string; value: string; hint: string; icon: IconName; tone: string; href?: string }[] = [
+    { label: 'Waiting for you', value: String(d.waiting.length), hint: urgent ? `${urgent} need action now` : d.waiting.length ? 'Oldest first' : 'Up to date', icon: 'inbox', tone: urgent ? 'hot' : d.waiting.length ? 'warm' : 'ok' },
+    { label: g ? `${g.unit[0].toUpperCase()}${g.unit.slice(1)}` : 'Open work', value: g ? String(g.open) : '–', hint: 'Open now', icon: 'folder', tone: 'steel' },
+    { label: 'Past their date', value: g ? String(g.late) : '–', hint: g?.late ? 'Follow up first' : 'All on time', icon: 'clock', tone: g?.late ? 'hot' : 'ok' },
+    { label: 'New this month', value: g ? String(g.months.at(-1) ?? 0) : '–', hint: g ? `Last 6 months: ${g.months.join(' · ')}` : 'Not tracked', icon: 'trend', tone: 'steel' },
+  ];
   return (
-    <div className="o-stack" style={{ gap: 16 }}>
-      <section className="o-phero" style={{ ['--pc' as string]: portalColor(portal) }}>
+    <div className="o-stack o-pact" style={{ gap: 18, ['--pc' as string]: color }}>
+      <section className="o-phero" style={{ ['--pc' as string]: color }}>
         <span className="o-phero-ico" aria-hidden>
           <Icon name={info.icon} size={24} />
         </span>
@@ -53,94 +60,124 @@ export async function PortalActivity({ portal }: { portal: string }) {
           <p>{info.tagline}</p>
         </div>
         <div className="o-phero-actions">
-          {d.pages.map((p) => (
-            <Link key={p.href} className="o-btn small" href={p.href}>
-              {p.label}
-            </Link>
-          ))}
           <Link className="o-btn small primary" href={`/${portal}`}>
             Open {name} <Icon name="right" size={13} />
           </Link>
         </div>
       </section>
 
-      <KpiStrip
-        items={[
-          { value: String(d.waiting.length), label: 'Waiting for you', icon: 'inbox', tone: d.waiting.length ? 'hivis' : 'ok', hint: urgent ? `${urgent} need action now` : d.waiting.length ? 'Oldest first' : 'Up to date' },
-          { value: g ? String(g.open) : '–', label: g ? `${g.unit[0].toUpperCase()}${g.unit.slice(1)}` : 'Open work', icon: 'folder', tone: 'steel' },
-          { value: g ? String(g.late) : '–', label: 'Past their date', icon: 'clock', tone: g?.late ? 'bad' : 'ok', hint: g?.late ? 'Follow up first' : 'All on time' },
-          { value: g ? String(g.months.at(-1) ?? 0) : '–', label: 'New this month', icon: 'trend' },
-        ]}
-      />
-
-      <div className="o-half">
-        <div className="o-panel flush">
-          <div className="o-panel-head" style={{ padding: '12px 16px 0' }}>
-            <h2>Waiting for your approval {d.waiting.length ? <span className="o-badge">{d.waiting.length}</span> : null}</h2>
+      {/* Numbers, one small card each. */}
+      <div className="o-scards">
+        {stats.map((st) => (
+          <div key={st.label} className={`o-scard stat ${st.tone}`}>
+            <span className="o-scard-ico" aria-hidden>
+              <Icon name={st.icon} size={15} />
+            </span>
+            <b>{st.value}</b>
+            <strong>{st.label}</strong>
+            <small>{st.hint}</small>
           </div>
-          {d.waiting.length ? (
-            <ul className="o-wait">
-              {d.waiting.slice(0, 12).map((w) => (
-                <li key={w.id}>
-                  <Link href={w.href}>
-                    <span>
-                      <span className="t">{w.title}</span>
-                      {w.detail && <span className="d">{w.detail}</span>}
-                    </span>
-                    {w.urgent && <span className="o-chip hivis">Needs action</span>}
-                    <span className="go">
-                      <Icon name="right" size={14} />
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="faint" style={{ padding: '4px 16px 16px', margin: 0 }}>
-              Nothing waiting for you in {name}. You are up to date.
-            </p>
-          )}
-          {d.waiting.length > 12 && (
-            <p style={{ padding: '8px 16px', margin: 0, fontSize: 12.5 }}>
-              <Link href="/manage/approvals">All {d.waiting.length} in My approvals</Link>
-            </p>
-          )}
-        </div>
-        <div className="o-panel flush">
-          <div className="o-panel-head" style={{ padding: '12px 16px 0' }}>
-            <h2>Recent activity</h2>
-            <Link className="o-btn small" href="/manage/company/history">
-              Full history
-            </Link>
-          </div>
-          {d.changes.length ? (
-            <ul className="o-feed">
-              {d.changes.map((c) => (
-                <li key={c.id}>
-                  <span className="o-feed-ico" aria-hidden>
-                    <Icon name={menuIcon(c.label)} size={14} />
-                  </span>
-                  <div>
-                    <strong>{c.label}</strong>
-                    <div className="who">
-                      {c.who}
-                      {c.whoTitle ? ` · ${c.whoTitle}` : ''}
-                    </div>
-                    {c.details.length > 0 && <div className="det">{c.details.slice(0, 2).join(' · ')}</div>}
-                  </div>
-                  <time dateTime={c.at} title={new Date(c.at).toLocaleString('en-GB')}>
-                    {ago(c.at)}
-                  </time>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="faint" style={{ padding: '4px 16px 16px', margin: 0 }}>
-              No recorded activity in {name} yet.
-            </p>
-          )}
-        </div>
+        ))}
       </div>
+
+      {/* Waiting for your approval: one card per item. */}
+      <section>
+        <div className="o-sec-title">
+          <h2>Waiting for your approval</h2>
+          {d.waiting.length > 0 && <span className="o-badge">{d.waiting.length}</span>}
+          <span className="rule" />
+          {d.waiting.length > 12 && (
+            <Link className="o-btn small" href="/manage/approvals">
+              All {d.waiting.length}
+            </Link>
+          )}
+        </div>
+        {d.waiting.length ? (
+          <div className="o-scards wide">
+            {d.waiting.slice(0, 12).map((w) => (
+              <Link key={w.id} href={w.href} className={`o-scard task${w.urgent ? ' hot' : ''}`}>
+                <span className="o-scard-ico" aria-hidden>
+                  <Icon name="check" size={14} />
+                </span>
+                <span className="o-scard-body">
+                  <strong>{w.title}</strong>
+                  {w.detail && <small>{w.detail}</small>}
+                </span>
+                {w.urgent ? <span className="o-chip hivis">Needs action</span> : <span className="o-scard-go"><Icon name="right" size={14} /></span>}
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <div className="o-scard empty">
+            <span className="o-scard-ico" aria-hidden>
+              <Icon name="check" size={15} />
+            </span>
+            <span>Nothing waiting for you in {name}. You are up to date.</span>
+          </div>
+        )}
+      </section>
+
+      {/* The portal's pages, one card each, grouped as in its menu. */}
+      <section>
+        <div className="o-sec-title">
+          <h2>Go to</h2>
+          <span className="rule" />
+        </div>
+        <div className="o-scards pages">
+          {d.pages.map((p) => (
+            <Link key={p.href} href={p.href} className="o-scard page">
+              <span className="o-scard-ico" aria-hidden>
+                <Icon name={menuIcon(p.label)} size={15} />
+              </span>
+              <span className="o-scard-body">
+                <strong>{p.label}</strong>
+                <small>{p.menu ?? name}</small>
+              </span>
+              {p.badge ? <span className="o-badge">{p.badge}</span> : <span className="o-scard-go"><Icon name="right" size={13} /></span>}
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      {/* Recent activity: who did what, one card each. */}
+      <section>
+        <div className="o-sec-title">
+          <h2>Recent activity</h2>
+          <span className="rule" />
+          <Link className="o-btn small" href="/manage/company/history">
+            Full history
+          </Link>
+        </div>
+        {d.changes.length ? (
+          <div className="o-scards wide">
+            {d.changes.map((c) => (
+              <div key={c.id} className="o-scard act">
+                <span className="o-scard-ico" aria-hidden>
+                  <Icon name={menuIcon(c.label)} size={14} />
+                </span>
+                <span className="o-scard-body">
+                  <strong>{c.label}</strong>
+                  <small>
+                    {c.who}
+                    {c.whoTitle ? ` · ${c.whoTitle}` : ''}
+                  </small>
+                  {c.details.length > 0 && <em>{c.details.slice(0, 2).join(' · ')}</em>}
+                </span>
+                <time dateTime={c.at} title={new Date(c.at).toLocaleString('en-GB')}>
+                  {ago(c.at)}
+                </time>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="o-scard empty">
+            <span className="o-scard-ico" aria-hidden>
+              <Icon name="clock" size={15} />
+            </span>
+            <span>No recorded activity in {name} yet.</span>
+          </div>
+        )}
+      </section>
     </div>
   );
 }

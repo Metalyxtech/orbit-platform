@@ -1723,3 +1723,34 @@ select.o-imp-store { appearance: none; padding-right: 22px; cursor: pointer; bac
 .o-search { display: flex; gap: 6px; align-items: center; }
 .o-search .o-input { width: 240px; }
 @media (max-width: 700px) { .o-search { margin-left: 0 !important; width: 100%; } .o-search .o-input { flex: 1; width: auto; } }
+
+/* Small cards on a portal's Approvals and activity page (PortalActivity). --pc is the portal colour. */
+.o-scards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.o-scards.wide { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.o-scards.pages { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
+.o-sec-title .o-badge { margin-left: -4px; }
+.o-scard { position: relative; display: flex; align-items: center; gap: 10px; min-width: 0; padding: 11px 12px; background: var(--sheet); border: 1px solid var(--line); border-radius: calc(var(--radius) + 2px); box-shadow: var(--shadow-xs); color: var(--ink); text-decoration: none; transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease; }
+a.o-scard:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--pc, var(--steel)) 45%, var(--line)); box-shadow: 0 8px 18px -12px color-mix(in srgb, var(--pc, var(--steel)) 60%, transparent), var(--shadow-xs); }
+a.o-scard:focus-visible { outline: 2px solid var(--pc, var(--steel)); outline-offset: 2px; }
+.o-scard-ico { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; color: var(--pc, var(--steel)); background: color-mix(in srgb, var(--pc, var(--steel)) 11%, var(--sheet)); }
+.o-scard-body { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.3; }
+.o-scard-body strong { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.o-scard-body small { font-size: 11.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.o-scard-body em { font-style: normal; font-size: 11.5px; color: var(--ink-2); margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.o-scard-go { flex: none; color: var(--ink-3); transition: transform 0.15s ease, color 0.15s ease; }
+a.o-scard:hover .o-scard-go { color: var(--pc, var(--steel)); transform: translateX(2px); }
+.o-scard time { flex: none; align-self: flex-start; font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+.o-scard.task { border-left: 3px solid var(--pc, var(--steel)); }
+.o-scard.task.hot { border-left-color: var(--hivis); background: color-mix(in srgb, var(--hivis) 4%, var(--sheet)); }
+.o-scard.act { align-items: flex-start; }
+.o-scard.empty { color: var(--ink-3); font-size: 13px; box-shadow: none; background: var(--wash); border-style: dashed; }
+.o-scard.stat { flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 14px; border-top: 3px solid var(--pc, var(--steel)); }
+.o-scard.stat .o-scard-ico { position: absolute; top: 12px; right: 12px; width: 28px; height: 28px; }
+.o-scard.stat b { font-size: 26px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.o-scard.stat strong { font-size: 12.5px; font-weight: 600; }
+.o-scard.stat small { font-size: 11.5px; color: var(--ink-3); }
+.o-scard.stat.hot { border-top-color: var(--bad); }
+.o-scard.stat.hot b { color: var(--bad); }
+.o-scard.stat.warm b { color: var(--hivis); }
+.o-scard.stat.ok b { color: var(--ok-dark); }
+@media (prefers-reduced-motion: reduce) { .o-scard, .o-scard-go { transition: none; } a.o-scard:hover { transform: none; } }

@@ -1592,38 +1592,57 @@ p { margin: 0 0 12px; }
 .o-ws-open:hover { background: rgb(40 90 140 / 0.4); color: #fff; }
 @media (prefers-reduced-motion: reduce) { .o-ws-tile { transition: none; } }
 
-/* Portal cards on the Management overview (PortalCards): one card per portal, the whole card opens it. */
-.o-pcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 14px; }
-.o-pcard { --pc: var(--steel); position: relative; display: flex; flex-direction: column; gap: 14px; padding: 18px 18px 0; background: var(--sheet); border: 1px solid var(--line); border-radius: calc(var(--radius) + 4px); box-shadow: var(--shadow-xs); color: var(--ink); text-decoration: none; overflow: hidden; transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease; }
-.o-pcard::before { content: ''; position: absolute; inset: 0 0 auto; height: 3px; background: var(--pc); }
-.o-pcard::after { content: ''; position: absolute; right: -40px; top: -40px; width: 140px; height: 140px; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--pc) 14%, transparent) 0%, transparent 70%); pointer-events: none; }
-.o-pcard:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--pc) 45%, var(--line)); box-shadow: 0 10px 24px -12px color-mix(in srgb, var(--pc) 45%, transparent), var(--shadow-xs); }
-.o-pcard:focus-visible { outline: 2px solid var(--pc); outline-offset: 2px; }
-.o-pcard-head { display: flex; align-items: center; gap: 12px; }
-.o-pcard-ico { flex: none; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 11px; color: var(--pc); background: color-mix(in srgb, var(--pc) 12%, var(--sheet)); border: 1px solid color-mix(in srgb, var(--pc) 22%, transparent); }
-.o-pcard-name { display: flex; flex-direction: column; min-width: 0; }
-.o-pcard-name strong { font-size: 16px; letter-spacing: -0.01em; }
-.o-pcard-name span { font-size: 12.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.o-pcard-badge { margin-left: auto; min-width: 24px; height: 24px; padding: 0 7px; display: grid; place-items: center; font-size: 12px; font-weight: 600; color: #fff; background: var(--hivis); border-radius: 12px; box-shadow: 0 0 0 3px color-mix(in srgb, var(--hivis) 18%, transparent); }
+/* Portal cards on the Management overview (PortalCards): small, one per portal, the whole card opens it. */
+.o-pcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); gap: 12px; }
+.o-pcard { --pc: var(--steel); position: relative; display: flex; flex-direction: column; gap: 10px; padding: 14px 14px 0; background: var(--sheet); border: 1px solid var(--line); border-top: 3px solid var(--pc); border-radius: calc(var(--radius) + 3px); box-shadow: var(--shadow-xs); color: var(--ink); overflow: hidden; transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease; }
+.o-pcard:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--pc) 40%, var(--line)); border-top-color: var(--pc); box-shadow: 0 10px 22px -14px color-mix(in srgb, var(--pc) 55%, transparent), var(--shadow-xs); }
+.o-pcard:focus-within { outline: 2px solid var(--pc); outline-offset: 2px; }
+.o-pcard-link { color: var(--ink); font-size: 14.5px; font-weight: 650; letter-spacing: -0.01em; text-decoration: none; }
+.o-pcard-link::after { content: ''; position: absolute; inset: 0; z-index: 1; }
+.o-pcard-link:focus { outline: none; }
+.o-pcard-head { display: flex; align-items: center; gap: 10px; }
+.o-pcard-ico { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; color: var(--pc); background: color-mix(in srgb, var(--pc) 12%, var(--sheet)); }
+.o-pcard-name { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.o-pcard-name span { font-size: 11.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.o-pcard-badge { margin-left: auto; min-width: 22px; height: 22px; padding: 0 6px; display: grid; place-items: center; font-size: 11.5px; font-weight: 700; color: #fff; background: var(--hivis); border-radius: 11px; }
 .o-pcard-stats { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0; border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--wash); }
-.o-pcard-stats > div { padding: 9px 10px; border-right: 1px solid var(--line-2); }
+.o-pcard-stats > div { padding: 6px 8px; border-right: 1px solid var(--line-2); }
 .o-pcard-stats > div:last-child { border-right: 0; }
-.o-pcard-stats dt { font-size: 11px; color: var(--ink-3); white-space: nowrap; }
-.o-pcard-stats dd { margin: 2px 0 0; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.o-pcard-stats dt { font-size: 10.5px; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.05em; }
+.o-pcard-stats dd { margin: 1px 0 0; font-size: 17px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.2; }
 .o-pcard-stats dd.warm { color: var(--hivis); }
 .o-pcard-stats dd.hot { color: var(--bad); }
-.o-pcard-trend { display: flex; align-items: center; gap: 12px; min-height: 34px; font-size: 12.5px; color: var(--ink-2); }
-.o-pcard-trend b { font-size: 14px; color: var(--ink); }
-.o-pcard-trend small { display: block; font-size: 11px; color: var(--ink-3); }
+.o-pcard-trend { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--ink-3); }
+.o-pcard-trend b { font-size: 13px; color: var(--ink); }
+.o-pcard-trend span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .o-pcard-spark { flex: none; }
-.o-pcard-foot { display: flex; align-items: center; gap: 8px; margin: 0 -18px; padding: 11px 18px; font-size: 12.5px; font-weight: 500; border-top: 1px solid var(--line-2); background: color-mix(in srgb, var(--pc) 4%, var(--sheet)); }
-.o-pcard-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+.o-pcard-tasks { position: relative; z-index: 2; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.o-pcard-tasks a { display: flex; align-items: center; gap: 6px; padding: 4px 8px; font-size: 12px; color: var(--ink); background: color-mix(in srgb, var(--pc) 6%, var(--sheet)); border: 1px solid color-mix(in srgb, var(--pc) 18%, var(--line-2)); border-radius: var(--radius); text-decoration: none; }
+.o-pcard-tasks a:hover { border-color: var(--pc); }
+.o-pcard-tasks a span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.o-pcard-tasks a i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--hivis); }
+.o-pcard-tasks .more { font-size: 11.5px; color: var(--ink-3); padding-left: 8px; }
+.o-pcard-foot { display: flex; align-items: center; gap: 7px; margin: 0 -14px; padding: 8px 14px; font-size: 12px; font-weight: 500; border-top: 1px solid var(--line-2); background: color-mix(in srgb, var(--pc) 4%, var(--sheet)); }
+.o-pcard-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
 .o-pcard-foot.warm .o-pcard-dot { background: var(--hivis); }
 .o-pcard-foot.hot .o-pcard-dot { background: var(--bad); box-shadow: 0 0 0 3px var(--bad-tint); }
 .o-pcard-foot.hot { color: var(--bad); }
-.o-pcard-go { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; color: var(--pc); font-weight: 600; transition: gap 0.16s ease; }
-.o-pcard:hover .o-pcard-go { gap: 8px; }
+.o-pcard-go { margin-left: auto; display: inline-flex; align-items: center; gap: 3px; color: var(--pc); font-weight: 600; transition: gap 0.16s ease; }
+.o-pcard:hover .o-pcard-go { gap: 6px; }
 @media (prefers-reduced-motion: reduce) { .o-pcard, .o-pcard-go { transition: none; } .o-pcard:hover { transform: none; } }
+
+/* Mini cards (Overview: waiting for you, messages): one line each, coloured by portal. */
+.o-minipanel .o-panel-head { margin-bottom: 10px; }
+.o-minis { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.o-minis li { --mc: var(--steel); }
+.o-minis a { display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: 'tag t chip' 'tag s chip'; align-items: center; column-gap: 10px; padding: 8px 10px; border: 1px solid var(--line-2); border-left: 3px solid var(--mc); border-radius: var(--radius); background: var(--sheet); color: var(--ink); text-decoration: none; transition: background-color 0.12s, border-color 0.12s; }
+.o-minis a:hover { background: var(--wash); border-color: color-mix(in srgb, var(--mc) 40%, var(--line-2)); border-left-color: var(--mc); }
+.o-minis li.hot a { background: color-mix(in srgb, var(--hivis) 5%, var(--sheet)); }
+.o-minis li.unread .o-mini-t { font-weight: 650; }
+.o-mini-tag { grid-area: tag; align-self: center; font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--mc); background: color-mix(in srgb, var(--mc) 10%, var(--sheet)); padding: 3px 7px; border-radius: 10px; white-space: nowrap; }
+.o-mini-t { grid-area: t; font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.o-mini-s { grid-area: s; font-size: 11.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.o-minis .o-chip { grid-area: chip; }
 
 /* One portal's approvals and activity page (/manage/<portal>/activity). */
 .o-phero { --pc: var(--steel); position: relative; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 20px 22px; border-radius: calc(var(--radius) + 4px); color: #fff; background: linear-gradient(120deg, var(--graphite) 0%, color-mix(in srgb, var(--pc) 55%, var(--graphite)) 100%); overflow: hidden; }

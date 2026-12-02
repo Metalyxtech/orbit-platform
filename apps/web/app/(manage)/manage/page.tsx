@@ -4,6 +4,7 @@ import { getSession, query } from '@orbit/core/next';
 import { DataTable, Icon, menuIcon } from '@orbit/ui';
 import { inboxItems } from '@/inbox';
 import { CompanyGlance } from '@/management/CompanyGlance';
+import { PortalCards } from '@/management/PortalCards';
 import { companyGlance } from '@/management/glance';
 import { isManager, workspaceFor } from '@/management/workspaces';
 import { listMessages } from '@/messages';
@@ -75,6 +76,15 @@ export default async function Overview() {
             </Link>
           </div>
         </section>
+        <PortalCards
+          cards={d.portals
+            .filter((p) => portalModules[p])
+            .map((p) => {
+              const name = portalModules[p].manifest.name;
+              const mine = d.tasks.filter((t) => t.portal === name);
+              return { portal: p, name, href: `/manage/${p}/activity`, waiting: mine.length, urgent: mine.filter((t) => t.urgent).length, glance: glance.rows.find((r) => r.portal === p) };
+            })}
+        />
         <CompanyGlance labels={glance.labels} rows={glance.rows} waiting={d.tasks.length} />
         <div className="o-half">
           <div className="o-panel flush">

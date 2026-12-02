@@ -4,7 +4,10 @@ import { getSession, query } from '@orbit/core/next';
 import { isManager, workspaceFor } from '@/management/workspaces';
 import { accessiblePortals } from '@/portal-access';
 import { portalModules } from '@/portals';
+import { PortalActivity } from '@/management/PortalActivity';
 import { PortalTabs } from '../../PortalTabs';
+
+const ACTIVITY = 'activity';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,13 +28,17 @@ export default async function ManagePortal({
   if (!isManager(s.ctx)) redirect('/manage/messages');
   const mod = workspaceFor(s.ctx).modules[portal];
   const portalMod = portalModules[portal];
-  if (!mod || !portalMod || mod.tabs.length === 0) notFound();
+  if (!portalMod) notFound();
   const open = await query((tx, ctx) => accessiblePortals(tx, ctx));
   if (!open.includes(portal)) redirect('/manage');
 
-  const current = mod.tabs.find((t) => t.id === tab?.[0]);
-  if (!current) redirect(`/manage/${portal}/${mod.tabs[0].id}`);
-  const View = current.View;
+  // Every portal has "Approvals and activity" (what waits for you there and what happened lately),
+  // then the charts of its management module, when it has one.
+  const tabs = [{ id: ACTIVITY, label: 'Approvals and activity' }, ...(mod?.tabs ?? []).map((t) => ({ id: t.id, label: t.label }))];
+  const id = tab?.[0];
+  const current = mod?.tabs.find((t) => t.id === id);
+  if (id !== ACTIVITY && !current) redirect(`/manage/${portal}/${mod?.tabs[0]?.id ?? ACTIVITY}`);
+  const View = current?.View;
   return (
     <>
       <header className="o-top">
@@ -39,8 +46,8 @@ export default async function ManagePortal({
       </header>
       <div className="o-page">
         <div className="o-row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-          <PortalTabs base={`/manage/${portal}`} tabs={mod.tabs.map((t) => ({ id: t.id, label: t.label }))} current={current.id} />
-          {mod.links?.length ? (
+          <PortalTabs base={`/manage/${portal}`} tabs={tabs} current={current?.id ?? ACTIVITY} />
+          {current && mod?.links?.length ? (
             <div className="o-row" style={{ gap: 6 }}>
               {mod.links.map((l) => (
                 <Link key={l.path} className="o-btn small" href={`/${portal}/${l.path}`}>
@@ -50,7 +57,7 @@ export default async function ManagePortal({
             </div>
           ) : null}
         </div>
-        <View params={sp} />
+        {View ? <View params={sp} /> : <PortalActivity portal={portal} />}
       </div>
     </>
   );

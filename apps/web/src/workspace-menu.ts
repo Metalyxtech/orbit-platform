@@ -64,10 +64,14 @@ export function workspaceModules(ctx: SessionContext, ws: Workspace, portals: st
       id: p,
       label: tr(name),
       icon: PORTAL_ICON[p] ?? 'puzzle',
-      href: manager && ws.modules[p] ? `/manage/${p}` : `/${p}`,
+      href: manager ? `/manage/${p}/activity` : `/${p}`,
       match: [`/${p}`, `/manage/${p}`],
       sections: [
-        section(tr(name), [manager && !!ws.modules[p] && { href: `/manage/${p}`, label: tr('Insights and charts') }, ...items.filter((n) => !n.menu).map(link)]),
+        section(tr(name), [
+          manager && { href: `/manage/${p}/activity`, label: tr('Approvals and activity') },
+          manager && !!ws.modules[p] && { href: `/manage/${p}`, label: tr('Insights and charts') },
+          ...items.filter((n) => !n.menu).map(link),
+        ]),
         ...menus.map((m) => section(tr(m), items.filter((n) => n.menu === m).map(link))),
         section('Settings', admin.filter((n) => n.group === name).map((n) => ({ href: n.href, label: n.label }))),
       ].filter((s) => s.entries.length),

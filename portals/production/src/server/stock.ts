@@ -94,3 +94,9 @@ export async function storeItems(tx: Tx, ctx: SessionContext): Promise<StoreItem
   const own = await tx.select({ name: prodStock.name, unit: prodStock.unit, onHand: prodStock.onHand }).from(prodStock).where(eq(prodStock.companyId, ctx.companyId)).orderBy(prodStock.name).limit(3000);
   return [...own.map((r) => ({ name: r.name, unit: r.unit, available: r.onHand, store: 'production' as const })), ...(await mainStoreItems(tx, ctx.companyId))];
 }
+
+/** The production store's items with where they are, for the Purchase stock register (through @orbit/core/stock-bridge). */
+export async function productionItems(tx: Tx, companyId: string): Promise<StoreItem[]> {
+  const rows = await tx.select().from(prodStock).where(eq(prodStock.companyId, companyId)).orderBy(prodStock.name).limit(5000);
+  return rows.map((r) => ({ name: r.name, unit: r.unit, available: r.onHand, store: 'production' as const, location: r.location }));
+}

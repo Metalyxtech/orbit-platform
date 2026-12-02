@@ -3,8 +3,8 @@ import type { ReactNode } from 'react';
 import { query } from '@orbit/core/next';
 import { qualityOn } from '@orbit/core/quality';
 import { addProcessCommentAction, setHoldAction } from '@orbit/core/holds-actions';
-import { portalOn } from '@orbit/core/stock-bridge';
-import { Chip, DataTable, EmptyState, HoldBanner, ProcessControl, StockImport, TopBar } from '@orbit/ui';
+import { mainStoreItems, portalOn } from '@orbit/core/stock-bridge';
+import { Chip, DataTable, EmptyState, HoldBanner, KpiStrip, ProcessControl, StockImport, TopBar } from '@orbit/ui';
 import { importOpeningStockAction, undoOpeningStockAction } from '../actions';
 import { fmtDate, fmtQty, MR_FLOW, MR_STATUS, RECEIPT_STATUS } from '../config';
 import { mr, myRole, opening, receipts, stock, type MrFilter } from '../server';
@@ -114,6 +114,7 @@ export const MrPage: Screen = async ({ searchParams }) => {
                     <th className="num">Asked</th>
                     <th className="num">Issued</th>
                     <th className="num">In production store</th>
+                    {d.purchaseUsed && <th className="num">In main store</th>}
                     <th className="num">From Purchase</th>
                   </tr>
                 </thead>
@@ -126,6 +127,7 @@ export const MrPage: Screen = async ({ searchParams }) => {
                       </td>
                       <td className="num">{fmtQty(l.issued)}</td>
                       <td className="num">{l.left > 0 ? <Chip tone={l.available >= l.left - 1e-9 ? 'ok' : 'warn'}>{fmtQty(l.available)}</Chip> : '-'}</td>
+                      {d.purchaseUsed && <td className="num">{l.left > 0 ? <Chip tone={l.inMain >= l.left - 1e-9 ? 'ok' : l.inMain > 0 ? 'warn' : 'grey'}>{fmtQty(l.inMain)}</Chip> : '-'}</td>}
                       <td className="num">{l.toBuy > 0 ? `${fmtQty(l.received)} / ${fmtQty(l.toBuy)}` : '-'}</td>
                     </tr>
                   ))}
@@ -187,33 +189,85 @@ export const MrPage: Screen = async ({ searchParams }) => {
   );
 };
 
-export const Stock: Screen = async () => {
-  const d = await query(async (tx, ctx) => ({ ...(await stock.stockList(tx, ctx)), me: await myRole(tx, ctx) }));
+export const Stock: Screen = async ({ searchParams }) => {
+  const d = await query(async (tx, ctx) => ({
+    ...(await stock.stockList(tx, ctx)),
+    me: await myRole(tx, ctx),
+    purchase: await portalOn(tx, ctx.companyId, 'procurement'),
+    main: await mainStoreItems(tx, ctx.companyId),
+  }));
   const store = ['store', 'manager', 'admin'].includes(d.me);
+  const q = (one(searchParams.q) ?? '').trim().toLowerCase();
+  const mainView = d.purchase && one(searchParams.store) === 'main';
+  const match = (name: string, loc: string | null | undefined) => !q || `${name} ${loc ?? ''}`.toLowerCase().includes(q);
+  const items = d.items.filter((i) => match(i.name, i.location));
+  const mainItems = d.main.filter((i) => match(i.name, i.location));
+  const racks = new Set(d.items.map((i) => i.location).filter(Boolean)).size;
   return (
     <>
       <TopBar crumbs={['Production', 'Production store', 'Stock']} />
       <div className="o-page">
-        <PageHead title="Production store stock" lead="What is in the shop-floor store. Material comes in from the main store, from purchases and direct receipts (after QC); it goes out to work orders." />
-        {store && (
-          <div className="o-row" style={{ flexWrap: 'wrap' }}>
-            <StockAdjustForm />
+        <PageHead title="Production store stock" lead="What is in the shop-floor store. Material comes in from the main store, from purchases and direct receipts (after QC); it goes out to work orders.">
+          {store && (
             <Link className="o-btn" href="/production/stock/import">
-              Import opening stock from Excel
+              Import from Excel
             </Link>
-          </div>
-        )}
+          )}
+        </PageHead>
+        <KpiStrip
+          items={[
+            { value: String(d.items.length), label: 'Items', icon: 'box', tone: 'steel' },
+            { value: String(d.items.filter((i) => i.onHand > 0).length), label: 'In stock', icon: 'check', tone: 'ok' },
+            { value: String(d.items.filter((i) => i.onHand <= 0).length), label: 'Out of stock', icon: 'clock', tone: d.items.some((i) => i.onHand <= 0) ? 'hivis' : undefined },
+            { value: String(racks), label: 'Racks and bays', icon: 'grid' },
+          ]}
+        />
+        <div className="o-row" style={{ gap: 10, flexWrap: 'wrap' }}>
+          {d.purchase && (
+            <nav className="o-storeswitch" aria-label="Store">
+              <Link href={q ? `?q=${encodeURIComponent(q)}` : '?'} aria-current={!mainView ? 'page' : undefined}>
+                <span className="o-imp-store production">Production store</span> <b>{d.items.length}</b> {d.items.length === 1 ? 'item' : 'items'}
+              </Link>
+              <Link href={`?store=main${q ? `&q=${encodeURIComponent(q)}` : ''}`} aria-current={mainView ? 'page' : undefined}>
+                <span className="o-imp-store main">Main store</span> <b>{d.main.length}</b> {d.main.length === 1 ? 'item' : 'items'}
+              </Link>
+            </nav>
+          )}
+          <form className="o-search" role="search" style={{ marginLeft: 'auto' }}>
+            {mainView && <input type="hidden" name="store" value="main" />}
+            <input className="o-input" type="search" name="q" defaultValue={q} placeholder="Search item or rack" aria-label="Search stock" />
+            <button className="o-btn" type="submit">
+              Search
+            </button>
+          </form>
+        </div>
+        {store && !mainView && <StockAdjustForm />}
         <div className="o-panel flush">
-          <DataTable
-            rows={d.items}
-            rowKey={(r) => r.id}
-            empty={<EmptyState title="The production store is empty. Record material received, or add opening stock." />}
-            columns={[
-              { key: 'n', header: 'Item', render: (r) => <strong>{r.name}</strong> },
-              { key: 'q', header: 'On hand', num: true, render: (r) => <Chip tone={r.onHand > 0 ? 'ok' : 'grey'}>{`${fmtQty(r.onHand)} ${r.unit}`}</Chip> },
-              { key: 'l', header: 'Location', render: (r) => r.location ?? '-' },
-            ]}
-          />
+          {mainView ? (
+            <DataTable
+              rows={mainItems}
+              rowKey={(r) => `${r.name}|${r.unit}`}
+              empty={<EmptyState title={q ? `Nothing in the main store matches “${q}”.` : 'The main store is empty.'} />}
+              columns={[
+                { key: 'n', header: 'Item', render: (r) => <strong>{r.name}</strong> },
+                { key: 'w', header: 'Where it is', render: (r) => <><span className="o-imp-store main">Main store</span>{r.location ? <span className="faint" style={{ marginLeft: 8 }}>{r.location}</span> : null}</> },
+                { key: 'q', header: 'Free to issue', num: true, render: (r) => <strong>{`${fmtQty(r.available)} ${r.unit}`}</strong> },
+                { key: 's', header: '', render: (r) => <Chip tone={r.available > 0 ? 'ok' : 'grey'}>{r.available > 0 ? 'Request it on a material request' : 'Out of stock'}</Chip> },
+              ]}
+            />
+          ) : (
+            <DataTable
+              rows={items}
+              rowKey={(r) => r.id}
+              empty={<EmptyState title={q ? `Nothing in the production store matches “${q}”.` : 'The production store is empty. Record material received, or import opening stock.'} />}
+              columns={[
+                { key: 'n', header: 'Item', render: (r) => <strong>{r.name}</strong> },
+                { key: 'w', header: 'Where it is', render: (r) => <><span className="o-imp-store production">Production store</span>{r.location ? <span className="faint" style={{ marginLeft: 8 }}>{r.location}</span> : null}</> },
+                { key: 'q', header: 'On hand', num: true, render: (r) => <strong>{`${fmtQty(r.onHand)} ${r.unit}`}</strong> },
+                { key: 's', header: '', render: (r) => <Chip tone={r.onHand > 0 ? 'ok' : 'bad'}>{r.onHand > 0 ? 'In stock' : 'Out of stock'}</Chip> },
+              ]}
+            />
+          )}
         </div>
         <div className="o-panel flush">
           <div className="o-panel-head" style={{ padding: '12px 16px 0' }}>

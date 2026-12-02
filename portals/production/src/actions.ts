@@ -61,6 +61,9 @@ export async function issueMrAction(input: In<typeof mr.issueMr>) {
 export async function askPurchaseAction(input: In<typeof mr.askPurchase>) {
   return runPortalAction(PORTAL, (tx, ctx) => mr.askPurchase(tx, ctx, input));
 }
+export async function askMainStoreAction(input: In<typeof mr.askMainStore>) {
+  return runPortalAction(PORTAL, (tx, ctx) => mr.askMainStore(tx, ctx, input));
+}
 export async function decideMrAction(input: In<typeof mr.decideMr>) {
   return runPortalAction(PORTAL, (tx, ctx) => mr.decideMr(tx, ctx, input));
 }

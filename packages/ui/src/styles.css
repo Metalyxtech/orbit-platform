@@ -1699,5 +1699,27 @@ select.o-imp-store { appearance: none; padding-right: 22px; cursor: pointer; bac
 .o-imp-done { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 14px 18px; background: var(--ok-tint); border: 1px solid #bfe0cc; border-radius: calc(var(--radius) + 2px); }
 .o-imp-done-ico { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--ok); color: #fff; }
 .o-imp-done p { margin: 2px 0 0; font-size: 13px; color: var(--ink-2); }
-.o-imp-done .o-btn { margin-left: auto; }
+.o-imp-done > .o-row { margin-left: auto; }
 @media (prefers-reduced-motion: reduce) { .o-imp-zone, .o-imp-in { transition: none; } }
+
+/* Store switch on the Purchase stock register (main store / production store). */
+.o-storeswitch { display: inline-flex; gap: 4px; padding: 4px; background: var(--wash); border: 1px solid var(--line); border-radius: calc(var(--radius) + 4px); align-self: flex-start; flex-wrap: wrap; }
+.o-storeswitch a { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: var(--radius); font-size: 13px; color: var(--ink-2); text-decoration: none; }
+.o-storeswitch a b { color: var(--ink); }
+.o-storeswitch a:hover { background: var(--sheet); }
+.o-storeswitch a[aria-current='page'] { background: var(--sheet); box-shadow: var(--shadow-xs); color: var(--ink); }
+
+/* Stock of a requested material line, per store (production material requests). */
+.o-stockhere { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; }
+.o-stockhere-pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px 2px 2px; border-radius: 14px; border: 1px solid var(--line-2); background: var(--sheet); font-variant-numeric: tabular-nums; font-weight: 500; }
+.o-stockhere-pill .o-imp-store { font-size: 11px; padding: 2px 7px; }
+.o-stockhere-pill.ok { border-color: #bfe0cc; background: var(--ok-tint); color: var(--ok-dark); }
+.o-stockhere-pill.part { border-color: #ecd9b4; background: var(--warn-tint); color: var(--warn); }
+.o-stockhere-pill.none { color: var(--ink-3); }
+.o-stockhere-note { color: var(--ink-3); }
+.o-mr-main { padding: 10px 12px; border: 1px solid #c9dbec; border-left: 3px solid var(--steel); border-radius: var(--radius); background: var(--steel-tint); }
+
+/* Search box with its button (stock pages). */
+.o-search { display: flex; gap: 6px; align-items: center; }
+.o-search .o-input { width: 240px; }
+@media (max-width: 700px) { .o-search { margin-left: 0 !important; width: 100%; } .o-search .o-input { flex: 1; width: auto; } }

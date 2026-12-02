@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { query } from '@orbit/core/next';
-import { portalOn } from '@orbit/core/stock-bridge';
+import { portalOn, productionStoreItems } from '@orbit/core/stock-bridge';
 import { Chip, DataTable, EmptyState, KpiStrip, StockImport, TopBar } from '@orbit/ui';
 import { importOpeningStockAction, undoOpeningStockAction } from '../actions';
 import { roleLabel, type Stage } from '../config';
@@ -242,14 +242,64 @@ const Orders: Screen = async ({ searchParams }) => {
 const Stock: Screen = async ({ searchParams }) => {
   const lowOnly = one(searchParams.low) === '1';
   const q = (one(searchParams.q) ?? '').toLowerCase();
-  const d = await query(async (tx, ctx) => ({ items: await stock.listItems(tx, ctx), cfg: await loadConfig(tx, ctx.companyId), me: await myRole(tx, ctx) }));
+  const d = await query(async (tx, ctx) => ({
+    items: await stock.listItems(tx, ctx),
+    cfg: await loadConfig(tx, ctx.companyId),
+    me: await myRole(tx, ctx),
+    // With Production too: what is on the shop floor, so both stores are seen in one place.
+    floor: await productionStoreItems(tx, ctx.companyId),
+    withProduction: await portalOn(tx, ctx.companyId, 'production'),
+  }));
+  const floorView = d.withProduction && one(searchParams.store) === 'production';
   const rows = d.items.filter((i) => (!lowOnly || i.state !== 'ok') && (!q || `${i.code} ${i.name} ${i.category}`.toLowerCase().includes(q)));
+  const floorRows = d.floor.filter((i) => !q || `${i.name} ${i.location ?? ''}`.toLowerCase().includes(q));
   const cur = d.cfg.money.currency;
+  const storeSwitch = d.withProduction && (
+    <nav className="o-storeswitch" aria-label="Store">
+      <Link href="?" aria-current={!floorView ? 'page' : undefined}>
+        <span className="o-imp-store main">Main store</span> <b>{d.items.length}</b> {d.items.length === 1 ? 'item' : 'items'}
+      </Link>
+      <Link href="?store=production" aria-current={floorView ? 'page' : undefined}>
+        <span className="o-imp-store production">Production store</span> <b>{d.floor.length}</b> {d.floor.length === 1 ? 'item' : 'items'}
+      </Link>
+    </nav>
+  );
+  if (floorView)
+    return (
+      <>
+        <TopBar crumbs={['Purchase', 'Stock register', 'Production store']} />
+        <div className="o-page">
+          <PageHead title="Stock register" lead="Material already on the shop floor, in the production store. Production issues it to work orders; it is managed in Production → Production stock." />
+          {storeSwitch}
+          <div className="o-row" style={{ gap: 8 }}>
+            <form className="o-row" style={{ gap: 6, marginLeft: 'auto' }}>
+              <input type="hidden" name="store" value="production" />
+              <input className="o-input" name="q" defaultValue={q} placeholder="Search name or rack" style={{ width: 220 }} aria-label="Search production store" />
+            </form>
+          </div>
+          <div className="o-panel flush">
+            <div className="o-scroll">
+              <DataTable
+                rows={floorRows}
+                rowKey={(r) => `${r.name}|${r.unit}`}
+                empty={<EmptyState title={d.floor.length ? 'No items match.' : 'The production store is empty.'} />}
+                columns={[
+                  { key: 'n', header: 'Item', render: (r) => <strong>{r.name}</strong> },
+                  { key: 'w', header: 'Where it is', render: (r) => <><span className="o-imp-store production">Production store</span>{r.location ? <span className="faint" style={{ marginLeft: 8 }}>{r.location}</span> : null}</> },
+                  { key: 'h', header: 'On hand', num: true, render: (r) => <strong>{`${fmtQty(r.available)} ${r.unit}`}</strong> },
+                  { key: 's', header: '', render: (r) => <Chip tone={r.available > 0 ? 'ok' : 'bad'}>{r.available > 0 ? 'In stock' : 'Out of stock'}</Chip> },
+                ]}
+              />
+            </div>
+          </div>
+        </div>
+      </>
+    );
   return (
     <>
       <TopBar crumbs={['Purchase', 'Stock register']} />
       <div className="o-page">
-        <PageHead title="Stock register" lead="Available = on hand minus what is reserved for requests.">
+        <PageHead title="Stock register" lead={d.withProduction ? 'Main store stock. Available = on hand minus what is reserved for requests. Switch to the production store to see material on the shop floor.' : 'Available = on hand minus what is reserved for requests.'}>
           {(d.me === 'store' || d.me === 'manager' || d.me === 'admin') && (
             <>
               <Link className="o-btn" href="/procurement/stock/import">
@@ -267,6 +317,7 @@ const Stock: Screen = async ({ searchParams }) => {
             { value: String(d.items.filter((i) => i.state === 'out').length), label: 'Out of stock' },
           ]}
         />
+        {storeSwitch}
         <div className="o-row" style={{ gap: 8 }}>
           <nav className="o-tabs">
             <Link href="?" aria-current={!lowOnly ? 'page' : undefined}>
@@ -289,7 +340,8 @@ const Stock: Screen = async ({ searchParams }) => {
               empty={<EmptyState title={d.items.length ? 'No items match.' : 'No stock items yet. Add your first item.'} />}
               columns={[
                 { key: 'c', header: 'Code', render: (r) => <strong>{r.code}</strong> },
-                { key: 'n', header: 'Item', render: (r) => <>{r.name}<div className="faint" style={{ fontSize: 11 }}>{r.category}{r.location ? ` · ${r.location}` : ''}</div></> },
+                { key: 'n', header: 'Item', render: (r) => <>{r.name}<div className="faint" style={{ fontSize: 11 }}>{r.category}</div></> },
+                { key: 'w', header: 'Where it is', render: (r) => <><span className="o-imp-store main">Main store</span>{r.location ? <span className="faint" style={{ marginLeft: 8 }}>{r.location}</span> : null}</> },
                 { key: 'h', header: 'On hand', num: true, render: (r) => `${fmtQty(r.onHand)} ${r.unit}` },
                 { key: 'rs', header: 'Reserved', num: true, render: (r) => (r.reserved ? fmtQty(r.reserved) : '-') },
                 { key: 'a', header: 'Available', num: true, render: (r) => <strong>{fmtQty(r.available)}</strong> },
@@ -324,7 +376,7 @@ const StockImportPage: Screen = async () => {
               : 'Starting on SteelConnect360? Load your store stock from one Excel file instead of adding items one by one.'
           }
         />
-        <StockImport target="purchase" withStore={d.withProduction} currency={d.cfg.money.currency} stockHref="/procurement/stock" batches={d.batches} run={importOpeningStockAction} undo={undoOpeningStockAction} />
+        <StockImport target="purchase" withStore={d.withProduction} currency={d.cfg.money.currency} stockHref="/procurement/stock" productionHref={d.withProduction ? '/procurement/stock?store=production' : undefined} batches={d.batches} run={importOpeningStockAction} undo={undoOpeningStockAction} />
       </div>
     </>
   );

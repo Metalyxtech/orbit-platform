@@ -58,6 +58,7 @@ export function StockImport({
   withStore = false,
   currency,
   stockHref,
+  productionHref,
   batches,
   run,
   undo,
@@ -68,6 +69,8 @@ export function StockImport({
   /** Currency symbol shown before amounts. */
   currency?: string;
   stockHref: string;
+  /** With both stores: the production store's stock list, linked after an import that reached it. */
+  productionHref?: string;
   batches: StockImportBatch[];
   run: (input: { rows: StockImportRow[]; dryRun: boolean }) => Promise<Result<StockImportResult>>;
   undo: (input: { reference: string }) => Promise<Result<{ ok: true; items: number }>>;
@@ -289,9 +292,16 @@ export function StockImport({
               {done.value ? ` · stock value ${money(done.value)}` : ''} · reference {done.reference}
             </p>
           </div>
-          <a className="o-btn primary small" href={stockHref}>
-            Open the stock list
-          </a>
+          <div className="o-row" style={{ marginLeft: 'auto', flexWrap: 'wrap' }}>
+            {productionHref && done.toProduction > 0 && (
+              <a className="o-btn small" href={productionHref}>
+                Production store stock ({done.toProduction})
+              </a>
+            )}
+            <a className="o-btn primary small" href={stockHref}>
+              {productionHref ? 'Main store stock' : 'Open the stock list'}
+            </a>
+          </div>
         </div>
       )}
 

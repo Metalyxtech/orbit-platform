@@ -5,6 +5,7 @@ import { Button, Chip } from '@orbit/ui';
 import { fmtQty, MR_STATUS, RECEIPT_DOCS } from '../config';
 import {
   adjustStockAction,
+  askMainStoreAction,
   askPurchaseAction,
   cancelMrAction,
   confirmStoreDocUploadAction,
@@ -15,6 +16,8 @@ import {
   recordDeliveryAction,
   startStoreDocUploadAction,
 } from '../actions';
+import type { StoreItem } from '@orbit/core/stock-bridge';
+import { itemKey } from '@orbit/core/stock-import';
 import type { MrDetail, MrRow } from '../server';
 import { mrHref } from './ui';
 import { useRun } from './useRun';
@@ -31,11 +34,14 @@ export function WoMaterialRequests({
   materials,
   mrs,
   canRequest,
+  stockItems = [],
 }: {
   workOrderId: string;
   materials: { id: string; item: string; unit: string; qty: number; issuedQty: number }[];
   mrs: MrRow[];
   canRequest: boolean;
+  /** Production store and main store items: what each requested line can be issued from. */
+  stockItems?: StoreItem[];
 }) {
   const { busy, run, router } = useRun();
   const [open, setOpen] = useState(false);
@@ -91,11 +97,27 @@ export function WoMaterialRequests({
           <span className="muted" style={{ fontSize: 12 }}>
             The production store keeper issues what is in the production store and asks Purchase for the rest.
           </span>
+          <datalist id="mr-stock-items">
+            {[...new Map(stockItems.map((x) => [x.name.toLowerCase(), x])).values()].map((x) => (
+              <option key={x.name} value={x.name} />
+            ))}
+          </datalist>
           {lines.map((l, i) => (
-            <div key={i} className="o-row" style={{ gap: 6, alignItems: 'flex-end' }}>
+            <div key={i} className="o-stack" style={{ gap: 4 }}>
+            <div className="o-row" style={{ gap: 6, alignItems: 'flex-end' }}>
               <label className="o-field" style={{ flex: 3 }}>
                 Item
-                <input className="o-input" value={l.item} disabled={!!l.materialId} onChange={(e) => set(i, { item: e.target.value })} />
+                <input
+                  className="o-input"
+                  list="mr-stock-items"
+                  value={l.item}
+                  disabled={!!l.materialId}
+                  onChange={(e) => {
+                    // Picking a stock item also takes its unit, so the store can issue it.
+                    const hit = stockItems.find((x) => x.name.toLowerCase() === e.target.value.trim().toLowerCase());
+                    set(i, { item: e.target.value, ...(hit ? { unit: hit.unit } : {}) });
+                  }}
+                />
               </label>
               <label className="o-field" style={{ flex: 1 }}>
                 Qty
@@ -108,6 +130,8 @@ export function WoMaterialRequests({
               <Button size="small" aria-label="Remove line" onClick={() => setLines(lines.filter((_, j) => j !== i))}>
                 ×
               </Button>
+            </div>
+            <StockHere item={l.item} unit={l.unit} qty={Number(l.qty) || 0} items={stockItems} />
             </div>
           ))}
           <div className="o-row" style={{ gap: 8 }}>
@@ -153,7 +177,7 @@ export function MrActions({ d }: { d: MrDetail }) {
   const [dq, setDq] = useState<string[]>(d.buyLines.map((l) => String(Math.max(0, l.toBuy - l.received))));
   const [receiptId, setReceiptId] = useState<string | null>(null);
   const c = d.can;
-  const any = c.issue || c.ask || c.approve || c.deliver || c.cancel;
+  const any = c.issue || c.ask || c.fromMain || c.approve || c.deliver || c.cancel;
   const shortfall = d.lines.some((l) => l.left > l.available + 1e-9);
   if (!any && !receiptId)
     return (
@@ -184,6 +208,21 @@ export function MrActions({ d }: { d: MrDetail }) {
           )}
           <Button variant="primary" disabled={busy || !qty.some((q) => Number(q) > 0)} onClick={() => run(() => issueMrAction({ id: d.mr.id, qty: qty.map((q) => Number(q) || 0) }), 'Issued to the work order.')}>
             Issue to {d.wo.number}
+          </Button>
+        </div>
+      )}
+      {c.fromMain && (
+        <div className="o-stack o-mr-main" style={{ gap: 6 }}>
+          <strong style={{ fontSize: 13 }}>Available in the main store</strong>
+          <span className="muted" style={{ fontSize: 12 }}>
+            {d.lines
+              .filter((l) => l.left > 0)
+              .map((l) => `${l.item}: ${fmtQty(l.left)} ${l.unit} needed, ${fmtQty(l.inMain)} in the main store`)
+              .join(' · ')}
+            . The purchase store keeper issues it to the production store; no buying approval needed.
+          </span>
+          <Button variant="primary" disabled={busy} onClick={() => run(() => askMainStoreAction({ id: d.mr.id, note }), 'Requested from the main store.')}>
+            Request from main store
           </Button>
         </div>
       )}
@@ -417,5 +456,31 @@ export function StockAdjustForm() {
         </Button>
       </div>
     </details>
+  );
+}
+
+/** Under a requested line: how much the production store and the main store hold of it. */
+function StockHere({ item, unit, qty, items }: { item: string; unit: string; qty: number; items: StoreItem[] }) {
+  if (!item.trim() || !items.length) return null;
+  const key = itemKey(item, unit);
+  const at = (store: StoreItem['store']) => items.filter((x) => x.store === store && itemKey(x.name, x.unit) === key).reduce((t, x) => t + x.available, 0);
+  const prod = at('production');
+  const main = at('main');
+  const hasMain = items.some((x) => x.store === 'main');
+  const tone = (v: number) => (v >= qty && qty > 0 ? 'ok' : v > 0 ? 'part' : 'none');
+  return (
+    <div className="o-stockhere" aria-label={`Stock of ${item}`}>
+      <span className={`o-stockhere-pill ${tone(prod)}`}>
+        <span className="o-imp-store production">Production store</span> {fmtQty(prod)} {unit}
+      </span>
+      {hasMain && (
+        <span className={`o-stockhere-pill ${tone(main)}`}>
+          <span className="o-imp-store main">Main store</span> {fmtQty(main)} {unit}
+        </span>
+      )}
+      <span className="o-stockhere-note">
+        {qty > 0 && prod >= qty ? 'Issued straight from the production store' : qty > 0 && prod + main >= qty ? 'The rest comes from the main store' : qty > 0 ? 'Not enough in stock: Purchase buys the balance' : ''}
+      </span>
+    </div>
   );
 }

@@ -9,11 +9,12 @@ import type { WoDetail } from '../server';
 import { DrawingsPanel } from './Drawings';
 import { PriorityChip, Progress, StatusChip } from './ui';
 import { useRun } from './useRun';
+import type { StoreItem } from '@orbit/core/stock-bridge';
 import { WoMaterialRequests } from './MaterialsClient';
 import { SupplyPanel, WoSummary } from './Summary';
 
 /** One work order: plan, materials, operations with progress, QC, NCRs, history and the next step for each role. */
-export function WorkOrderView({ d }: { d: WoDetail }) {
+export function WorkOrderView({ d, stockItems = [] }: { d: WoDetail; stockItems?: StoreItem[] }) {
   const w = d.wo;
   // Without the Quality portal there is no QC stage on the track.
   const flow = WO_FLOW.filter((s) => d.qcOn || s !== 'final_qc' || w.status === 'final_qc');
@@ -73,7 +74,7 @@ export function WorkOrderView({ d }: { d: WoDetail }) {
             <MaterialsPanel d={d} />
             <SupplyPanel supply={d.supply} purchaseUsed={d.purchaseUsed} />
             {/* The list is in the panel above; this keeps the "Request material" form. */}
-            <WoMaterialRequests workOrderId={w.id} materials={d.materials} mrs={d.supply.length ? [] : d.mrs} canRequest={d.can.requestMaterial} />
+            <WoMaterialRequests workOrderId={w.id} materials={d.materials} mrs={d.supply.length ? [] : d.mrs} canRequest={d.can.requestMaterial} stockItems={stockItems} />
             <DrawingsPanel workOrderId={w.id} docs={d.drawings} customerDocs={d.customerDocs} canEdit={d.can.drawings} />
             {d.reports.length > 0 && (
               <div className="o-panel flush">

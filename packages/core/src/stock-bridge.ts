@@ -78,10 +78,11 @@ export interface StoreItem {
   unit: string;
   available: number;
   store: 'main' | 'production';
+  location?: string | null;
 }
 
 type MainItems = (tx: Tx, companyId: string) => Promise<StoreItem[]>;
-const items = ((globalThis as Record<symbol, unknown>)[Symbol.for('orbit.store-items.registry')] ??= {}) as { main?: MainItems };
+const items = ((globalThis as Record<symbol, unknown>)[Symbol.for('orbit.store-items.registry')] ??= {}) as { main?: MainItems; production?: MainItems };
 
 /** Purchase registers how production can see what is in the main store. */
 export function serveMainStoreItems(fn: MainItems) {
@@ -93,6 +94,21 @@ export async function mainStoreItems(tx: Tx, companyId: string): Promise<StoreIt
   if (!items.main || !(await portalOn(tx, companyId, 'procurement'))) return [];
   try {
     return await items.main(tx, companyId);
+  } catch {
+    return [];
+  }
+}
+
+/** Production registers how Purchase can show what is in the production store. */
+export function serveProductionStoreItems(fn: MainItems) {
+  items.production = fn;
+}
+
+/** What is in the production store (empty when the company has no Production portal). */
+export async function productionStoreItems(tx: Tx, companyId: string): Promise<StoreItem[]> {
+  if (!items.production || !(await portalOn(tx, companyId, 'production'))) return [];
+  try {
+    return await items.production(tx, companyId);
   } catch {
     return [];
   }

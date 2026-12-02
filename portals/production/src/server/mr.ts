@@ -2,6 +2,8 @@ import { and, count, desc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import type { ActionContext, SessionContext } from '@orbit/core';
 import { assertNotHeld, processThread } from '@orbit/core/holds';
+import { mainStoreItems } from '@orbit/core/stock-bridge';
+import { itemKey } from '@orbit/core/stock-import';
 import { deliverToProduction, purchaseOn, purchaseStatus, raisePurchase, type SupplyUpdate } from '@orbit/core/supply';
 import { prodIssues, prodMaterials, prodMatRequests, prodReceipts, prodWorkOrders, type MrLine, type MrStatus, type Tx } from '@orbit/db';
 import { fmtQty, MR_STATUS } from '../config';
@@ -109,6 +111,52 @@ export async function askPurchase(tx: Tx, ctx: ActionContext, raw: z.input<typeo
   return { status: 'engineer' as const };
 }
 
+
+/** Raises the purchase request for the lines still to come (toBuy), in Purchase's order. */
+async function sendToPurchase(tx: Tx, ctx: ActionContext, mr: Mr, lines: MrLine[], wo: typeof prodWorkOrders.$inferSelect, note: string | null) {
+  const idx = buyIndex(lines);
+  return raisePurchase(tx, ctx, {
+    source: 'production',
+    sourceId: mr.id,
+    sourceRef: mr.number,
+    workOrder: wo.number,
+    title: `${wo.number} ${wo.title}: material for production`.slice(0, 200),
+    project: (wo.customer || wo.title).slice(0, 200),
+    needBy: wo.due ?? today(),
+    priority: wo.priority === 'urgent' ? 'Urgent' : 'Normal',
+    salesOrderId: projectOfWo(wo),
+    note,
+    lines: idx.map((i) => ({ description: lines[i].item, qty: lines[i].toBuy, unit: lines[i].unit })),
+  });
+}
+
+/** What the main store (Purchase) has free, per item name and unit. Empty without Purchase. */
+async function mainStock(tx: Tx, companyId: string) {
+  const map = new Map((await mainStoreItems(tx, companyId)).map((i) => [itemKey(i.name, i.unit), i.available]));
+  return (item: string, unit: string) => map.get(itemKey(item, unit)) ?? 0;
+}
+
+/**
+ * Everything still to issue is in the main store: the production store keeper sends the request
+ * straight to Purchase to issue from there (no buying, so no engineer / manager approval).
+ */
+export async function askMainStore(tx: Tx, ctx: ActionContext, raw: z.input<typeof askInput>) {
+  const v = askInput.parse(raw);
+  requireRole(await myRole(tx, ctx), 'store', 'manager');
+  const mr = await lockMr(tx, ctx, v.id);
+  if (mr.status !== 'store') throw new Error(`${mr.number} is ${MR_STATUS[mr.status].label.toLowerCase()}`);
+  const lines = mr.lines.map((l) => ({ ...l, toBuy: left(l) }));
+  if (!lines.some((l) => l.toBuy > 0)) throw new Error('Everything has been issued already');
+  const main = await mainStock(tx, ctx.companyId);
+  const short = lines.filter((l) => l.toBuy > 0 && main(l.item, l.unit) < l.toBuy - 1e-9);
+  if (short.length) throw new Error(`Not enough in the main store: ${short.map((l) => `${l.item} (${fmtQty(main(l.item, l.unit))} of ${fmtQty(l.toBuy)} ${l.unit})`).join(', ')}. Use "Request balance from Purchase" instead.`);
+  const wo = await lockWo(tx, ctx, mr.workOrderId);
+  const p = await sendToPurchase(tx, ctx, mr, lines, wo, ['Issue from the main store', mr.note, v.note].filter(Boolean).join(' · '));
+  await save(tx, mr.id, { lines, status: 'purchase', returnNote: null, purchaseId: p.id, purchaseRef: p.number });
+  await logEvent(tx, ctx, wo.id, `${mr.number}: requested from the main store as ${p.number}: ${lines.filter((l) => l.toBuy > 0).map((l) => `${l.item} ${fmtQty(l.toBuy)} ${l.unit}`).join(', ')}`, 'production.mr.main');
+  return { status: 'purchase' as const, purchase: p.number };
+}
+
 // ---------- approvals ----------
 
 const decideInput = z.object({ id: z.uuid(), approve: z.boolean(), note: z.string().trim().max(1000).optional() });
@@ -133,20 +181,7 @@ export async function decideMr(tx: Tx, ctx: ActionContext, raw: z.input<typeof d
     await logEvent(tx, ctx, wo.id, `${mr.number}: approved by the production engineer${v.note ? ` (${v.note})` : ''}`, 'production.mr.approve');
     return { status: 'manager' as const };
   }
-  const idx = buyIndex(mr.lines);
-  const p = await raisePurchase(tx, ctx, {
-    source: 'production',
-    sourceId: mr.id,
-    sourceRef: mr.number,
-    workOrder: wo.number,
-    title: `${wo.number} ${wo.title}: material for production`.slice(0, 200),
-    project: (wo.customer || wo.title).slice(0, 200),
-    needBy: wo.due ?? today(),
-    priority: wo.priority === 'urgent' ? 'Urgent' : 'Normal',
-    salesOrderId: projectOfWo(wo),
-    note: [mr.note, v.note].filter(Boolean).join(' · ') || null,
-    lines: idx.map((i) => ({ description: mr.lines[i].item, qty: mr.lines[i].toBuy, unit: mr.lines[i].unit })),
-  });
+  const p = await sendToPurchase(tx, ctx, mr, mr.lines, wo, [mr.note, v.note].filter(Boolean).join(' · ') || null);
   await save(tx, mr.id, { status: 'purchase', managerId: ctx.membershipId, managerAt: new Date(), purchaseId: p.id, purchaseRef: p.number });
   await logEvent(tx, ctx, wo.id, `${mr.number}: approved by the production manager and sent to Purchase as ${p.number}`, 'production.mr.approve');
   return { status: 'purchase' as const, purchase: p.number };
@@ -299,6 +334,7 @@ export async function mrDetail(tx: Tx, ctx: SessionContext, id: string) {
   if ((await hiddenIds(tx, ctx)).has(m.id)) return null; // another team's project
   const [wo] = await tx.select().from(prodWorkOrders).where(eq(prodWorkOrders.id, m.workOrderId));
   const avail = await availability(tx, ctx.companyId);
+  const main = await mainStock(tx, ctx.companyId);
   const people = await peopleById(tx, [m.requestedBy, m.engineerId, m.managerId]);
   const purchase = m.purchaseId ? await purchaseStatus(tx, ctx.companyId, m.purchaseId) : null;
   const receipts = await tx.select().from(prodReceipts).where(eq(prodReceipts.mrId, m.id)).orderBy(desc(prodReceipts.createdAt));
@@ -318,7 +354,7 @@ export async function mrDetail(tx: Tx, ctx: SessionContext, id: string) {
       at: m.createdAt.toISOString(),
     },
     wo: { id: wo.id, number: wo.number, title: wo.title, status: wo.status },
-    lines: m.lines.map((l) => ({ ...l, left: left(l), available: avail(l.item, l.unit) })),
+    lines: m.lines.map((l) => ({ ...l, left: left(l), available: avail(l.item, l.unit), inMain: main(l.item, l.unit) })),
     /** Lines Purchase is supplying, in Purchase's order (for recording a delivery). */
     buyLines: idx.map((i) => ({ item: m.lines[i].item, unit: m.lines[i].unit, toBuy: m.lines[i].toBuy, received: m.lines[i].received })),
     purchase,
@@ -330,6 +366,8 @@ export async function mrDetail(tx: Tx, ctx: SessionContext, id: string) {
       // While Purchase is still buying, whatever has already arrived can be issued.
       issue: (m.status === 'store' || m.status === 'ready' || (m.status === 'purchase' && m.lines.some((l) => l.received > 0 && l.issued < l.qty - 1e-9))) && hasRole(me, 'store', 'manager'),
       ask: m.status === 'store' && hasRole(me, 'store', 'manager'),
+      // The production store is short and the main store has all that is still to issue: ask it from there, without buying approvals.
+      fromMain: m.status === 'store' && hasRole(me, 'store', 'manager') && m.lines.some((l) => left(l) > avail(l.item, l.unit) + 1e-9) && m.lines.every((l) => left(l) <= 1e-9 || main(l.item, l.unit) >= left(l) - 1e-9),
       approve: (m.status === 'engineer' && hasRole(me, 'engineer')) || (m.status === 'manager' && hasRole(me, 'manager')),
       deliver: m.status === 'purchase' && !!purchase?.receiving && hasRole(me, 'store', 'manager'),
       cancel: ['store', 'engineer', 'manager'].includes(m.status) && (m.requestedBy === ctx.membershipId || hasRole(me, 'manager')),

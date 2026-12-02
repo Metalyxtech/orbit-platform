@@ -234,9 +234,13 @@ const EditWo: Screen = async ({ searchParams }) => {
 
 const Order: Screen = async ({ searchParams }) => {
   const id = one(searchParams.id) ?? '';
-  const d = isId(id) ? await query((tx, ctx) => workorders.workOrderDetail(tx, ctx, id)) : null;
+  const d = isId(id) ? await query(async (tx, ctx) => {
+    const detail = await workorders.workOrderDetail(tx, ctx, id);
+    // What the stores hold, shown next to each line when material is requested.
+    return detail ? { detail, stockItems: detail.can.requestMaterial ? await stock.storeItems(tx, ctx) : [] } : null;
+  }) : null;
   if (!d) return <Message title="Work order not found." />;
-  return <WorkOrderView d={d} />;
+  return <WorkOrderView d={d.detail} stockItems={d.stockItems} />;
 };
 
 const ALL_COLUMNS = [

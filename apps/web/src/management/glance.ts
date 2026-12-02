@@ -9,7 +9,7 @@ import { portalModules } from '../portals';
 
 export type PortalGlance = { portal: string; name: string; unit: string; open: number; late: number; months: number[] };
 
-const COLORS: Record<string, string> = { timesheet: '#2f5d8a', sales: '#e07b39', procurement: '#3a9a6b', production: '#8b5fbf', quality: '#c94f6d' };
+const COLORS: Record<string, string> = { timesheet: '#2f5d8a', sales: '#e07b39', procurement: '#3a9a6b', production: '#8b5fbf', quality: '#c94f6d', hr: '#1f8a8a' };
 export const portalColor = (p: string) => COLORS[p] ?? '#9aa3ab';
 
 const day = () => new Date().toISOString().slice(0, 10);

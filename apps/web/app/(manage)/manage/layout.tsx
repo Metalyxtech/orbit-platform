@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { getSession, query } from '@orbit/core/next';
 import { approvals } from '@orbit/portal-timesheet/server';
-import { NotificationCenter, SideFoot, SideMenu } from '@orbit/ui';
+import { NotificationCenter, SideFoot, WorkspaceMenu } from '@orbit/ui';
 import { BillingBanner } from '@/billing/BillingBanner';
 import { SubscriptionGate } from '@/billing/lock';
 import { unreadCount } from '@/messages';
@@ -10,7 +10,7 @@ import { accessiblePortals } from '@/portal-access';
 import { portalRolesFor, queueCounts } from '@/portal-role';
 import { BRAND } from '@/portals';
 import { workspaceFor } from '@/management/workspaces';
-import { manageNavSections } from './nav-groups';
+import { workspaceModules } from '@/workspace-menu';
 import { CompanySwitcher } from '@/CompanySwitcher';
 import { requireAgreement } from '@/legal/gate';
 import { projectDocsOn } from '@/project-docs';
@@ -52,7 +52,7 @@ export default async function ManageLayout({ children }: { children: ReactNode }
           <NotificationCenter />
         </div>
         {canSearch(ctx) && <GlobalSearch />}
-        <SideMenu sections={manageNavSections(ctx, ws, d.portals, d)} />
+        <WorkspaceMenu modules={workspaceModules(ctx, ws, d.portals, d)} />
         <SideFoot name={ctx.name} title={ctx.title ?? (ctx.role === 'management' ? 'Management' : 'Company admin')}>
           <CompanySwitcher companies={s.companies} current={ctx.companyId} />
         </SideFoot>

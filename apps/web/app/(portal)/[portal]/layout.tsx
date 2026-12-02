@@ -2,13 +2,14 @@ import { notFound, redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { langInfo } from '@orbit/core/i18n';
 import { currentLanguage, getSession, query } from '@orbit/core/next';
-import { AppShell, LanguageProvider } from '@orbit/ui';
+import { AppShell, LanguageProvider, WorkspaceMenu } from '@orbit/ui';
+import { approvals } from '@orbit/portal-timesheet/server';
+import { canControl, heldCount } from '@orbit/core/holds';
 import { BillingBanner } from '@/billing/BillingBanner';
 import { SubscriptionGate } from '@/billing/lock';
 import { unreadCount } from '@/messages';
 import { isManager, workspaceFor } from '@/management/workspaces';
 import { accessiblePortals } from '@/portal-access';
-import { companyAdminItems } from '@/company-admin-nav';
 import { portalNavItems } from '@/portal-nav';
 import { portalRolesFor, queueCounts } from '@/portal-role';
 import { BRAND, portalModules } from '@/portals';
@@ -17,7 +18,8 @@ import { navLabel } from '@/i18n/nav';
 import { canSearch } from '@/activity/access';
 import { GlobalSearch } from '@/activity/GlobalSearch';
 import { requireAgreement } from '@/legal/gate';
-import { PROJECT_DOCS_HREF, projectDocsOn } from '@/project-docs';
+import { projectDocsOn } from '@/project-docs';
+import { workspaceModules } from '@/workspace-menu';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,35 +37,36 @@ export default async function PortalLayout({ children, params }: { children: Rea
   if (!mod) notFound();
   await requireAgreement(await getSession());
 
-  const { ctx, enabled, waiting, unread, roles, docs } = await query(async (tx, ctx) => ({
-    ctx,
-    enabled: await accessiblePortals(tx, ctx),
-    waiting: (await queueCounts(tx, ctx, [portal]))[portal],
-    unread: await unreadCount(tx, ctx),
-    roles: await portalRolesFor(tx, ctx, Object.keys(portalModules)),
-    docs: portal !== 'sales' && (await projectDocsOn(tx, ctx)),
-  }));
+  const { ctx, enabled, waiting, unread, roles, docs, badges, myApprovals, held } = await query(async (tx, ctx) => {
+    const enabled = await accessiblePortals(tx, ctx);
+    // Waiting counts for every portal: the sidebar's portal tiles show which one needs attention.
+    const badges = await queueCounts(tx, ctx, enabled.filter((p) => portalModules[p]));
+    return {
+      ctx,
+      enabled,
+      badges,
+      waiting: badges[portal] ?? 0,
+      unread: await unreadCount(tx, ctx),
+      roles: await portalRolesFor(tx, ctx, Object.keys(portalModules)),
+      docs: await projectDocsOn(tx, ctx),
+      myApprovals: isManager(ctx) ? await approvals.countMine(tx, ctx) : 0,
+      held: canControl(ctx) ? await heldCount(tx, ctx.companyId) : 0,
+    };
+  });
   const portalRole = roles[portal];
   if (!enabled.includes(portal)) redirect('/');
   const session = await getSession();
   const companies = session.state === 'ok' ? session.companies : [];
 
   const nav = portalNavItems(portal, ctx, { approvals: waiting }, portalRole);
-  // Management and admins get a way back to the Management workspace from any portal.
-  if (isManager(ctx)) {
-    nav.unshift({ href: workspaceFor(ctx).modules[portal] ? `/manage/${portal}` : '/manage', label: 'Management view', section: 'main', badge: undefined });
-  }
-  // Customer project documents from Sales, readable from every other portal.
-  if (docs) nav.push({ href: PROJECT_DOCS_HREF, label: 'Project documents', section: 'main', badge: undefined });
-  nav.push({ href: '/manage/messages', label: 'Messages', section: 'main', badge: unread || undefined });
-  // One Company admin menu (company pages and every portal's settings), the same in every portal.
-  const adminNav = companyAdminItems(ctx, enabled, roles).map((n) => ({ ...n, section: 'admin' as const, badge: undefined }));
   // The footer shows who the person is in this portal (e.g. "Estimator · Sales"), not their job title elsewhere.
   const roleHere = mod.manifest.portalRoles?.find((r) => r.id === portalRole)?.label ?? COMPANY_ROLE[ctx.role] ?? ctx.role;
   // Menu labels in the person's language (admin settings stay in English).
   const language = await currentLanguage();
   const tr = navLabel(language.lang);
-  const shellNav = [...nav.filter((n) => n.section !== 'admin').map((n) => ({ ...n, label: tr(n.label), menu: n.menu ? tr(n.menu) : undefined })), ...adminNav];
+  const shellNav = nav.filter((n) => n.section !== 'admin').map((n) => ({ ...n, label: tr(n.label), menu: n.menu ? tr(n.menu) : undefined }));
+  // The same sidebar as the Management workspace: Home and portal tiles, the picked one's menu below.
+  const modules = workspaceModules(ctx, workspaceFor(ctx), enabled, { waiting: myApprovals, unread, badges, roles, projectDocs: docs, held }, tr);
 
   return (
     <AppShell
@@ -81,6 +84,7 @@ export default async function PortalLayout({ children, params }: { children: Rea
       languageLabel={tr('Language')}
       onLanguage={setMyLanguageAction}
       search={canSearch(ctx) ? <GlobalSearch /> : undefined}
+      menu={<WorkspaceMenu modules={modules} />}
     >
       <BillingBanner role={ctx.role} />
       {ctx.companyStage === 'sandbox' && (

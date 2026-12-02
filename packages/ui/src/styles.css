@@ -1577,3 +1577,17 @@ p { margin: 0 0 12px; }
 .o-imp-sum .steel b { color: var(--steel-dark); }
 .o-table tr.o-imp-bad td { background: var(--bad-tint); }
 @media (max-width: 700px) { .o-imp-steps { grid-template-columns: 1fr; } }
+
+/* Workspace switcher (WorkspaceMenu): Home and each portal as tiles at the top of the sidebar. */
+.o-ws { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; margin: 2px 12px 6px; padding: 4px; background: var(--graphite-2); border: 1px solid var(--graphite-3); border-radius: calc(var(--radius) + 2px); }
+.o-ws-tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; padding: 8px 2px 6px; font: inherit; font-size: 11px; line-height: 1.2; font-weight: 500; color: #b9c1c8; background: transparent; border: 0; border-radius: var(--radius); cursor: pointer; text-align: center; transition: background-color 0.12s, color 0.12s; }
+.o-ws-tile span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.o-ws-tile svg { flex: none; opacity: 0.8; }
+.o-ws-tile:hover { background: var(--graphite-3); color: #fff; }
+.o-ws-tile.on { background: var(--steel); color: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 0.25); }
+.o-ws-tile.on svg { opacity: 1; }
+.o-ws-tile.here:not(.on)::after { content: ''; position: absolute; left: 30%; right: 30%; bottom: 2px; height: 2px; border-radius: 2px; background: var(--hivis); }
+.o-ws-dot { position: absolute; top: 5px; right: 8px; width: 7px; height: 7px; border-radius: 50%; background: var(--hivis); box-shadow: 0 0 0 2px var(--graphite-2); }
+.o-ws-open { display: flex; align-items: center; justify-content: space-between; margin: 0 12px 4px; padding: 7px 10px; font-size: 12.5px; color: #cfe0f1; background: rgb(40 90 140 / 0.25); border: 1px dashed #3d6a96; border-radius: var(--radius); text-decoration: none; }
+.o-ws-open:hover { background: rgb(40 90 140 / 0.4); color: #fff; }
+@media (prefers-reduced-motion: reduce) { .o-ws-tile { transition: none; } }

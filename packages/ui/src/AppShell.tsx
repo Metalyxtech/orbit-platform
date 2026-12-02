@@ -35,6 +35,8 @@ export interface AppShellProps {
   onLanguage?: (code: string) => Promise<unknown>;
   /** Shown under the company name, e.g. the search for the GM and managers. */
   search?: ReactNode;
+  /** The sidebar menu (e.g. WorkspaceMenu). Left out: the portal switcher and this portal's menu from `nav`. */
+  menu?: ReactNode;
   children: ReactNode;
 }
 
@@ -59,27 +61,31 @@ export function AppShell(props: AppShellProps) {
           <NotificationCenter />
         </div>
         {props.search}
-        {props.portals.length > 1 && (
-          <div className="o-switch">
-            <select
-              aria-label="Switch portal"
-              value={props.portals.find((p) => p.name === props.portalName)?.id ?? ''}
-              onChange={(e) => router.push(`/${e.target.value}`)}
-            >
-              {props.portals.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </div>
+        {props.menu ?? (
+          <>
+            {props.portals.length > 1 && (
+              <div className="o-switch">
+                <select
+                  aria-label="Switch portal"
+                  value={props.portals.find((p) => p.name === props.portalName)?.id ?? ''}
+                  onChange={(e) => router.push(`/${e.target.value}`)}
+                >
+                  {props.portals.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <SideMenu
+              sections={[
+                { title: props.portals.length > 1 ? undefined : props.portalName, entries: toEntries(main) },
+                ...adminSections(admin),
+              ]}
+            />
+          </>
         )}
-        <SideMenu
-          sections={[
-            { title: props.portals.length > 1 ? undefined : props.portalName, entries: toEntries(main) },
-            ...adminSections(admin),
-          ]}
-        />
         <SideFoot name={props.user.name} title={props.user.title} signOutAction={props.signOutHref}>
           {props.languages && props.languages.length > 1 && props.onLanguage && (
             <label className="o-lang-switch">

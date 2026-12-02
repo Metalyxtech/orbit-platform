@@ -1,0 +1,77 @@
+import type { SessionContext } from '@orbit/core';
+import type { MenuEntry, MenuSection, WorkspaceModule } from '@orbit/ui';
+import { companyAdminItems } from '@/company-admin-nav';
+import type { Workspace } from '@/management/types';
+import { portalNavItems } from '@/portal-nav';
+import { portalModules } from '@/portals';
+import { PROJECT_DOCS_HREF } from '@/project-docs';
+
+// The sidebar for everyone, in the Management workspace and inside every portal alike:
+//   tiles at the top: Home, then one per portal the person can open;
+//   below: the picked tile's menu, grouped under headings (no drop-downs to open).
+// Home holds the common pages (overview, approvals, messages, control, projects, company admin);
+// a portal holds its insights, its pages grouped by its own menus, and its settings for admins.
+
+export type WorkspaceCounts = {
+  waiting: number;
+  unread: number;
+  badges: Record<string, number>;
+  roles: Record<string, string | null>;
+  projectDocs?: boolean;
+  held?: number;
+};
+
+const PORTAL_ICON: Record<string, string> = { timesheet: 'calendar', procurement: 'cart', sales: 'trend', production: 'wrench', quality: 'badge', hr: 'team' };
+
+const section = (title: string | undefined, entries: (MenuEntry | false | undefined)[]): MenuSection => ({ title, entries: entries.filter(Boolean) as MenuEntry[] });
+
+export function workspaceModules(ctx: SessionContext, ws: Workspace, portals: string[], c: WorkspaceCounts, tr: (label: string) => string = (l) => l): WorkspaceModule[] {
+  const open = portals.filter((p) => portalModules[p]);
+  const manager = ws.roles.includes(ctx.role);
+  const control = ctx.role === 'management' || ctx.role === 'company_admin';
+  const admin = companyAdminItems(ctx, open, c.roles);
+  const docs = c.projectDocs ? { href: PROJECT_DOCS_HREF, label: tr('Project documents') } : false;
+
+  const home: WorkspaceModule = {
+    id: 'home',
+    label: tr('Home'),
+    icon: 'grid',
+    href: manager ? '/manage' : '/manage/messages',
+    match: ['/manage'],
+    sections: [
+      section(tr('Today'), [
+        manager && { href: '/manage', label: tr('Overview') },
+        manager && { href: '/manage/approvals', label: tr('My approvals'), badge: c.waiting },
+        { href: '/manage/messages', label: tr('Messages'), badge: c.unread },
+      ]),
+      section(tr('Control'), [
+        control && { href: '/manage/control', label: tr('Process control'), badge: c.held },
+        // Management reads the change history here; company admins find it under Company admin.
+        ctx.role === 'management' && { href: '/manage/company/history', label: tr('Change history') },
+      ]),
+      section(tr('Projects'), [control && { href: '/manage/teams', label: tr('Project teams') }, docs]),
+      section('Company admin', admin.filter((n) => n.group === 'Company').map((n) => ({ href: n.href, label: n.label }))),
+    ].filter((s) => s.entries.length),
+  };
+
+  const tiles = open.map((p): WorkspaceModule => {
+    const name = portalModules[p].manifest.name;
+    const items = portalNavItems(p, ctx, { approvals: c.badges[p] }, c.roles[p]).filter((n) => n.section === 'main');
+    // Pages outside a drop-down first, then one heading per drop-down of the portal's menu.
+    const menus = [...new Set(items.map((n) => n.menu).filter((m): m is string => !!m))];
+    const link = (n: (typeof items)[number]) => ({ href: n.href, label: tr(n.label), badge: n.badge });
+    return {
+      id: p,
+      label: tr(name),
+      icon: PORTAL_ICON[p] ?? 'puzzle',
+      href: manager && ws.modules[p] ? `/manage/${p}` : `/${p}`,
+      match: [`/${p}`, `/manage/${p}`],
+      sections: [
+        section(tr(name), [manager && !!ws.modules[p] && { href: `/manage/${p}`, label: tr('Insights and charts') }, ...items.filter((n) => !n.menu).map(link)]),
+        ...menus.map((m) => section(tr(m), items.filter((n) => n.menu === m).map(link))),
+        section('Settings', admin.filter((n) => n.group === name).map((n) => ({ href: n.href, label: n.label }))),
+      ].filter((s) => s.entries.length),
+    };
+  });
+  return [home, ...tiles];
+}

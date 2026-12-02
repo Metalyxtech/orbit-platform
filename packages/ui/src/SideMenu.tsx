@@ -16,7 +16,7 @@ const iconOf = (e: MenuEntry) => (isIconName(e.icon) ? e.icon : menuIcon(e.label
  * you are on opens by itself; others open on click and are remembered on this device.
  * Long menus (company admins) also get a box to find a page by name; "/" jumps to it.
  */
-export function SideMenu({ sections }: { sections: MenuSection[] }) {
+export function SideMenu({ sections, findIn }: { sections: MenuSection[]; /** What "Find a page" searches (default: the sections shown). */ findIn?: MenuSection[] }) {
   const path = usePathname();
   const router = useRouter();
   const box = useRef<HTMLInputElement>(null);
@@ -24,14 +24,14 @@ export function SideMenu({ sections }: { sections: MenuSection[] }) {
   // Every page with where it sits, for the active state and for searching.
   const all = useMemo(
     () =>
-      sections.flatMap((s) =>
+      (findIn ?? sections).flatMap((s) =>
         s.entries.flatMap((e) =>
           isMenu(e)
             ? e.items.map((i) => ({ ...i, where: [s.title, e.label].filter(Boolean).join(' · '), text: `${i.label} ${e.label}`.toLowerCase(), icon: iconOf(e) }))
             : [{ ...e, where: s.title ?? '', text: e.label.toLowerCase(), icon: iconOf(e) }],
         ),
       ),
-    [sections],
+    [sections, findIn],
   );
   // The longest matching link wins, so /timesheet/history does not also light up /timesheet.
   const active = all

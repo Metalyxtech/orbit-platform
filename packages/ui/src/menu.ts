@@ -36,3 +36,10 @@ export function adminSections<T extends MenuLink & { group?: string }>(items: T[
     { title: 'Portal settings', entries: toEntries(portals.map((n) => ({ href: n.href, label: n.label, badge: n.badge, menu: n.group }))) },
   ];
 }
+
+/**
+ * One tile of the sidebar's workspace switcher: Home (common pages) or a portal. Picking it shows
+ * its own menu below. `match` lists the path prefixes that belong to it, so the tile of the page
+ * you are on is picked by itself.
+ */
+export type WorkspaceModule = { id: string; label: string; icon?: string; href: string; match: string[]; sections: MenuSection[] };

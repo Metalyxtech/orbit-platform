@@ -17,7 +17,8 @@ if (localS3) {
 // scripts, so script-src keeps 'unsafe-inline'; moving to nonces needs a middleware and is the
 // next hardening step. Razorpay Checkout is the one third party: its script, frame and API.
 // S3 is allowed for uploads only (connect-src).
-// form-action lists WorkOS because the sign-out form is redirected to its logout URL.
+// form-action lists WorkOS because the sign-out form is redirected to its logout URL, and AuthKit's
+// hosted pages (*.authkit.app) so a redirect through WorkOS to its sign-in page is never blocked.
 const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline' https://checkout.razorpay.com${dev ? " 'unsafe-eval'" : ''}`,
@@ -30,7 +31,7 @@ const csp = [
   "manifest-src 'self'",
   "object-src 'none'",
   "base-uri 'self'",
-  "form-action 'self' https://api.workos.com",
+  "form-action 'self' https://api.workos.com https://*.authkit.app",
   "frame-ancestors 'none'",
   ...(dev ? [] : ['upgrade-insecure-requests']),
 ].join('; ');

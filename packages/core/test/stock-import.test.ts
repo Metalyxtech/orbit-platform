@@ -48,7 +48,7 @@ describe('opening stock import', () => {
         line: 5,
         messages: ['Item name is empty', 'Opening quantity is not a number', 'Store must be "Main store" or "Production store"'],
       },
-      { line: 6, messages: ['Same item as row 2'] },
+      { line: 6, messages: ['Item code MS-PL-10 is already on row 2'] },
     ]);
   });
 });
@@ -65,5 +65,19 @@ describe('CSV files', () => {
       ['Name', 'Unit', 'Qty'],
       ['Plate', 'kg', '1250,5'],
     ]);
+  });
+});
+
+describe('duplicates', () => {
+  it('catches the same item with different codes or capitals, per store', async () => {
+    const { duplicateProblems } = await import('../src/stock-import');
+    const rows = [
+      { line: 2, code: 'WR-315', name: 'Welding rod E6013 3.15 mm', unit: 'box', store: 'production' as const },
+      { line: 3, code: 'WR-32', name: 'welding rod  E6013 3.15 mm', unit: 'Boxes', store: 'production' as const },
+      { line: 4, code: 'WR-40', name: 'Welding rod E6013 3.15 mm', unit: 'box', store: 'main' as const },
+    ];
+    const p = duplicateProblems(rows);
+    expect(p.map((x) => x.line)).toEqual([3]);
+    expect(p[0].messages[0]).toMatch(/^Same item as row 2/);
   });
 });

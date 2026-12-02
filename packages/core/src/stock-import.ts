@@ -216,7 +216,6 @@ export function readStockRows(sheet: unknown[][], mapping: Partial<Record<StockF
     const s = v === undefined || v === null ? '' : String(v).trim();
     return s ? s.slice(0, max) : null;
   };
-  const seen = new Map<string, number>();
   const body = sheet.slice(1);
   if (body.length > MAX_IMPORT_ROWS)
     problems.push({
@@ -241,12 +240,6 @@ export function readStockRows(sheet: unknown[][], mapping: Partial<Record<StockF
     if (cell(r, 'unitCost') !== undefined && String(cell(r, 'unitCost') ?? '').trim() !== '' && (unitCost === null || unitCost < 0)) msgs.push('Unit cost is not a valid amount');
     if (store === null) msgs.push('Store must be "Main store" or "Production store"');
     const unit = normaliseUnit(unitRaw);
-    const dupKey = code ? `code:${code}` : `name:${(name ?? '').toLowerCase()}|${unit.toLowerCase()}|${store}`;
-    if (name && unitRaw) {
-      const first = seen.get(dupKey);
-      if (first) msgs.push(`Same item as row ${first}`);
-      else seen.set(dupKey, line);
-    }
     if (msgs.length) problems.push({ line, messages: msgs });
     else
       rows.push({
@@ -262,7 +255,43 @@ export function readStockRows(sheet: unknown[][], mapping: Partial<Record<StockF
         store: store ?? 'main',
       });
   });
+  // The same item twice is never booked: the second row would overwrite the first (or clash in the store).
+  const dups = duplicateProblems(rows);
+  if (dups.length) {
+    const bad = new Set(dups.map((d) => d.line));
+    problems.push(...dups);
+    problems.sort((a, b) => a.line - b.line);
+    return { rows: rows.filter((r) => !bad.has(r.line)), problems };
+  }
   return { rows, problems };
+}
+
+/** A store's key for an item: its name and unit, spelled any way ("Welding Rod", "welding rod "). */
+export const itemKey = (name: string, unit: string) => `${name.trim().replace(/\s+/g, ' ').toLowerCase()}|${normaliseUnit(unit).toLowerCase()}`;
+
+/**
+ * Rows that repeat an earlier row: the same item code, or the same name and unit in the same store
+ * (even with different codes, or written in other capitals). The first row is kept.
+ */
+export function duplicateProblems(rows: Pick<StockImportRow, 'line' | 'code' | 'name' | 'unit' | 'store'>[]): StockImportProblem[] {
+  const byCode = new Map<string, number>();
+  const byName = new Map<string, number>();
+  const out: StockImportProblem[] = [];
+  for (const r of rows) {
+    const msgs: string[] = [];
+    const code = r.code?.trim().toUpperCase();
+    const name = `${r.store}|${itemKey(r.name, r.unit)}`;
+    const sameCode = code ? byCode.get(code) : undefined;
+    const sameName = byName.get(name);
+    if (sameCode) msgs.push(`Item code ${code} is already on row ${sameCode}`);
+    else if (sameName) msgs.push(`Same item as row ${sameName} (${r.name.trim()}, ${normaliseUnit(r.unit)}${r.store === 'production' ? ', production store' : ''}). Keep one row and add the quantities`);
+    if (msgs.length) out.push({ line: r.line, messages: msgs });
+    else {
+      if (code) byCode.set(code, r.line);
+      byName.set(name, r.line);
+    }
+  }
+  return out;
 }
 
 /** What an import did (or would do), shown before anything is saved and after. */

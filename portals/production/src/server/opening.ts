@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, like, ne, sql } from 'drizzle-orm';
 import { audit, type ActionContext, type SessionContext } from '@orbit/core';
 import { importRowsInput, portalOn, type OpeningAction, type OpeningLine } from '@orbit/core/stock-bridge';
-import { importReference, isImportReference, newImportBatch, normaliseUnit, summarise, type StockImportBatch, type StockImportResult } from '@orbit/core/stock-import';
+import { duplicateProblems, importReference, isImportReference, itemKey, newImportBatch, summarise, type StockImportBatch, type StockImportResult } from '@orbit/core/stock-import';
 import { prodStock, prodStockMoves, type Tx } from '@orbit/db';
 import { fmtQty } from '../config';
 import { myRole, peopleById, requireRole } from './shared';
@@ -15,7 +15,7 @@ import { r3 } from './stock';
 // import can be undone until stock moves.
 
 /** Items match on name and unit, with the unit spelled any common way ("Kgs" = "kg"). */
-const key = (name: string, unit: string) => `${name.trim().toLowerCase()}|${normaliseUnit(unit).toLowerCase()}`;
+const key = itemKey;
 const PURCHASE = 'procurement';
 
 const chunks = <T>(list: T[], size = 400) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, i * size + size));
@@ -181,13 +181,11 @@ export async function importOpeningStock(tx: Tx, ctx: ActionContext, input: { ro
   requireRole(await myRole(tx, ctx), 'store', 'manager');
   if (await portalOn(tx, ctx.companyId, PURCHASE))
     throw new Error('Your company uses Purchase: upload opening stock once in Purchase → Stock → Import opening stock, and mark shop-floor rows "Production store".');
-  const rows = importRowsInput.parse(input.rows).map((r) => ({
-    line: r.line,
-    name: r.name,
-    unit: r.unit,
-    qty: r.qty,
-    location: r.location,
-  }));
+  const parsed = importRowsInput.parse(input.rows).map((r) => ({ ...r, store: 'production' as const }));
+  // The same item twice would clash in the store: say which rows, save nothing.
+  const dups = duplicateProblems(parsed);
+  if (dups.length) return { reference: null, added: 0, updated: 0, same: 0, toProduction: 0, value: 0, actions: [], problems: dups };
+  const rows = parsed.map((r) => ({ line: r.line, name: r.name, unit: r.unit, qty: r.qty, location: r.location }));
   const reference = input.dryRun ? null : importReference(newImportBatch());
   const actions = reference ? await openingBook(tx, ctx, rows, reference) : await openingPreview(tx, ctx.companyId, rows);
   const sum = summarise(actions);
@@ -206,7 +204,7 @@ export async function importOpeningStock(tx: Tx, ctx: ActionContext, input: { ro
   return {
     reference,
     ...sum,
-    toProduction: rows.length,
+    toProduction: 0,
     value: 0,
     actions,
     problems: [],

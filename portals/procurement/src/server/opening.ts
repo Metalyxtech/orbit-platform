@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, like, sql } from 'drizzle-orm';
 import { audit, type ActionContext, type SessionContext } from '@orbit/core';
 import { importRowsInput, portalOn, productionOpening, type OpeningAction, type StoreItem } from '@orbit/core/stock-bridge';
-import { importReference, isImportReference, newImportBatch, normaliseUnit, summarise, type StockImportBatch, type StockImportProblem, type StockImportResult } from '@orbit/core/stock-import';
+import { duplicateProblems, importReference, isImportReference, itemKey, newImportBatch, normaliseUnit, summarise, type StockImportBatch, type StockImportProblem, type StockImportResult } from '@orbit/core/stock-import';
 import { procItems, procLines, procMoves, type Tx } from '@orbit/db';
 import { r2, r3 } from '../engine';
 import { myRole, peopleById, requireRole } from './shared';
@@ -15,7 +15,7 @@ import { myRole, peopleById, requireRole } from './shared';
 // line carries the import reference, so the import can be undone until stock moves.
 
 const PRODUCTION = 'production';
-const key = (name: string, unit: string) => `${name.trim().toLowerCase()}|${normaliseUnit(unit).toLowerCase()}`;
+const key = itemKey;
 const chunks = <T>(list: T[], size = 300) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, i * size + size));
 const fmt = (v: number) => String(r3(v));
 
@@ -156,7 +156,10 @@ export async function importOpeningStock(tx: Tx, ctx: ActionContext, input: { ro
 
   const q = tx.select().from(procItems).where(eq(procItems.companyId, ctx.companyId));
   const items = input.dryRun ? await q : await q.for('update');
-  const { steps, problems } = plan(main, items);
+  const planned = plan(main, items);
+  const steps = planned.steps;
+  // Checked again here (the screen checks too): the same code, or the same item twice in one store.
+  const problems = [...duplicateProblems(rows.map((r) => ({ ...r, store: withProduction ? r.store : ('main' as const) }))), ...planned.problems].sort((a, b) => a.line - b.line);
   const value = r2(steps.reduce((s, st) => s + st.row.qty * (st.row.unitCost ?? st.item?.avgCost ?? 0), 0));
   const dry = input.dryRun || problems.length > 0;
   const reference = dry ? null : importReference(newImportBatch());

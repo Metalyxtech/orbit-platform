@@ -4,7 +4,7 @@ import { users } from '@orbit/db';
 import { Icon } from '@orbit/ui';
 import { AuthCard } from '../AuthCard';
 import { EmailSignIn } from '../EmailSignIn';
-import { PortalShowcase } from '../PortalShowcase';
+import { WorkspaceTiles } from '../WorkspaceTiles';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,11 +30,6 @@ function GoogleLogo() {
   );
 }
 
-const TRUST = [
-  { icon: 'lock', title: 'Encrypted sign-in', text: 'Single sign-on; we never see your password' },
-  { icon: 'shield', title: 'Your data, isolated', text: 'Each company is walled off at row level' },
-  { icon: 'file', title: 'Full audit trail', text: 'Every approval and change is recorded' },
-] as const;
 
 export default async function SignIn({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
@@ -48,7 +43,8 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
           <span className="o-auth-dot" aria-hidden /> Secure company workspace
         </>
       }
-      brand={<PortalShowcase />}
+      brand={<WorkspaceTiles />}
+      variant="workspace"
       topLink={
         <>
           New to SteelConnect360? <a href="/auth/login?hint=sign-up">Register your company</a>
@@ -79,29 +75,6 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
       </div>
 
       <EmailSignIn />
-
-      <ul className="o-auth-trust" aria-label="Security">
-        {TRUST.map((t) => (
-          <li key={t.title}>
-            <span className="o-auth-trust-ico">
-              <Icon name={t.icon} size={15} />
-            </span>
-            <span>
-              <strong>{t.title}</strong>
-              {t.text}
-            </span>
-          </li>
-        ))}
-      </ul>
-
-      <a className="o-auth-new" href="#portals">
-        <span className="o-auth-new-tag">New</span>
-        <span>
-          <strong>HR and Timesheet modules</strong>
-          Leave, attendance, crew timesheets and rosters, all linked.
-        </span>
-        <Icon name="right" size={14} />
-      </a>
 
       <p className="o-auth-foot">
         Need access? Ask your company admin to invite you. <a href="/pricing">Plans and pricing</a>

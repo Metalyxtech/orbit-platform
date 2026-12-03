@@ -7,6 +7,7 @@ export function AuthCard({
   brand,
   kicker,
   topLink,
+  variant,
 }: {
   title: string;
   children: ReactNode;
@@ -15,14 +16,16 @@ export function AuthCard({
   kicker?: ReactNode;
   /** Link shown at the top right of the form side (e.g. "New company? Create an account"). */
   topLink?: ReactNode;
+  /** "workspace": the sign-in look (large logo, glass portal tiles on a dark panel). */
+  variant?: 'workspace';
 }) {
   return (
-    <main className={`o-auth${brand ? ' with-brand' : ''}`}>
+    <main className={`o-auth${brand ? ' with-brand' : ''}${variant === 'workspace' ? ' o-auth-ws' : ''}`}>
       <aside className="o-auth-brand">
         <div className="o-brand" style={{ padding: 0 }}>
           <div className="o-brand-mark" aria-hidden />
           <div className="o-brand-name" style={{ fontSize: 17 }}>
-            SteelConnect360
+            SteelConnect<span className="o-brand-360">360</span>
           </div>
         </div>
         {brand ?? (

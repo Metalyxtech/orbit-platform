@@ -29,7 +29,7 @@ export function EmailSignIn() {
         <input id="signin-email" name="email" type="email" required autoComplete="email" inputMode="email" placeholder="you@company.com" />
       </div>
       <button type="submit" className="o-btn primary block o-auth-submit" disabled={busy}>
-        {busy ? 'Opening sign-in…' : 'Continue with email'}
+        {busy ? 'Opening sign-in…' : 'Sign in to workspace'}
         <Icon name="right" size={14} />
       </button>
       <p className="o-auth-help">We will send a one-time code to your inbox, or use the sign-in your company has set up.</p>

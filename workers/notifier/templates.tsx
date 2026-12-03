@@ -95,6 +95,29 @@ const content: Record<EmailTemplate, (p: Props) => Content> = {
     ],
     footer: 'Sent from the SteelConnect360 sign-in page.',
   }),
+  company_register: (p) => ({
+    subject: `New company registration: ${p.company} (${p.email})`,
+    heading: 'A company wants to start on SteelConnect360',
+    lines: [
+      `Company: ${p.company}`,
+      `Contact person: ${p.name || '-'}`,
+      `Email: ${p.email}`,
+      `Phone: ${p.phone}`,
+      `Team size: ${p.size || '-'}`,
+      ...(p.message ? [`Message: ${p.message}`] : []),
+      'Contact them to set up the company and its first admin.',
+    ],
+    footer: 'Sent from "Register your company" on the SteelConnect360 sign-in page.',
+  }),
+  company_register_ack: (p) => ({
+    subject: 'We received your SteelConnect360 registration',
+    heading: `Thank you${p.name ? `, ${p.name}` : ''}`,
+    lines: [
+      `We received the request to register ${p.company} on SteelConnect360.`,
+      'Our team will contact you shortly to set up your company, your portals and your first admin.',
+    ],
+    footer: 'You get this email because this address was used on "Register your company" on SteelConnect360. Reply to this email to talk to our team.',
+  }),
   invoice: (p) => {
     const inv = p.invoice as InvoiceDoc;
     const total = invoiceMoney(inv.total, inv.currency);

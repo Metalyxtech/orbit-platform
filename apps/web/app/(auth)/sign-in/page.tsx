@@ -47,7 +47,10 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
       variant="workspace"
       topLink={
         <>
-          New to SteelConnect360? <a href="/auth/login?hint=sign-up">Register your company</a>
+          New to SteelConnect360?{' '}
+          <a className="o-reg-cta" href="/register-company">
+            Register your company
+          </a>
         </>
       }
     >

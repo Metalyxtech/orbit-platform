@@ -32,6 +32,9 @@ export type EmailTemplate =
   | 'export_ready'
   | 'portal_info'
   | 'portal_info_lead'
+  /** "Register your company": the request to Metalyx, and the thank-you to the person who asked. */
+  | 'company_register'
+  | 'company_register_ack'
   /** A subscription invoice (the full invoice is in props.invoice). */
   | 'invoice';
 
@@ -54,6 +57,8 @@ export interface EventMap {
   'report.export_ready': { exportId: string; email?: EmailIntent };
   /** Someone on the sign-in page asked for portal details (no company yet: companyId is 'platform'). */
   'lead.portal_info': { email?: EmailIntent };
+  /** Someone asked to register their company from the sign-in page (no company yet: companyId is 'platform'). */
+  'lead.company_register': { email?: EmailIntent };
   /** A subscription payment was invoiced; the invoice is emailed to the company. */
   'billing.invoice_issued': { invoiceId: string; email?: EmailIntent };
   'company.purge_requested': { reason: 'sandbox_reset' | 'promote' | 'delete' };

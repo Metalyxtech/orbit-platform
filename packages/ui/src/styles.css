@@ -1807,3 +1807,22 @@ a.o-scard:hover .o-scard-go { color: var(--pc, var(--steel)); transform: transla
   .o-auth-ws .o-auth-card { padding: 24px 20px 20px; border-radius: 14px; }
   .o-auth-ws .o-auth-card h1 { font-size: 28px; }
 }
+
+/* "Register your company": highlighted link on sign-in, and its form. */
+.o-reg-cta { display: inline-flex; align-items: center; margin-left: 6px; padding: 7px 14px; font-weight: 700; color: #fff !important; background: linear-gradient(135deg, #d95f14, #f08a3c); border-radius: 999px; box-shadow: 0 6px 16px -8px rgba(217, 95, 20, 0.8); text-decoration: none !important; transition: transform 0.15s ease, box-shadow 0.15s ease; }
+.o-reg-cta:hover { transform: translateY(-1px); box-shadow: 0 10px 20px -8px rgba(217, 95, 20, 0.9); }
+.o-reg-form { display: flex; flex-direction: column; gap: 12px; }
+.o-reg-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.o-reg-field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ink); min-width: 0; }
+.o-reg-field input, .o-reg-field select, .o-reg-field textarea { font: inherit; font-size: 15px; font-weight: 400; color: var(--ink); padding: 11px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--sheet); min-width: 0; }
+.o-reg-field textarea { resize: vertical; }
+.o-reg-field input:focus, .o-reg-field select:focus, .o-reg-field textarea:focus { outline: none; border-color: var(--steel); box-shadow: var(--ring); }
+.o-reg-field input[aria-invalid='true'] { border-color: var(--hivis); }
+.o-reg-done { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.o-reg-done h2 { margin: 0; font-size: 20px; }
+.o-reg-done p { margin: 0 0 6px; color: var(--ink-2); line-height: 1.55; }
+.o-reg-done-ico { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--ok); color: #fff; }
+@media (max-width: 520px) { .o-reg-row { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .o-reg-cta { transition: none; } }
+/* Anti-spam field: hidden from people, filled only by bots. */
+.o-hp { position: absolute !important; left: -10000px !important; width: 1px !important; height: 1px !important; opacity: 0 !important; pointer-events: none !important; }

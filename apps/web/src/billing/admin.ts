@@ -31,25 +31,45 @@ export async function saveBillingSettings(tx: Tx, companyId: string, raw: z.inpu
 const DAY = 864e5;
 
 /**
- * Gives a company `days` of free use from now, or adds them to a free period that is still
- * running. The free period is stored as days from sign-up, so the new length is worked out
- * from the date it should end on. Returns that date.
+ * Sets the day a company's free period ends, everywhere it is kept: the length in days from sign-up
+ * (company billing settings) and the copy on a checkout that was started. The free period always
+ * ends on a whole number of days from sign-up, so the end is the last such moment on or before
+ * `wanted` (on the chosen date, or already past for "stop now"). Returns the end.
  */
-export async function extendFreePeriod(tx: Tx, companyId: string, days: number) {
-  const add = z.number().int().min(1).max(365).parse(days);
-  const state = await billingStateFor(tx, companyId);
+export async function setFreePeriodEnd(tx: Tx, companyId: string, wanted: Date) {
   const settings = await billingSettings(tx, companyId);
   const [company] = await tx.select({ createdAt: companies.createdAt }).from(companies).where(eq(companies.id, companyId));
   if (!company) throw new Error('Company not found');
   const start = Math.max(company.createdAt.getTime(), new Date(BILLING_LAUNCH).getTime());
-  const from = Math.max(Date.now(), new Date(state.trialEndsAt).getTime());
-  const end = new Date(from + add * DAY);
-  // Whole days from sign-up, rounded down so "+7 days" reads as 7 days left, not 8.
-  const trialDays = Math.min(3650, Math.max(1, Math.floor((end.getTime() - start) / DAY)));
+  const trialDays = Math.min(3650, Math.max(0, Math.floor((wanted.getTime() - start) / DAY)));
+  const end = new Date(start + trialDays * DAY);
   await saveBillingSettings(tx, companyId, { ...settings, trialDays });
   // A checkout that was started keeps its own copy of the trial end: move that too.
   await tx.update(companySubscriptions).set({ trialEndsAt: end, updatedAt: new Date() }).where(and(eq(companySubscriptions.companyId, companyId), isNotNull(companySubscriptions.trialEndsAt)));
   return end;
+}
+
+/** Gives a company `days` more free use: from the current end, or from now if it has already ended. */
+export async function extendFreePeriod(tx: Tx, companyId: string, days: number) {
+  const add = z.number().int().min(1).max(365).parse(days);
+  const state = await billingStateFor(tx, companyId);
+  const from = Math.max(Date.now(), new Date(state.trialEndsAt).getTime());
+  // Half a day of slack so "+7 days" lands on the 7th day, never the 6th.
+  return setFreePeriodEnd(tx, companyId, new Date(from + add * DAY + DAY / 2));
+}
+
+/** The free period ends on this date (YYYY-MM-DD, end of that day in India), today or later. */
+export async function endFreePeriodOn(tx: Tx, companyId: string, date: string) {
+  const d = z.iso.date().parse(date);
+  const wanted = new Date(`${d}T23:59:59+05:30`);
+  if (wanted.getTime() < Date.now()) throw new Error('Choose today or a later date. To stop the free period now, use Stop free period.');
+  if (wanted.getTime() > Date.now() + 3650 * DAY) throw new Error('Choose a date within ten years.');
+  return setFreePeriodEnd(tx, companyId, wanted);
+}
+
+/** Ends the free period now: the company sees "subscription period ended" until a plan is active. */
+export async function stopFreePeriod(tx: Tx, companyId: string) {
+  return setFreePeriodEnd(tx, companyId, new Date());
 }
 
 /** Super Admin has looked at this company's payments: they stop showing as new. */

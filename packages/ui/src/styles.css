@@ -1892,3 +1892,14 @@ a.o-scard:hover .o-scard-go { color: var(--pc, var(--steel)); transform: transla
 .o-rolename-portal[open] > summary::after { transform: rotate(180deg); }
 .o-savebar.idle { background: var(--sheet); color: var(--ink-3); box-shadow: none; border-top: 1px solid var(--line); animation: none; }
 @media (max-width: 767px) { .o-rolename { grid-template-columns: 1fr; gap: 10px; } }
+
+/* Super Admin > company > Billing: the free period box (extend, end date, stop). */
+.sa-free { border: 1px solid var(--line); border-left: 3px solid var(--steel); border-radius: var(--radius); padding: 12px 14px; margin: 0 0 12px; background: var(--steel-tint); }
+.sa-free.off { border-left-color: var(--bad); background: var(--bad-tint); }
+.sa-free-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
+.sa-free-sub { font-size: 12.5px; color: var(--ink-2); margin-top: 2px; }
+.sa-free-grid { display: grid; gap: 12px; }
+.sa-free-label { display: block; font-size: 11.5px; font-weight: 600; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.03em; margin-bottom: 5px; }
+.sa-free-stop { margin-top: 12px; border-top: 1px solid var(--line-2); padding-top: 8px; font-size: 12.5px; }
+.sa-free-stop summary { cursor: pointer; color: var(--bad); font-weight: 600; }
+.sa-free-stop p { margin: 6px 0 8px; color: var(--ink-2); }

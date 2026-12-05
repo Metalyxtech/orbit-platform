@@ -4,8 +4,8 @@ import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { audit } from '@orbit/core';
 import { getDb } from '@orbit/core/next';
-import { withTenant } from '@orbit/db';
-import { extendFreePeriod, markPaymentsSeen, saveBillingSettings } from '@/billing/admin';
+import { withTenant, type Tx } from '@orbit/db';
+import { endFreePeriodOn, extendFreePeriod, markPaymentsSeen, saveBillingSettings, stopFreePeriod } from '@/billing/admin';
 import { asCurrency } from '@/billing/plans';
 import { billingSettings } from '@/billing/state';
 import { requireSuperAdmin } from './guard';
@@ -58,10 +58,12 @@ export async function setCompanyBillingAction(companyId: string, form: FormData)
   const id = z.uuid().parse(companyId);
   const db = await getDb();
   await withTenant(db, { companyId: id, userId }, async (tx) => {
+    // The free period is set in its own box (end date, extend, stop); this form keeps it as it is.
+    const cur = await billingSettings(tx, id);
     const s = await saveBillingSettings(tx, id, {
       currency: asCurrency(String(form.get('currency') ?? '')),
       showPlans: form.get('showPlans') !== 'hide',
-      trialDays: Number(form.get('trialDays') ?? 7),
+      trialDays: form.get('trialDays') === null ? cur.trialDays : Number(form.get('trialDays')),
     });
     await audit(tx, {
       companyId: id,
@@ -115,4 +117,33 @@ export async function extendFreePeriodAction(companyId: string, days: number | F
     });
   });
   revalidatePath('/super-admin', 'layout');
+}
+
+/** Free period box: what was asked (end date, or stop now), then back to the company page with the result. */
+async function changeFreePeriod(companyId: string, change: (tx: Tx, id: string) => Promise<Date>, say: (end: Date) => string) {
+  const userId = await requireSuperAdmin();
+  const id = z.uuid().parse(companyId);
+  const db = await getDb();
+  let error: string | null = null;
+  try {
+    await withTenant(db, { companyId: id, userId }, async (tx) => {
+      const end = await change(tx, id);
+      await audit(tx, { companyId: id, actorId: null, action: 'billing.free_period', entity: 'company_billing', entityId: id, data: { summary: [say(end)] } });
+    });
+  } catch (err) {
+    error = err instanceof z.ZodError ? 'Choose a valid date.' : err instanceof Error && !('code' in err) ? err.message : 'Could not change the free period. Try again.';
+  }
+  revalidatePath('/super-admin', 'layout');
+  if (error) redirect(`/super-admin/companies/${id}?freeError=${encodeURIComponent(error)}#billing`);
+}
+
+/** Free period ends on the chosen date (end of that day). */
+export async function setFreePeriodEndAction(companyId: string, form: FormData) {
+  const date = String(form.get('endsOn') ?? '');
+  await changeFreePeriod(companyId, (tx, id) => endFreePeriodOn(tx, id, date), (end) => `Free period set by SteelConnect360 to end on ${end.toISOString().slice(0, 10)}`);
+}
+
+/** Ends the free period now. */
+export async function stopFreePeriodAction(companyId: string) {
+  await changeFreePeriod(companyId, (tx, id) => stopFreePeriod(tx, id), () => 'Free period stopped by SteelConnect360');
 }

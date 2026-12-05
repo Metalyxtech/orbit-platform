@@ -1377,6 +1377,7 @@ p { margin: 0 0 12px; }
 .ts-imp-grid td.who .o-select { min-width: 170px; padding: 3px 6px; font-size: 12px; }
 .ts-imp-grid td.who .o-select[aria-invalid='true'] { border-color: var(--bad); }
 .ts-imp-grid td.who .hint { max-width: 200px; white-space: normal; }
+.ts-imp-grid td.who .o-link { display: block; margin-top: 4px; font-size: 12px; border: 0; background: none; padding: 0; color: var(--steel); text-decoration: underline; cursor: pointer; text-align: left; }
 .ts-imp-grid tr.fix td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
 .ts-imp-grid td.check { min-width: 150px; max-width: 240px; font-size: 12px; }
 .ts-imp-grid td:last-child, .ts-imp-grid th:last-child { position: sticky; right: 0; background: var(--sheet); box-shadow: -1px 0 0 var(--line-2); }

@@ -1,7 +1,7 @@
 'use client';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { ApprovalRoute, Avatar, Button, ConfirmDialog, EmptyState, TopBar, useToast } from '@orbit/ui';
+import { ApprovalRoute, Avatar, Button, ConfirmDialog, DownloadMenu, EmptyState, TopBar, useToast } from '@orbit/ui';
 import { decideAction, decideBulkAction, taskDetailAction } from '../actions';
 import { messages } from '../messages';
 import type { InboxRow } from '../server/approvals';
@@ -75,6 +75,12 @@ export function ApprovalsClient({ rows }: { rows: InboxRow[] }) {
     <>
       <TopBar crumbs={['Timesheet', 'Approvals']}>
         <input className="o-input" style={{ width: 220 }} placeholder="Search team member" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <DownloadMenu
+          items={[
+            { kind: 'timesheet-approvals', label: 'My approvals (every decision)' },
+            { kind: 'team-timesheets', label: 'Team timesheets (26 weeks)' },
+          ]}
+        />
       </TopBar>
       <div className="o-page">
         <div className="o-cols-wide">

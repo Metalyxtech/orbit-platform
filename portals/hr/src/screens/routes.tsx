@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { query } from '@orbit/core/next';
-import { EmptyState, TopBar } from '@orbit/ui';
+import { DownloadMenu, EmptyState, TopBar } from '@orbit/ui';
 import { MARKS } from '../config';
 import { attendance, employees, isHrStaff, leave, myRole, NOT_READY, notReady } from '../server';
 import { EmployeesClient, LeaveQueueClient, LeaveTypesClient, MyLeaveClient, TeamLeaveClient } from './HrClients';
@@ -9,10 +9,10 @@ type SearchParams = Record<string, string | string[] | undefined>;
 type Screen = (props: { searchParams: SearchParams }) => Promise<ReactNode>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
-function Page({ crumb, title, lead, children }: { crumb: string; title: string; lead?: string; children: ReactNode }) {
+function Page({ crumb, title, lead, download, children }: { crumb: string; title: string; lead?: string; download?: string; children: ReactNode }) {
   return (
     <>
-      <TopBar crumbs={['HR', crumb]} />
+      <TopBar crumbs={['HR', crumb]}>{download && <DownloadMenu kind={download} />}</TopBar>
       <div className="o-page">
         <div className="o-page-head">
           <div>
@@ -44,7 +44,7 @@ const MyHr: Screen = async () =>
     });
     const r = d.record;
     return (
-      <Page crumb="My HR" title={`My HR, ${d.name}`} lead="Your leave balance, leave requests and record.">
+      <Page crumb="My HR" download="my-leave" title={`My HR, ${d.name}`} lead="Your leave balance, leave requests and record.">
         {r && (
           <p className="muted" style={{ margin: 0, fontSize: 13 }}>
             {[r.employeeCode, r.designation, r.department, r.joiningDate ? `joined ${r.joiningDate}` : null].filter(Boolean).join(' · ')}

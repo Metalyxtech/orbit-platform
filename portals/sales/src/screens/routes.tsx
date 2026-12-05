@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { query } from '@orbit/core/next';
-import { Chip, EmptyState, KpiStrip, TopBar } from '@orbit/ui';
+import { Chip, DownloadMenu, EmptyState, KpiStrip, TopBar } from '@orbit/ui';
 import { fmtMoney, fmtShort, inApproval, OPEN_STAGES, roleLabel, STAGES, stageLabel, type Stage } from '../config';
 import { admin, customers, dashboard, enquiries, loadConfig, myRole, NOT_READY, notReady, orders, queue } from '../server';
 import { EnquiryView } from './EnquiryView';
@@ -183,7 +183,9 @@ const Enquiries: Screen = async ({ searchParams }) => {
   const rows = q ? d.rows.filter((r) => `${r.number} ${r.title} ${r.customer} ${r.quoteNo ?? ''}`.toLowerCase().includes(q)) : d.rows;
   return (
     <>
-      <TopBar crumbs={['Sales', 'Enquiries']} />
+      <TopBar crumbs={['Sales', 'Enquiries']}>
+        <DownloadMenu kind="sales-enquiries" />
+      </TopBar>
       <div className="o-page">
         <PageHead title="Enquiries" lead={stage ? `Stage: ${stageLabel(stage)}` : 'Every enquiry and where it is.'}>
           <Link className="o-btn primary" href="/sales/new">
@@ -259,7 +261,9 @@ const Orders: Screen = async () => {
   const d = await query(async (tx, ctx) => ({ o: await orders.listOrders(tx, ctx), cfg: await loadConfig(tx, ctx.companyId) }));
   return (
     <>
-      <TopBar crumbs={['Sales', 'Sales orders']} />
+      <TopBar crumbs={['Sales', 'Sales orders']}>
+        <DownloadMenu kind="sales-orders" />
+      </TopBar>
       <div className="o-page">
         <PageHead title="Sales orders" lead="Won enquiries: the sales manager confirms, then production, dispatch and invoice." />
         <div className="o-panel flush">
@@ -278,7 +282,9 @@ const Invoices: Screen = async () => {
   const a = d.i.ageing;
   return (
     <>
-      <TopBar crumbs={['Sales', 'Invoices and collections']} />
+      <TopBar crumbs={['Sales', 'Invoices and collections']}>
+        <DownloadMenu kind="sales-invoices" />
+      </TopBar>
       <div className="o-page">
         <PageHead title="Invoices and collections" lead="GST invoices, money received and what is overdue." />
         <KpiStrip

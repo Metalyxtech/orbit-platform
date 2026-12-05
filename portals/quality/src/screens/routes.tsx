@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { query } from '@orbit/core/next';
-import { Chip, ColumnChart, EmptyState, KpiStrip, PieChart, TopBar } from '@orbit/ui';
+import { Chip, ColumnChart, DownloadMenu, EmptyState, KpiStrip, PieChart, TopBar } from '@orbit/ui';
 import { fmtDate, roleLabel, SOURCE_COLOR, SOURCE_IDS, SOURCE_KIND, SOURCES } from '../config';
 import { admin, dashboard, inspections, myRole, NOT_READY, notReady, queue, type QcFilter } from '../server';
 import { InspectionView } from './InspectionView';
@@ -208,7 +208,9 @@ const Inspections: Screen = async ({ searchParams }) => {
   const others = sources.filter((x) => x !== 'direct');
   return (
     <>
-      <TopBar crumbs={['Quality', 'Inspections']} />
+      <TopBar crumbs={['Quality', 'Inspections']}>
+        <DownloadMenu kind="qc-inspections" />
+      </TopBar>
       <div className="o-page">
         <PageHead title="Inspections" lead={others.length ? `Requests from ${[sources.includes('purchase') && 'Purchase (incoming material)', sources.includes('production') && 'Production (finished work)'].filter(Boolean).join(' and ')}, and the ones raised here.` : 'Every inspection raised here, from request to final report.'}>
           {['inspector', 'manager', 'admin'].includes(me) && (

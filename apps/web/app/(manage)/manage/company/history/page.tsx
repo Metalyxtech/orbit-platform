@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSession, query } from '@orbit/core/next';
-import { Chip, EmptyState } from '@orbit/ui';
+import { Chip, DownloadMenu, EmptyState } from '@orbit/ui';
 import { listChanges, type ChangeArea } from '@/history';
 
 export const dynamic = 'force-dynamic';
@@ -22,6 +22,9 @@ export default async function History({ searchParams }: { searchParams: Promise<
     <>
       <header className="o-top">
         <strong>Change history</strong>
+        <span style={{ marginLeft: 'auto' }}>
+          <DownloadMenu kind="change-history" />
+        </span>
       </header>
       <div className="o-page">
         <div className="o-page-head">

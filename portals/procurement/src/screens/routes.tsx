@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { query } from '@orbit/core/next';
 import { portalOn, productionStoreItems } from '@orbit/core/stock-bridge';
-import { Chip, DataTable, EmptyState, KpiStrip, Pager, pageOf, StockImport, TopBar } from '@orbit/ui';
+import { Chip, DataTable, DownloadMenu, EmptyState, KpiStrip, pageOf, Pager, StockImport, TopBar } from '@orbit/ui';
 import { importOpeningStockAction, undoOpeningStockAction } from '../actions';
 import { roleLabel, type Stage } from '../config';
 import { admin, dashboard, loadConfig, myRole, NOT_READY, notReady, opening, projectNames, requests, scope, stock, suppliers, type RequestFilter } from '../server';
@@ -148,7 +148,9 @@ const Requests: Screen = async ({ searchParams }) => {
   const rows = stage ? d.rows.filter((r) => r.stage === stage) : d.rows;
   return (
     <>
-      <TopBar crumbs={['Purchase', 'Requests']} />
+      <TopBar crumbs={['Purchase', 'Requests']}>
+        <DownloadMenu kind="purchase-requests" />
+      </TopBar>
       <div className="o-page">
         <PageHead title="Requests" lead={stage ? `Stage: ${rows[0]?.stageLabel ?? stage}` : 'Every material request and where it is.'}>
           <Link className="o-btn primary" href="/procurement/new">
@@ -216,7 +218,9 @@ const Orders: Screen = async ({ searchParams }) => {
   const cur = d.cfg.money.currency;
   return (
     <>
-      <TopBar crumbs={['Purchase', 'Purchase orders']} />
+      <TopBar crumbs={['Purchase', 'Purchase orders']}>
+        <DownloadMenu kind="purchase-requests" />
+      </TopBar>
       <div className="o-page">
         <PageHead title="Purchase orders" lead={`${d.rows.length} orders, ${fmtMoney(cur, d.rows.reduce((t, r) => t + r.value, 0))} before ${d.cfg.money.taxName}.`} />
         <div className="o-panel flush">
@@ -301,7 +305,9 @@ const Stock: Screen = async ({ searchParams }) => {
     );
   return (
     <>
-      <TopBar crumbs={['Purchase', 'Stock register']} />
+      <TopBar crumbs={['Purchase', 'Stock register']}>
+        <DownloadMenu kind="purchase-stock" />
+      </TopBar>
       <div className="o-page">
         <PageHead title="Stock register" lead={d.withProduction ? 'Main store stock. Available = on hand minus what is reserved for requests. Switch to the production store to see material on the shop floor.' : 'Available = on hand minus what is reserved for requests.'}>
           {(d.me === 'store' || d.me === 'manager' || d.me === 'admin') && (
@@ -397,7 +403,9 @@ const Ledger: Screen = async () => {
   const TYPE: Record<string, string> = { IN: 'Receipt', OUT: 'Issue', RET: 'Return', ADJ: 'Adjustment' };
   return (
     <>
-      <TopBar crumbs={['Purchase', 'Stock ledger']} />
+      <TopBar crumbs={['Purchase', 'Stock ledger']}>
+        <DownloadMenu kind="purchase-ledger" />
+      </TopBar>
       <div className="o-page">
         <PageHead title="Stock ledger" lead="Every stock movement, newest first." />
         <div className="o-panel flush">

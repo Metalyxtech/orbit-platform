@@ -35,7 +35,7 @@ import { MAX_COMPANY_ADMINS } from '../../new-company';
 import { shownEmail } from '@orbit/core/no-login';
 
 /** Super Admin > Companies > one company: profile, portals and people. */
-export default async function CompanyPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ added?: string; adminAdded?: string; adminError?: string }> }) {
+export default async function CompanyPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ added?: string; adminAdded?: string; adminError?: string; freeError?: string }> }) {
   const me = await requireSuperAdminPage();
   const id = z.uuid().safeParse((await params).id);
   if (!id.success) notFound();
@@ -196,7 +196,7 @@ export default async function CompanyPage({ params, searchParams }: { params: Pr
                 </p>
               )}
             </div>
-            <BillingPanel companyId={c.id} b={billing} />
+            <BillingPanel companyId={c.id} b={billing} error={sp.freeError} />
             {custom && <CustomPanel companyId={c.id} plan={custom.plan} requests={custom.requests} currency={billing.settings.currency} />}
             <div className="o-panel">
               <div className="o-panel-head">

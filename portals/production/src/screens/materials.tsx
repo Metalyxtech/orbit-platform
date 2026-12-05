@@ -4,7 +4,7 @@ import { query } from '@orbit/core/next';
 import { qualityOn } from '@orbit/core/quality';
 import { addProcessCommentAction, setHoldAction } from '@orbit/core/holds-actions';
 import { mainStoreItems, portalOn } from '@orbit/core/stock-bridge';
-import { Chip, DataTable, EmptyState, HoldBanner, KpiStrip, Pager, pageOf, ProcessControl, StockImport, TopBar } from '@orbit/ui';
+import { Chip, DataTable, DownloadMenu, EmptyState, HoldBanner, KpiStrip, pageOf, Pager, ProcessControl, StockImport, TopBar } from '@orbit/ui';
 import { importOpeningStockAction, undoOpeningStockAction } from '../actions';
 import { fmtDate, fmtQty, MR_FLOW, MR_STATUS, RECEIPT_STATUS } from '../config';
 import { mr, myRole, opening, receipts, stock, type MrFilter } from '../server';
@@ -29,7 +29,9 @@ export const Materials: Screen = async ({ searchParams }) => {
   const rows = await query((tx, ctx) => mr.listMrs(tx, ctx, { filter }));
   return (
     <>
-      <TopBar crumbs={['Production', 'Material requests']} />
+      <TopBar crumbs={['Production', 'Material requests']}>
+        <DownloadMenu kind="material-requests" />
+      </TopBar>
       <div className="o-page">
         <PageHead
           title="Material requests"
@@ -209,7 +211,9 @@ export const Stock: Screen = async ({ searchParams }) => {
   const pg = mainView ? mainPg : ownPg;
   return (
     <>
-      <TopBar crumbs={['Production', 'Production store', 'Stock']} />
+      <TopBar crumbs={['Production', 'Production store', 'Stock']}>
+        <DownloadMenu kind="production-stock" />
+      </TopBar>
       <div className="o-page">
         <PageHead title="Production store stock" lead="What is in the shop-floor store. Material comes in from the main store, from purchases and direct receipts (after QC); it goes out to work orders.">
           {store && (

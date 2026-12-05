@@ -339,3 +339,30 @@ export async function getInvoice(tx: Tx, id: string) {
   const [row] = await optional(tx, (sp) => sp.select().from(billingInvoices).where(inArray(billingInvoices.id, [id])), [] as (typeof billingInvoices.$inferSelect)[]);
   return row ? { id: row.id, companyId: row.companyId, doc: row.doc as InvoiceDoc, emailedTo: row.emailedTo } : null;
 }
+
+/** Every invoice of the company, newest first, with the tax split (company admin's invoice history and its download). */
+export async function invoiceHistory(tx: Tx, ctx: SessionContext) {
+  if (ctx.role !== 'company_admin') return [];
+  const rows = await optional(
+    tx,
+    (sp) => sp.select().from(billingInvoices).where(eq(billingInvoices.companyId, ctx.companyId)).orderBy(desc(billingInvoices.issuedAt)),
+    [] as (typeof billingInvoices.$inferSelect)[],
+  );
+  return rows.map((r) => {
+    const doc = r.doc as InvoiceDoc;
+    return {
+      id: r.id,
+      number: r.number,
+      issuedAt: r.issuedAt.toISOString(),
+      currency: r.currency,
+      taxable: Number(r.taxable),
+      tax: Number(r.tax),
+      total: Number(r.total),
+      taxLabel: doc.taxes.map((t) => t.label).join(' + ') || (doc.export ? 'Export under LUT' : '-'),
+      period: doc.payment.period ?? '',
+      reference: r.razorpayPaymentId,
+      emailedTo: (r.emailedTo ?? []).join(', '),
+    };
+  });
+}
+export type InvoiceHistoryRow = Awaited<ReturnType<typeof invoiceHistory>>[number];

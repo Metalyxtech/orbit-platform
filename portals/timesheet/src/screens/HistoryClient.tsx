@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
-import { Button, DataTable, EmptyState, StatusChip, TopBar, useToast } from '@orbit/ui';
+import { Button, DataTable, DownloadMenu, EmptyState, StatusChip, TopBar, useToast } from '@orbit/ui';
 import { requestCorrectionAction } from '../actions';
 import type { HistoryRow } from '../server/week';
 
@@ -32,6 +32,12 @@ export function HistoryClient({ rows, timezone }: { rows: HistoryRow[]; timezone
   return (
     <>
       <TopBar crumbs={['Timesheet', 'My history']}>
+        <DownloadMenu
+          items={[
+            { kind: 'my-timesheets', label: 'My weeks' },
+            { kind: 'my-time-entries', label: 'Every day entry' },
+          ]}
+        />
         <select className="o-select" style={{ width: 150 }} value={params.get('weeks') ?? '12'} onChange={(e) => setParam('weeks', e.target.value)} aria-label="Period">
           <option value="12">Last 12 weeks</option>
           <option value="26">Last 26 weeks</option>

@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { desc, eq } from 'drizzle-orm';
 import { invoiceMoney } from '@orbit/core/invoice';
 import { billingInvoices, companies } from '@orbit/db';
-import { DataTable, EmptyState } from '@orbit/ui';
+import { DataTable, DownloadMenu, EmptyState } from '@orbit/ui';
 import { asSuperAdmin } from '@/activity/platform';
 import { readSeller, sellerGaps } from '@/billing/invoices';
 import { requireSuperAdminPage } from '../data';
@@ -37,7 +37,7 @@ export default async function Invoicing() {
       <div className="o-page-head">
         <div>
           <h1>Invoicing</h1>
-          <p>Every subscription payment gets a numbered invoice from {s.legalName}, emailed to the company. Indian clients: 18% GST. Foreign clients: no GST, export under LUT.</p>
+          <p>Every subscription payment gets a numbered invoice from {s.legalName}, emailed to the company. Indian clients: 18% GST. Foreign clients: no GST, export under LUT. The address, GSTIN and other details below print on every new invoice.</p>
         </div>
       </div>
       {gaps.length > 0 && <div className="o-banner hivis">Still to fill in: {gaps.join(', ')}. Invoices issued before then will not show them.</div>}
@@ -59,6 +59,7 @@ export default async function Invoicing() {
       <div className="o-panel flush">
         <div className="o-panel-head" style={{ padding: '14px 16px 0' }}>
           <h2>Latest invoices</h2>
+          <DownloadMenu href="/api/super-admin/invoices" label="Download all invoices" />
         </div>
         <DataTable
           rows={d.recent}

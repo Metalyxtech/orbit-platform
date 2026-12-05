@@ -24,3 +24,4 @@ export * from './I18n';
 export * from './StockImport';
 export * from './WorkspaceMenu';
 export * from './Pager';
+export * from './DownloadMenu';

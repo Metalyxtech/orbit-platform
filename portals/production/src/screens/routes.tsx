@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { companyIndustry } from '@orbit/core';
 import { query } from '@orbit/core/next';
 import { qualityOn } from '@orbit/core/quality';
-import { Chip, DataTable, EmptyState, KpiStrip, TopBar } from '@orbit/ui';
+import { Chip, DataTable, DownloadMenu, EmptyState, KpiStrip, TopBar } from '@orbit/ui';
 import { fmtDate, fmtQty, roleLabel, type Priority } from '../config';
 import { TRADES } from '../trades';
 import { admin, dashboard, floor, loadConfig, myRole, NOT_READY, notReady, queue, stock, store, tradeChoices, workorders, type WoFilter } from '../server';
@@ -155,7 +155,9 @@ const Orders: Screen = async ({ searchParams }) => {
   const { rows, own } = await query(async (tx, ctx) => ({ rows: await workorders.listWorkOrders(tx, ctx, { filter, trade, q }), own: await tradeChoices(tx, ctx.companyId) }));
   return (
     <>
-      <TopBar crumbs={['Production', 'Work orders']} />
+      <TopBar crumbs={['Production', 'Work orders']}>
+        <DownloadMenu kind="work-orders" />
+      </TopBar>
       <div className="o-page">
         <PageHead title="Work orders" lead="Every job and where it is.">
           <Link className="o-btn primary" href="/production/new">
@@ -312,7 +314,9 @@ const Output: Screen = async () => {
   const d = await query((tx, ctx) => floor.outputLog(tx, ctx));
   return (
     <>
-      <TopBar crumbs={['Production', 'Output log']} />
+      <TopBar crumbs={['Production', 'Output log']}>
+        <DownloadMenu kind="production-output" />
+      </TopBar>
       <div className="o-page">
         <PageHead title="Output log" lead="Production reported in the last 14 days." />
         <KpiStrip items={d.byDay.slice(0, 4).map((x) => ({ value: `${fmtQty(x.hours)} h`, label: `${fmtDate(x.day)} · ${x.lines} lines · ${x.workers} people` }))} />

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { query } from '@orbit/core/next';
-import { DataTable, EmptyState, HBarChart, KpiStrip, StatusChip, TopBar } from '@orbit/ui';
+import { DataTable, DownloadMenu, EmptyState, HBarChart, KpiStrip, StatusChip, TopBar } from '@orbit/ui';
 import { admin, approvals, covers, crew, forms, reports, roster, week } from '../server';
 import { ApprovalsClient } from './ApprovalsClient';
 import { CrewClient } from './CrewClient';
@@ -46,7 +46,9 @@ const Team: Screen = async ({ searchParams }) => {
   const data = await query((tx, ctx) => admin.teamOverview(tx, ctx, { weekStart: one(searchParams.week) }));
   return (
     <>
-      <TopBar crumbs={['Timesheet', 'Team overview']} />
+      <TopBar crumbs={['Timesheet', 'Team overview']}>
+        <DownloadMenu kind="team-timesheets" />
+      </TopBar>
       <div className="o-page">
         <div>
           <h1>Team overview, week {data.week}</h1>

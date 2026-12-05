@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import { getSession, query } from '@orbit/core/next';
 import { approvals } from '@orbit/portal-timesheet/server';
-import { DataTable, EmptyState } from '@orbit/ui';
+import { DataTable, DownloadMenu, EmptyState } from '@orbit/ui';
 import { inboxItems } from '@/inbox';
 import { isManager } from '@/management/workspaces';
 import { accessiblePortals } from '@/portal-access';
@@ -37,6 +37,9 @@ export default async function MyApprovals({ searchParams }: { searchParams: Prom
     <>
       <header className="o-top">
         <strong>My approvals</strong>
+        <span style={{ marginLeft: 'auto' }}>
+          <DownloadMenu kind="my-approvals" />
+        </span>
       </header>
       <div className="o-page">
         <p className="muted" style={{ fontSize: 12, margin: 0 }}>

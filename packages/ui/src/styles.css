@@ -1827,3 +1827,13 @@ a.o-scard:hover .o-scard-go { color: var(--pc, var(--steel)); transform: transla
 /* Anti-spam field: hidden from people, filled only by bots. */
 .o-hp { position: absolute !important; left: -10000px !important; width: 1px !important; height: 1px !important; opacity: 0 !important; pointer-events: none !important; }
 .o-pager { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 12px; font-size: 13px; border-top: 1px solid var(--line-2); }
+
+/* Download menu (Excel / CSV) on list pages. */
+.o-dlmenu { position: relative; display: inline-block; }
+.o-dlmenu > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.o-dlmenu > summary::-webkit-details-marker { display: none; }
+.o-dlmenu-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; min-width: 200px; padding: 6px; background: var(--sheet); border: 1px solid var(--line); border-radius: calc(var(--radius) + 2px); box-shadow: 0 12px 28px -12px rgba(20, 32, 44, 0.35); }
+.o-dlmenu-group + .o-dlmenu-group { border-top: 1px solid var(--line-2); margin-top: 4px; padding-top: 4px; }
+.o-dlmenu-title { display: block; padding: 4px 10px 2px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-3); }
+.o-dlmenu-pop a { display: block; padding: 7px 10px; font-size: 13px; color: var(--ink); border-radius: var(--radius); text-decoration: none; }
+.o-dlmenu-pop a:hover { background: var(--wash); color: var(--steel); }

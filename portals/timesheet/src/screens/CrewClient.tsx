@@ -160,6 +160,8 @@ export function CrewClient({ view }: { view: CrewView }) {
 
   /** Rows from an uploaded sheet go on the crew sheet as unsaved changes. */
   function applyImport(all: CrewImportRow[], file: string) {
+    // Workers just added to the crew from the file are not on this sheet yet: save straight away.
+    if (all.some((x) => !rows[x.membershipId])) return void saveImport(all, file);
     // Rows that match the sheet already (a re-uploaded template) change nothing and stay unmarked.
     const same = (x: CrewImportRow, r: Row) => x.projectId === r.projectId && x.costCodeId === r.costCodeId && x.hours.every((h, d) => h === r.hours[d]);
     const list = all.filter((x) => !same(x, rows[x.membershipId]));
@@ -172,6 +174,21 @@ export function CrewClient({ view }: { view: CrewView }) {
       return x ? { projectId: x.projectId, costCodeId: x.costCodeId, hours: x.hours } : r;
     });
     toast(`${list.length} ${list.length === 1 ? 'worker' : 'workers'} filled from ${file}. Check the sheet, then Save.`);
+  }
+
+  /** Saves the uploaded rows together with any unsaved changes on the sheet, then reloads it. */
+  async function saveImport(list: CrewImportRow[], file: string) {
+    setBusy(true);
+    const byId = new Map<string, CrewImportRow>([...dirty].map((id) => [id, { membershipId: id, ...rows[id] }]));
+    for (const x of list) byId.set(x.membershipId, x);
+    const res = await saveCrewAction({ weekStart: view.weekStart, of: ofId, rows: [...byId.values()] });
+    setBusy(false);
+    if (!res.ok) return toast(res.error, 'bad');
+    setDirty(new Set());
+    setUndo(null);
+    setImporting(false);
+    toast(`${res.data.saved} ${res.data.saved === 1 ? 'timesheet' : 'timesheets'} saved from ${file}, new workers included. Check the sheet, then Submit.`);
+    router.refresh();
   }
 
   function undoImport() {
@@ -341,7 +358,7 @@ export function CrewClient({ view }: { view: CrewView }) {
           </div>
           <div className="o-row">
             {view.canAdd && <Button onClick={() => setAdding(true)}>Add worker</Button>}
-            {view.canEdit && editable.length > 0 && (
+            {view.canEdit && (
               <Button onClick={() => setImporting(true)} disabled={importing}>
                 Upload Excel
               </Button>
@@ -402,6 +419,7 @@ export function CrewClient({ view }: { view: CrewView }) {
             rows={rows}
             onApply={applyImport}
             onClose={() => setImporting(false)}
+            onError={(m) => toast(m, 'bad')}
           />
         )}
 
@@ -484,7 +502,9 @@ export function CrewClient({ view }: { view: CrewView }) {
           <EmptyState title="Nobody is in this crew yet.">
             <p className="muted" style={{ margin: 0 }}>
               Workers whose supervisor is {view.lead.mine ? 'you' : view.lead.name} appear here.{' '}
-              {view.canAdd ? 'Use Add worker to add someone.' : 'Your company admin sets each person’s supervisor in Users.'}
+              {view.canAdd
+                ? 'Use Add worker to add someone, or Upload Excel: workers named in your sheet can be added to the crew from there.'
+                : 'Your company admin sets each person’s supervisor in Users.'}
             </p>
           </EmptyState>
         ) : (

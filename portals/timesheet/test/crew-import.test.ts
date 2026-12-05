@@ -99,6 +99,8 @@ describe('checkDrafts', () => {
     const base = {
       line: 2,
       source: '',
+      fileName: '',
+      fileCode: '',
       projectId: 'p1',
       costCodeId: '',
       hours: ['8', '', '', '', '', '', ''],

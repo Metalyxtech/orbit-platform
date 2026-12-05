@@ -34,6 +34,9 @@ export interface CrewDraft {
   line: number | null;
   /** The name or code as written in the file, kept to explain a failed match. */
   source: string;
+  /** Name and employee code as written in the file (used to add a worker who is not in the crew yet). */
+  fileName: string;
+  fileCode: string;
   membershipId: string;
   projectId: string;
   costCodeId: string;
@@ -144,6 +147,8 @@ export const blankDraft = (): CrewDraft => ({
   id: seq++,
   line: null,
   source: '',
+  fileName: '',
+  fileCode: '',
   membershipId: '',
   projectId: '',
   costCodeId: '',
@@ -256,6 +261,8 @@ export function readCrewSheet(sheet: unknown[][], ctx: CrewImportContext): CrewS
       id: seq++,
       line,
       source: [code, name].filter(Boolean).join(' · '),
+      fileName: name,
+      fileCode: code,
       membershipId,
       projectId,
       costCodeId: matchCost(costRaw, projectId, ctx),
@@ -293,7 +300,7 @@ export function checkDrafts(drafts: CrewDraft[], ctx: CrewImportContext): Map<nu
     const errors: string[] = [];
     const warnings: string[] = [];
     const w = ctx.workers.find((x) => x.membershipId === d.membershipId);
-    if (!d.membershipId) errors.push(d.source ? `Choose the worker: “${d.source.split(' · ')[0]}” is not in this crew.` : 'Choose the worker.');
+    if (!d.membershipId) errors.push(d.fileName || d.source ? `Choose the worker: “${d.fileName || d.source.split(' · ')[0]}” is not in this crew yet.` : 'Choose the worker.');
     else if (!w?.editable) errors.push(`${w?.name ?? 'This worker'}’s week is already submitted or approved and can’t be changed here.`);
     if ((seen.get(d.membershipId) ?? 0) > 1) errors.push('This worker is on more than one row. Keep one row per worker (the crew sheet has one project per worker each week).');
     let total = 0;

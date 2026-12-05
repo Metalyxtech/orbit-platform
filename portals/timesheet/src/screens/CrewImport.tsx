@@ -3,6 +3,7 @@ import { useMemo, useRef, useState, type DragEvent } from 'react';
 import { parseCsv } from '@orbit/core/stock-import';
 import { Button, Icon } from '@orbit/ui';
 import { blankDraft, checkDrafts, draftHours, readCrewSheet, type CrewDraft, type CrewImportContext } from '../crew-import';
+import { addWorkerAction, findWorkersAction, linkWorkerAction } from '../actions';
 import type { CrewView } from '../server';
 
 // Crew timesheets > Upload from Excel. Self-contained: it reads the file, lets the supervisor fix,
@@ -31,28 +32,37 @@ export function CrewImport({
   rows,
   onApply,
   onClose,
+  onError,
 }: {
   view: CrewView;
   /** The sheet as it is now, to fill the template with the crew and their hours. */
   rows: Record<string, Omit<CrewImportRow, 'membershipId'>>;
   onApply: (rows: CrewImportRow[], file: string) => void;
   onClose: () => void;
+  onError: (message: string) => void;
 }) {
+  const ofId = view.lead.mine ? null : view.lead.membershipId;
+  /** Workers added to the crew from this file; on the sheet after the next save and refresh. */
+  const [added, setAdded] = useState<{ membershipId: string; name: string; code: string | null }[]>([]);
+  const [adding, setAdding] = useState(false);
   const ctx = useMemo<CrewImportContext>(
     () => ({
       dates: view.days.map((d) => d.date),
-      workers: view.workers.map((w) => ({
-        membershipId: w.membershipId,
-        name: w.name,
-        code: w.code,
-        editable: w.editable,
-      })),
+      workers: [
+        ...view.workers.map((w) => ({
+          membershipId: w.membershipId,
+          name: w.name,
+          code: w.code,
+          editable: w.editable,
+        })),
+        ...added.filter((a) => !view.workers.some((w) => w.membershipId === a.membershipId)).map((a) => ({ ...a, editable: true })),
+      ],
       projects: view.options.projects,
       costCodes: view.options.costCodes,
       stepHours: view.rules.stepHours,
       requireCostCode: view.rules.requireCostCode,
     }),
-    [view],
+    [view, added],
   );
   const fileBox = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<string | null>(null);
@@ -69,6 +79,57 @@ export function CrewImport({
   const shown = (drafts ?? []).filter((d) => !onlyFix || checks.get(d.id)?.errors.length);
   const costFor = (projectId: string) => view.options.costCodes.filter((c) => !c.projectId || c.projectId === projectId);
   const taken = new Set((drafts ?? []).map((d) => d.membershipId).filter(Boolean));
+
+  /** Rows whose worker is not in the crew yet but is named in the file: they can be added. */
+  const newcomers = (drafts ?? []).filter((d) => !d.membershipId && d.fileName.trim().length >= 2);
+
+  /**
+   * Puts the file's worker in the crew: someone already in the company with that name is shared onto
+   * this sheet (never a second record), anyone else is added as a new worker without a login.
+   */
+  async function addToCrew(list: CrewDraft[]) {
+    if (!view.canAdd) return onError('Your company admin adds new workers. Ask them to add these people to your crew, then upload again.');
+    setAdding(true);
+    const done = new Map<number, string>();
+    const got: typeof added = [];
+    const seen = new Map<string, string>();
+    for (const d of list) {
+      const name = d.fileName.trim();
+      const key = name.toLowerCase();
+      if (seen.has(key)) {
+        done.set(d.id, seen.get(key)!);
+        continue;
+      }
+      const found = await findWorkersAction({ q: name, of: ofId });
+      const same = found.ok ? found.data.filter((m) => m.name.trim().toLowerCase() === key) : [];
+      let id: string | null = null;
+      if (same.length === 1) {
+        id = same[0].membershipId;
+        if (!same[0].onSheet) {
+          const res = await linkWorkerAction({ membershipId: id, of: ofId });
+          if (!res.ok) id = null;
+        }
+      } else if (same.length === 0) {
+        const res = await addWorkerAction({ name, title: '', employeeCode: d.fileCode.trim(), phone: '', email: '', employmentType: 'permanent', of: ofId, confirmNew: false });
+        if (res.ok) id = res.data.membershipId;
+        else {
+          setAdding(false);
+          return onError(`${name}: ${res.error}`);
+        }
+      } else {
+        onError(`${name}: more than one person in the company has this name. Choose the right one in the Worker list.`);
+        continue;
+      }
+      if (id) {
+        done.set(d.id, id);
+        seen.set(key, id);
+        got.push({ membershipId: id, name, code: d.fileCode.trim() || null });
+      }
+    }
+    setAdded((a) => [...a, ...got]);
+    setDrafts((all) => (all ?? []).map((d) => (done.has(d.id) ? { ...d, membershipId: done.get(d.id)! } : d)));
+    setAdding(false);
+  }
 
   async function onFile(f: File | undefined) {
     if (!f) return;
@@ -315,7 +376,7 @@ export function CrewImport({
                           onChange={(e) => edit(d.id, { membershipId: e.target.value })}
                         >
                           <option value="">Choose worker…</option>
-                          {view.workers.map((w) => (
+                          {ctx.workers.map((w) => (
                             <option key={w.membershipId} value={w.membershipId} disabled={!w.editable || (taken.has(w.membershipId) && w.membershipId !== d.membershipId)}>
                               {w.name}
                               {w.code ? ` (${w.code})` : ''}
@@ -323,7 +384,12 @@ export function CrewImport({
                             </option>
                           ))}
                         </select>
-                        {d.source && d.source !== view.workers.find((w) => w.membershipId === d.membershipId)?.name && <span className="hint">In file: {d.source}</span>}
+                        {d.source && d.source !== ctx.workers.find((w) => w.membershipId === d.membershipId)?.name && <span className="hint">In file: {d.source}</span>}
+                        {!d.membershipId && d.fileName.trim().length >= 2 && view.canAdd && (
+                          <button type="button" className="o-link" disabled={adding} onClick={() => void addToCrew([d])}>
+                            Add {d.fileName.trim()} to the crew
+                          </button>
+                        )}
                       </td>
                       <td className="proj">
                         <select
@@ -392,6 +458,11 @@ export function CrewImport({
           </div>
           <div className="o-imp-bar" style={{ borderBottom: 0 }}>
             <div className="o-row" style={{ flexWrap: 'wrap' }}>
+              {newcomers.length > 0 && view.canAdd && (
+                <Button size="small" variant="primary" disabled={adding} onClick={() => void addToCrew(newcomers)}>
+                  {adding ? 'Adding…' : `Add ${newcomers.length} new ${newcomers.length === 1 ? 'worker' : 'workers'} to the crew`}
+                </Button>
+              )}
               <Button size="small" onClick={() => setDrafts([...(drafts ?? []), blankDraft()])}>
                 <Icon name="plus" size={14} /> Add row
               </Button>

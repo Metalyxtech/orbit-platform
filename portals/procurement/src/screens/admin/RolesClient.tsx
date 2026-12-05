@@ -3,12 +3,15 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Button, Chip, TopBar, useConfirm } from '@orbit/ui';
 import { setAdminCoversAction, setPurchaseRoleAction } from '../../actions';
-import { PROC_ROLES, roleLabel, type ProcRole } from '../../config';
+import { PROC_ROLES as STD_ROLES, roleLabel as stdRoleLabel, type ProcRole } from '../../config';
 import type { TeamMember } from '../../server';
 import { useSave } from './useSave';
 
 /** Admin > Purchase roles: who does what in the purchase workflow. */
-export function RolesClient({ team, needed }: { team: TeamMember[]; needed: ProcRole[] }) {
+export function RolesClient({ team, needed, names = {} }: { team: TeamMember[]; needed: ProcRole[]; names?: Record<string, string> }) {
+  // The company's own role names (Company admin > Role names) on top of the standard ones.
+  const roleLabel = (r: string) => names[r] || stdRoleLabel(r);
+  const PROC_ROLES = STD_ROLES.map((r) => ({ ...r, label: roleLabel(r.id) }));
   const { busy, save } = useSave();
   const { confirm, dialog } = useConfirm();
   const [rows, setRows] = useState(team);
@@ -97,7 +100,7 @@ export function RolesClient({ team, needed }: { team: TeamMember[]; needed: Proc
                     <td style={{ minWidth: 190 }}>
                       {m.companyRole === 'company_admin' ? (
                         <div className="o-stack" style={{ gap: 6 }}>
-                          <span className="muted">Purchase admin</span>
+                          <span className="muted">{roleLabel('admin')}</span>
                           <span className="faint" style={{ fontSize: 11 }}>
                             Also covers (gets only these roles' approvals and tasks):
                           </span>

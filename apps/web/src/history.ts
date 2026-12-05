@@ -86,6 +86,7 @@ const ACTIONS: Record<string, { area: ChangeArea; label: string }> = {
   'company_portal.request': { area: 'Company', label: 'Portal requested from SteelConnect360' },
   'company_portal.cancel': { area: 'Company', label: 'Portal request withdrawn' },
   'company.approve': { area: 'Company', label: 'Company approved by SteelConnect360' },
+  'company.role_names': { area: 'Company', label: 'Role names changed' },
   'portal.decline': { area: 'Company', label: 'Portal declined by SteelConnect360' },
 };
 

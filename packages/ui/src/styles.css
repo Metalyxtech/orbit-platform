@@ -1837,3 +1837,24 @@ a.o-scard:hover .o-scard-go { color: var(--pc, var(--steel)); transform: transla
 .o-dlmenu-title { display: block; padding: 4px 10px 2px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-3); }
 .o-dlmenu-pop a { display: block; padding: 7px 10px; font-size: 13px; color: var(--ink); border-radius: var(--radius); text-decoration: none; }
 .o-dlmenu-pop a:hover { background: var(--wash); color: var(--steel); }
+
+/* Company admin > Role names: one card per role, standard name on the left, the company's own on the right. */
+.o-rolename-list { display: flex; flex-direction: column; gap: 10px; }
+.o-rolename { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 18px; align-items: start; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--sheet); transition: border-color 0.15s, background 0.15s; }
+.o-rolename.on { border-color: color-mix(in srgb, var(--ok, #2e7d32) 45%, var(--line)); background: color-mix(in srgb, var(--ok, #2e7d32) 4%, var(--sheet)); }
+.o-rolename-std { display: flex; flex-direction: column; gap: 4px; font-size: 13px; padding-top: 4px; }
+.o-rolename-std strong { font-size: 14px; }
+.o-rolename-edit { display: flex; flex-direction: column; gap: 8px; }
+.o-rolename-picks { display: flex; flex-wrap: wrap; gap: 6px; }
+.o-pick { font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--sheet); color: var(--ink-2); cursor: pointer; min-height: 28px; }
+.o-pick:hover { border-color: var(--steel, #2b5d8a); color: var(--ink); }
+.o-pick:focus-visible { outline: 2px solid var(--steel, #2b5d8a); outline-offset: 2px; }
+.o-pick.on { background: var(--steel, #2b5d8a); border-color: var(--steel, #2b5d8a); color: #fff; }
+.o-pick.reset { border-style: dashed; }
+.o-rolename-portal > summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.o-rolename-portal > summary::-webkit-details-marker { display: none; }
+.o-rolename-portal > summary h2 { margin: 0 0 4px; }
+.o-rolename-portal > summary::after { content: '▾'; color: var(--ink-3); margin-left: 8px; transition: transform 0.15s; }
+.o-rolename-portal[open] > summary::after { transform: rotate(180deg); }
+.o-savebar:not(.on) { background: var(--sheet); color: var(--ink-3); box-shadow: none; border-top: 1px solid var(--line); animation: none; }
+@media (max-width: 767px) { .o-rolename { grid-template-columns: 1fr; gap: 10px; } }

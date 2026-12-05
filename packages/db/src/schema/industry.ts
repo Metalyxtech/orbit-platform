@@ -17,6 +17,8 @@ export const companyProfile = pgTable('company_profile', {
   languages: text('languages').array().notNull().default(sql`ARRAY['en']::text[]`),
   /** Languages Super Admin allows this company to offer (migration 0039). Null = all languages. */
   allowedLanguages: text('allowed_languages').array(),
+  /** The company's own names for company and portal roles (migration 0044). Only the shown name changes. */
+  roleNames: jsonb('role_names').$type<{ company?: Record<string, string>; portals?: Record<string, Record<string, string>> }>().notNull().default({}),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 

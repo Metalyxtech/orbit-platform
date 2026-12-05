@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { portalRoleLabels, readRoleNames } from '@orbit/core/role-names';
 import type { ReactNode } from 'react';
 import { query } from '@orbit/core/next';
 import { Chip, ColumnChart, DownloadMenu, EmptyState, KpiStrip, PieChart, TopBar } from '@orbit/ui';
@@ -31,11 +32,12 @@ const FAIL = 'var(--bad)';
 const Dashboard: Screen = async () => {
   const d = await query((tx, ctx) => dashboard.dashboard(tx, ctx));
   const k = d.kpi;
+  const meName = (await query((tx, ctx) => portalRoleLabels(tx, ctx.companyId, 'quality', roleLabel)))(d.me);
   return (
     <>
       <TopBar crumbs={['Quality', 'Dashboard']} />
       <div className="o-page">
-        <PageHead title="Quality dashboard" lead={`Incoming material and finished work, inspected and approved. You sign in as ${roleLabel(d.me).toLowerCase()}.`}>
+        <PageHead title="Quality dashboard" lead={`Incoming material and finished work, inspected and approved. You sign in as ${meName.toLowerCase()}.`}>
           <Link className="o-btn" href="/quality/reports">
             Final reports
           </Link>
@@ -159,11 +161,12 @@ const Dashboard: Screen = async () => {
 
 const Queue: Screen = async () => {
   const d = await query(async (tx, ctx) => ({ items: await queue.myQueue(tx, ctx), me: await myRole(tx, ctx) }));
+  const meName = (await query((tx, ctx) => portalRoleLabels(tx, ctx.companyId, 'quality', roleLabel)))(d.me);
   return (
     <>
       <TopBar crumbs={['Quality', 'My tasks']} />
       <div className="o-page">
-        <PageHead title="My tasks" lead={`Waiting for you as ${roleLabel(d.me).toLowerCase()}, oldest first.`} />
+        <PageHead title="My tasks" lead={`Waiting for you as ${meName.toLowerCase()}, oldest first.`} />
         <div className="o-panel flush">
           {d.items.length === 0 ? (
             <EmptyState title="Nothing waiting for you. You are up to date." />
@@ -324,12 +327,13 @@ const Settings: Screen = async () => {
         <EmptyState title="Only a company admin can change quality settings." />
       </div>
     );
+  const roleNames = (await query((tx, ctx) => readRoleNames(tx, ctx.companyId))).portals['quality'] ?? {};
   return (
     <>
       <TopBar crumbs={['Quality', 'Quality settings']} />
       <div className="o-page">
         <PageHead title="Quality settings" lead="Who inspects and who gives final approval. Purchase sends received material here; Production sends finished work." />
-        <SettingsClient team={d.team} />
+        <SettingsClient team={d.team} names={roleNames} />
       </div>
     </>
   );

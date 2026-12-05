@@ -20,16 +20,9 @@ import { GlobalSearch } from '@/activity/GlobalSearch';
 import { requireAgreement } from '@/legal/gate';
 import { projectDocsOn } from '@/project-docs';
 import { workspaceModules } from '@/workspace-menu';
+import { companyRoleName, portalRoleName, readRoleNames } from '@/role-names';
 
 export const dynamic = 'force-dynamic';
-
-const COMPANY_ROLE: Record<string, string> = {
-  employee: 'Employee',
-  supervisor: 'Supervisor',
-  project_manager: 'Project manager',
-  management: 'Management',
-  company_admin: 'Company admin',
-};
 
 export default async function PortalLayout({ children, params }: { children: ReactNode; params: Promise<{ portal: string }> }) {
   const { portal } = await params;
@@ -37,7 +30,7 @@ export default async function PortalLayout({ children, params }: { children: Rea
   if (!mod) notFound();
   await requireAgreement(await getSession());
 
-  const { ctx, enabled, waiting, unread, roles, docs, badges, myApprovals, held } = await query(async (tx, ctx) => {
+  const { ctx, enabled, waiting, unread, roles, docs, badges, myApprovals, held, roleNames } = await query(async (tx, ctx) => {
     const enabled = await accessiblePortals(tx, ctx);
     // Waiting counts for every portal: the sidebar's portal tiles show which one needs attention.
     const badges = await queueCounts(tx, ctx, enabled.filter((p) => portalModules[p]));
@@ -51,6 +44,7 @@ export default async function PortalLayout({ children, params }: { children: Rea
       docs: await projectDocsOn(tx, ctx),
       myApprovals: isManager(ctx) ? await approvals.countMine(tx, ctx) : 0,
       held: canControl(ctx) ? await heldCount(tx, ctx.companyId) : 0,
+      roleNames: await readRoleNames(tx, ctx.companyId),
     };
   });
   const portalRole = roles[portal];
@@ -60,7 +54,8 @@ export default async function PortalLayout({ children, params }: { children: Rea
 
   const nav = portalNavItems(portal, ctx, { approvals: waiting }, portalRole);
   // The footer shows who the person is in this portal (e.g. "Estimator · Sales"), not their job title elsewhere.
-  const roleHere = mod.manifest.portalRoles?.find((r) => r.id === portalRole)?.label ?? COMPANY_ROLE[ctx.role] ?? ctx.role;
+  // Both use the company's own role names (Company admin > Role names).
+  const roleHere = portalRoleName(roleNames, portal, portalRole) ?? companyRoleName(roleNames, ctx.role);
   // Menu labels in the person's language (admin settings stay in English).
   const language = await currentLanguage();
   const tr = navLabel(language.lang);

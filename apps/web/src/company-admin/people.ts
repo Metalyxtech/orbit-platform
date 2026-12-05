@@ -5,6 +5,7 @@ import { companyPortals, memberships, users, type Tx } from '@orbit/db';
 import { assertWithinPlan, seatNote } from '../billing/state';
 import { confirmed, removeMembership, REMOVE_WORD } from './remove-member';
 import { portalModules } from '../portals';
+import { COMPANY_ROLES, companyRoleName, portalRolesNamed, readRoleNames } from '../role-names';
 
 const requireAdmin = (ctx: SessionContext) => {
   if (ctx.role !== 'company_admin') throw new Error('Only the company admin can manage people');
@@ -28,9 +29,12 @@ export async function peopleAndPortals(tx: Tx, ctx: SessionContext) {
     .where(and(eq(memberships.companyId, ctx.companyId), inArray(memberships.status, ['active', 'pending', 'disabled'])));
   const ids = people.map((p) => p.id);
   const rows = await readMemberPortals(tx, ids);
+  const names = await readRoleNames(tx, ctx.companyId);
   const roleMaps = Object.fromEntries(await Promise.all(portals.filter((p) => portalModules[p].manifest.portalRoles).map(async (p) => [p, await readPortalRoles(tx, p, ids)] as const)));
   return {
-    portals: portals.map((p) => ({ id: p, name: portalModules[p].manifest.name, roles: portalModules[p].manifest.portalRoles ?? null })),
+    // Role lists carry the company's own names (Company admin > Role names).
+    roleNames: Object.fromEntries(COMPANY_ROLES.map((r) => [r.id, companyRoleName(names, r.id)])) as Record<string, string>,
+    portals: portals.map((p) => ({ id: p, name: portalModules[p].manifest.name, roles: portalRolesNamed(names, p) })),
     people: people
       .map((p) => {
         const mine = rows.filter((r) => r.membershipId === p.id);

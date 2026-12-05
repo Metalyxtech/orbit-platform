@@ -1,7 +1,7 @@
 'use client';
 import { useMemo, useState } from 'react';
 import { Chip, RoleCoverage, RoleCovers, SaveBar, sameRoles } from '@orbit/ui';
-import { COVER_ROLES, QC_ROLES, roleLabel, type QcRole } from '../config';
+import { COVER_ROLES, QC_ROLES as STD_ROLES, roleLabel as stdRoleLabel, type QcRole } from '../config';
 import { saveQualityAdminAction } from '../actions';
 import type { QcPerson } from '../server';
 import { useRun } from './useRun';
@@ -9,9 +9,12 @@ import { useRun } from './useRun';
 // Who is a QC engineer, QC manager or GM in Quality, and who can open the portal. Draft until saved.
 
 type Draft = Record<string, { role: QcRole; access: QcPerson['access']; covers: QcRole[] }>;
-const coverRoles = QC_ROLES.filter((r) => COVER_ROLES.includes(r.id));
 
-export function SettingsClient({ team }: { team: QcPerson[] }) {
+export function SettingsClient({ team, names = {} }: { team: QcPerson[]; names?: Record<string, string> }) {
+  // The company's own role names (Company admin > Role names) on top of the standard ones.
+  const roleLabel = (r: string) => names[r] || stdRoleLabel(r);
+  const QC_ROLES = STD_ROLES.map((r) => ({ ...r, label: roleLabel(r.id) }));
+  const coverRoles = QC_ROLES.filter((r) => COVER_ROLES.includes(r.id));
   const { busy, run } = useRun();
   const saved = useMemo<Draft>(() => Object.fromEntries(team.map((p) => [p.membershipId, { role: p.qcRole, access: p.access, covers: p.covers }])), [team]);
   const [t, setT] = useState<Draft>(saved);

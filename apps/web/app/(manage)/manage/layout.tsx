@@ -8,6 +8,7 @@ import { SubscriptionGate } from '@/billing/lock';
 import { unreadCount } from '@/messages';
 import { accessiblePortals } from '@/portal-access';
 import { portalRolesFor, queueCounts } from '@/portal-role';
+import { companyRoleName, readRoleNames } from '@/role-names';
 import { BRAND } from '@/portals';
 import { workspaceFor } from '@/management/workspaces';
 import { workspaceModules } from '@/workspace-menu';
@@ -37,9 +38,12 @@ export default async function ManageLayout({ children }: { children: ReactNode }
       roles: await portalRolesFor(tx, ctx, portals),
       projectDocs: await projectDocsOn(tx, ctx),
       held: canControl(ctx) ? await heldCount(tx, ctx.companyId) : 0,
+      roleNames: await readRoleNames(tx, ctx.companyId),
     };
   });
   const ctx = s.ctx;
+  // The company's name for the role, then the person's own job title when it says something more.
+  const footTitle = (role: string, title: string | null | undefined) => (title && title.toLowerCase() !== role.toLowerCase() ? `${role} · ${title}` : role);
   return (
     <div className="o-shell">
       <aside className="o-side">
@@ -53,7 +57,7 @@ export default async function ManageLayout({ children }: { children: ReactNode }
         </div>
         {canSearch(ctx) && <GlobalSearch />}
         <WorkspaceMenu modules={workspaceModules(ctx, ws, d.portals, d)} />
-        <SideFoot name={ctx.name} title={ctx.title ?? (ctx.role === 'management' ? 'Management' : 'Company admin')}>
+        <SideFoot name={ctx.name} title={footTitle(companyRoleName(d.roleNames, ctx.role), ctx.title)}>
           <CompanySwitcher companies={s.companies} current={ctx.companyId} />
         </SideFoot>
       </aside>

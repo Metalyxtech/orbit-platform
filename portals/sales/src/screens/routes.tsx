@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { portalRoleLabels, readRoleNames } from '@orbit/core/role-names';
 import type { ReactNode } from 'react';
 import { query } from '@orbit/core/next';
 import { Chip, DownloadMenu, EmptyState, KpiStrip, TopBar } from '@orbit/ui';
@@ -30,11 +31,12 @@ const Dashboard: Screen = async () => {
   const d = await query((tx, ctx) => dashboard.dashboard(tx, ctx));
   const cur = d.cfg.currency;
   const k = d.kpi;
+  const meName = (await query((tx, ctx) => portalRoleLabels(tx, ctx.companyId, 'sales', roleLabel)))(d.me);
   return (
     <>
       <TopBar crumbs={['Sales', 'Dashboard']} />
       <div className="o-page">
-        <PageHead title="Sales dashboard" lead={`You sign in as ${roleLabel(d.me).toLowerCase()}${d.me === 'exec' ? '; numbers are your own' : ''}.`}>
+        <PageHead title="Sales dashboard" lead={`You sign in as ${meName.toLowerCase()}${d.me === 'exec' ? '; numbers are your own' : ''}.`}>
           {['exec', 'manager', 'admin'].includes(d.me) && (
             <Link className="o-btn primary" href="/sales/new">
               New enquiry
@@ -98,11 +100,12 @@ const Dashboard: Screen = async () => {
 
 const Queue: Screen = async () => {
   const d = await query(async (tx, ctx) => ({ items: await queue.myQueue(tx, ctx), me: await myRole(tx, ctx) }));
+  const meName = (await query((tx, ctx) => portalRoleLabels(tx, ctx.companyId, 'sales', roleLabel)))(d.me);
   return (
     <>
       <TopBar crumbs={['Sales', 'Approvals and tasks']} />
       <div className="o-page">
-        <PageHead title="Approvals and tasks" lead={`Waiting for you as ${roleLabel(d.me).toLowerCase()}.`} />
+        <PageHead title="Approvals and tasks" lead={`Waiting for you as ${meName.toLowerCase()}.`} />
         <div className="o-panel flush">
           {d.items.length === 0 ? (
             <EmptyState title="Nothing waiting for you. You are up to date." />
@@ -339,12 +342,13 @@ const Settings: Screen = async () => {
         <EmptyState title="Only a company admin can change sales settings." />
       </div>
     );
+  const roleNames = (await query((tx, ctx) => readRoleNames(tx, ctx.companyId))).portals['sales'] ?? {};
   return (
     <>
       <TopBar crumbs={['Sales', 'Sales settings']} />
       <div className="o-page">
         <PageHead title="Sales settings" lead="Approval limits, GST, quotation terms and who does what." />
-        <SettingsClient cfg={d.cfg} team={d.team} />
+        <SettingsClient cfg={d.cfg} team={d.team} names={roleNames} />
       </div>
     </>
   );

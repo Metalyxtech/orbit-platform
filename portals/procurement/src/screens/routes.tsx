@@ -4,6 +4,7 @@ import { query } from '@orbit/core/next';
 import { portalOn, productionStoreItems } from '@orbit/core/stock-bridge';
 import { Chip, DataTable, DownloadMenu, EmptyState, KpiStrip, pageOf, Pager, StockImport, TopBar } from '@orbit/ui';
 import { importOpeningStockAction, undoOpeningStockAction } from '../actions';
+import { portalRoleLabels, readRoleNames } from '@orbit/core/role-names';
 import { roleLabel, type Stage } from '../config';
 import { admin, dashboard, loadConfig, myRole, NOT_READY, notReady, opening, projectNames, requests, scope, stock, suppliers, type RequestFilter } from '../server';
 import { ApprovalsClient } from './admin/ApprovalsClient';
@@ -118,12 +119,12 @@ const Dashboard: Screen = async () => {
 };
 
 const Queue: Screen = async () => {
-  const d = await query(async (tx, ctx) => ({ rows: await requests.myQueue(tx, ctx), cfg: await loadConfig(tx, ctx.companyId), me: await myRole(tx, ctx) }));
+  const d = await query(async (tx, ctx) => ({ rows: await requests.myQueue(tx, ctx), cfg: await loadConfig(tx, ctx.companyId), me: await myRole(tx, ctx), label: await portalRoleLabels(tx, ctx.companyId, 'procurement', roleLabel) }));
   return (
     <>
       <TopBar crumbs={['Purchase', 'Approvals and tasks']} />
       <div className="o-page">
-        <PageHead title="Approvals and tasks" lead={`Approvals and steps waiting for you as ${roleLabel(d.me).toLowerCase()}, oldest first.`} />
+        <PageHead title="Approvals and tasks" lead={`Approvals and steps waiting for you as ${d.label(d.me).toLowerCase()}, oldest first.`} />
         <div className="o-panel flush">
           <RequestTable rows={d.rows} currency={d.cfg.money.currency} showOwner={false} empty="Nothing waiting for you. You are up to date." />
         </div>
@@ -446,11 +447,13 @@ const AdminForm: Screen = async () => {
 };
 const AdminApprovals: Screen = async () => {
   const d = await query((tx, ctx) => admin.adminConfig(tx, ctx));
-  return <ApprovalsClient levels={d.config.levels} currency={d.config.money.currency} />;
+  const roleNames = (await query((tx, ctx) => readRoleNames(tx, ctx.companyId))).portals['procurement'] ?? {};
+  return <ApprovalsClient levels={d.config.levels} currency={d.config.money.currency} names={roleNames} />;
 };
 const AdminRoles: Screen = async () => {
   const d = await query((tx, ctx) => admin.rolesOverview(tx, ctx));
-  return <RolesClient team={d.team} needed={d.needed} />;
+  const roleNames = (await query((tx, ctx) => readRoleNames(tx, ctx.companyId))).portals['procurement'] ?? {};
+  return <RolesClient team={d.team} needed={d.needed} names={roleNames} />;
 };
 const AdminMoney: Screen = async () => {
   const d = await query((tx, ctx) => admin.adminConfig(tx, ctx));

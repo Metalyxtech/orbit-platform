@@ -2,6 +2,7 @@ import { and, asc, eq, ne, or, sql, type SQL } from 'drizzle-orm';
 import type { PgColumn } from 'drizzle-orm/pg-core';
 import type { SessionContext } from '@orbit/core';
 import { memberships, procRequests, prodWorkOrders, projects, salesEnquiries, salesOrders, users, type Tx } from '@orbit/db';
+import { companyRoleName, readRoleNames } from '../role-names';
 import { reachOf, within } from './access';
 
 // Type-ahead search for people and projects. Matches, best first:
@@ -173,19 +174,13 @@ export async function search(tx: Tx, ctx: SessionContext, raw: string, perKind =
       .limit(perKind),
   );
 
-  const ROLE: Record<string, string> = {
-    employee: 'Employee',
-    supervisor: 'Supervisor',
-    project_manager: 'Project manager',
-    management: 'Management',
-    company_admin: 'Company admin',
-  };
+  const names = people.length ? await readRoleNames(tx, ctx.companyId) : null;
   return [
     ...people.map((p) => ({
       kind: 'person' as const,
       id: p.id,
       title: p.name,
-      sub: p.title ?? ROLE[p.role] ?? p.role,
+      sub: p.title ?? (names ? companyRoleName(names, p.role) : p.role),
       href: `/manage/search/person/${p.id}`,
     })),
     ...projs.map((p) => ({

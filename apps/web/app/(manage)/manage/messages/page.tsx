@@ -1,5 +1,6 @@
 import { query } from '@orbit/core/next';
 import { listMessages, projectChoices, recipients } from '@/messages';
+import { COMPANY_ROLES, companyRoleName, readRoleNames } from '@/role-names';
 import { MessagesClient } from './MessagesClient';
 
 export const dynamic = 'force-dynamic';
@@ -12,6 +13,7 @@ export default async function Messages({ searchParams }: { searchParams: Promise
     list: await listMessages(tx, ctx, box),
     people: await recipients(tx, ctx),
     projects: await projectChoices(tx, ctx),
+    roleNames: await readRoleNames(tx, ctx.companyId),
   }));
   return (
     <MessagesClient
@@ -21,6 +23,7 @@ export default async function Messages({ searchParams }: { searchParams: Promise
       people={d.people}
       projects={d.projects}
       preselect={f.to ?? null}
+      roleNames={Object.fromEntries(COMPANY_ROLES.map((r) => [r.id, companyRoleName(d.roleNames, r.id)]))}
     />
   );
 }

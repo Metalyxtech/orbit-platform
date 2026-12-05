@@ -107,6 +107,7 @@ export function ConfirmDialog({
   onCancel,
   confirmDisabled = false,
   cancelLabel = 'Cancel',
+  wide = false,
 }: {
   open: boolean;
   title: string;
@@ -118,6 +119,8 @@ export function ConfirmDialog({
   /** Keeps the confirm button disabled, e.g. until the user types a confirmation word. */
   confirmDisabled?: boolean;
   cancelLabel?: string;
+  /** Room for a table (a review before submitting), up to 860 px wide. */
+  wide?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -127,7 +130,7 @@ export function ConfirmDialog({
     if (!open && d.open) d.close();
   }, [open]);
   return (
-    <dialog ref={ref} className="o-dialog" onCancel={onCancel}>
+    <dialog ref={ref} className={wide ? 'o-dialog wide' : 'o-dialog'} onCancel={onCancel}>
       <h2>{title}</h2>
       <div style={{ marginBottom: 16 }}>{children}</div>
       <div className="o-row" style={{ justifyContent: 'flex-end' }}>

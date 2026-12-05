@@ -279,6 +279,7 @@ p { margin: 0 0 12px; }
 .o-dialog h2 { font-size: 16px; margin-bottom: 8px; }
 .o-dialog[open] { animation: o-dlg 0.14s ease-out; }
 .o-dialog::backdrop { background: rgba(20, 26, 32, 0.45); }
+.o-dialog.wide { max-width: 860px; max-height: calc(100vh - 48px); overflow: auto; }
 .o-toasts { position: fixed; bottom: 20px; right: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 50; }
 .o-toast { background: var(--graphite); color: #fff; padding: 11px 16px; border-radius: var(--radius); border-left: 3px solid #6fcf97; font-size: 13px; box-shadow: var(--shadow-lg); max-width: 380px; animation: o-rise 0.18s ease-out; }
 .o-toast.bad { border-left-color: #ff8a7a; }
@@ -1370,6 +1371,38 @@ p { margin: 0 0 12px; }
 /* Possible double entry: someone else also entered hours for this worker on this day. */
 .ts-crew-grid td.day .o-input.clash { border-color: var(--bad); background: var(--bad-tint); box-shadow: 0 0 0 1px var(--bad); }
 .ts-crew-grid .hint.bad { color: var(--bad); font-weight: 600; white-space: normal; max-width: 90px; }
+/* Crew timesheets > Upload from Excel: review table, then the submit review. */
+.ts-imp .o-imp-bar strong { font-size: 14px; }
+.ts-imp-grid td.who, .ts-imp-grid thead th:nth-child(2) { position: static; }
+.ts-imp-grid td.who .o-select { min-width: 170px; padding: 3px 6px; font-size: 12px; }
+.ts-imp-grid td.who .o-select[aria-invalid='true'] { border-color: var(--bad); }
+.ts-imp-grid td.who .hint { max-width: 200px; white-space: normal; }
+.ts-imp-grid tr.fix td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
+.ts-imp-grid td.check { min-width: 150px; max-width: 240px; font-size: 12px; }
+.ts-imp-grid td:last-child, .ts-imp-grid th:last-child { position: sticky; right: 0; background: var(--sheet); box-shadow: -1px 0 0 var(--line-2); }
+.ts-imp-grid td.check .bad { color: var(--bad); }
+.ts-imp-grid td.check .warn { color: var(--hivis-dark, #8a5a00); }
+.ts-imp-grid td.check .ok { color: var(--ok-dark, var(--ok)); font-weight: 600; }
+.ts-imp-grid td.check .ok::before { content: '✓ '; }
+.ts-imp-grid .o-link.danger, .ts-crew-grid .o-link.danger { color: var(--bad); }
+.ts-crew-undo { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.ts-sub-sum { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 0 0 12px; }
+.ts-sub-sum > div { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; display: flex; flex-direction: column; }
+.ts-sub-sum b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.ts-sub-sum span { font-size: 11.5px; color: var(--ink-3); }
+.ts-sub-sum .hivis b { color: var(--hivis-dark, #8a5a00); }
+.ts-sub-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.ts-sub-table th { text-align: left; font-weight: 600; color: var(--ink-2); padding: 6px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--sheet); }
+.ts-sub-table td { padding: 6px; border-bottom: 1px solid var(--line-2); vertical-align: top; }
+.ts-sub-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.ts-sub-table .bad { color: var(--bad); }
+.ts-sub-table .warn { color: var(--hivis-dark, #8a5a00); }
+.ts-sub-table .ok { color: var(--ok-dark, var(--ok)); }
+.ts-sub-wrap { max-height: 300px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); }
+.ts-sub-route { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12.5px; margin: 10px 0 0; }
+.ts-sub-route .step { padding: 3px 9px; border-radius: 999px; background: var(--steel-tint); color: var(--steel-dark, var(--steel)); font-weight: 600; }
+.ts-sub-route .step.done { background: var(--ok-tint, #e6f4ea); color: var(--ok-dark, var(--ok)); }
+@media (max-width: 640px) { .ts-sub-sum { grid-template-columns: repeat(2, 1fr); } }
 .ts-crew-matches { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; background: var(--paper); display: grid; gap: 6px; }
 
 /* Column charts as HTML bars: text keeps its size however narrow the card. */

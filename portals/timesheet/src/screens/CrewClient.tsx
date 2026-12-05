@@ -6,6 +6,7 @@ import { Button, ConfirmDialog, EmptyState, Field, StatusChip, Toggle, TopBar, u
 import { addWorkerAction, findWorkersAction, giveLoginAction, linkWorkerAction, saveCrewAction, setCrewSettingsAction, submitCrewAction, unlinkWorkerAction } from '../actions';
 import { computeTotals, round2 } from '../calc';
 import type { CrewSubmitResult, CrewView, CrewWorker, WorkerMatch } from '../server';
+import { CrewImport, type CrewImportRow } from './CrewImport';
 
 type Row = CrewWorker['row'];
 
@@ -59,6 +60,10 @@ export function CrewClient({ view }: { view: CrewView }) {
   const [splitOk, setSplitOk] = useState(false);
   const [matches, setMatches] = useState<WorkerMatch[]>([]);
   const [confirmNew, setConfirmNew] = useState(false);
+  const [importing, setImporting] = useState(false);
+  /** The rows as they were before the last upload, so it can be undone until saved. */
+  const [undo, setUndo] = useState<{ file: string; rows: Record<string, Row>; ids: string[]; dirty: Set<string> } | null>(null);
+  const [clearing, setClearing] = useState<CrewWorker | null>(null);
   const ofId = view.lead.mine ? null : view.lead.membershipId;
 
   // As the supervisor types a name in Add worker, show people already in the company with that
@@ -153,6 +158,37 @@ export function CrewClient({ view }: { view: CrewView }) {
     change(ids, (r) => ({ ...r, hours: Array(7).fill(0) }));
   }
 
+  /** Rows from an uploaded sheet go on the crew sheet as unsaved changes. */
+  function applyImport(all: CrewImportRow[], file: string) {
+    // Rows that match the sheet already (a re-uploaded template) change nothing and stay unmarked.
+    const same = (x: CrewImportRow, r: Row) => x.projectId === r.projectId && x.costCodeId === r.costCodeId && x.hours.every((h, d) => h === r.hours[d]);
+    const list = all.filter((x) => !same(x, rows[x.membershipId]));
+    if (!list.length) return toast(`Nothing changed: ${file} matches the sheet.`);
+    const ids = list.map((r) => r.membershipId);
+    setUndo({ file, rows: Object.fromEntries(ids.map((id) => [id, rows[id]])), ids, dirty });
+    const byId = new Map(list.map((r) => [r.membershipId, r]));
+    change(ids, (r, w) => {
+      const x = byId.get(w.membershipId);
+      return x ? { projectId: x.projectId, costCodeId: x.costCodeId, hours: x.hours } : r;
+    });
+    toast(`${list.length} ${list.length === 1 ? 'worker' : 'workers'} filled from ${file}. Check the sheet, then Save.`);
+  }
+
+  function undoImport() {
+    if (!undo) return;
+    setRows((prev) => ({ ...prev, ...undo.rows }));
+    setDirty(undo.dirty);
+    toast(`Upload of ${undo.file} undone.`);
+    setUndo(null);
+  }
+
+  /** Deletes a worker's hours for the week on this sheet (saved with Save). */
+  function clearWorker(w: CrewWorker) {
+    change([w.membershipId], (r) => ({ ...r, hours: Array(7).fill(0) }));
+    setClearing(null);
+    toast(`${w.name}’s hours cleared. Save to delete them from the timesheet.`);
+  }
+
   async function save(quiet = false) {
     if (!dirty.size) return true;
     setBusy(true);
@@ -167,6 +203,7 @@ export function CrewClient({ view }: { view: CrewView }) {
       return false;
     }
     setDirty(new Set());
+    setUndo(null);
     if (res.data.clashes.length) toast(`Saved. Check possible double entry: ${res.data.clashes.map((c) => `${c.name} (${c.days.join('; ')})`).join(' · ')}`, 'bad');
     else if (res.data.skipped.length) toast(`Saved ${res.data.saved}. Not changed: ${res.data.skipped.map((s) => `${s.name} (${s.reason})`).join(', ')}.`, 'bad');
     else if (!quiet) toast(`Saved ${res.data.saved} ${res.data.saved === 1 ? 'timesheet' : 'timesheets'}.`);
@@ -179,6 +216,25 @@ export function CrewClient({ view }: { view: CrewView }) {
   const clashDays = (w: CrewWorker) => view.days.filter((_, d) => rows[w.membershipId].hours[d] > 0 && elsewhere(w, d) > 0);
   const clashing = view.workers.filter((w) => clashDays(w).length > 0);
   const submitClashes = submittable.filter((w) => clashDays(w).length > 0 || w.others.some((o) => o.hours.some((h, d) => h > 0 && w.own[d] > 0)));
+
+  /** What the approver will see for each week being submitted: ready, or what to look at first. */
+  const reviewOf = (w: CrewWorker) => {
+    const r = rows[w.membershipId];
+    const t = totalsOf(w);
+    const project = view.options.projects.find((p) => p.id === r.projectId);
+    const crewHours = total(r.hours);
+    const bad: string[] = [];
+    const warn: string[] = [];
+    if (crewHours > 0 && !r.projectId) bad.push('Choose a project');
+    if (crewHours > 0 && r.projectId && !r.costCodeId && view.rules.requireCostCode) bad.push('Choose a cost code');
+    if (clashDays(w).length) warn.push('Possible double entry');
+    const longDays = view.days.filter((_, d) => r.hours[d] + elsewhere(w, d) > view.rules.noteOverHours).length;
+    if (longDays && !note.trim()) warn.push(`${longDays} long ${longDays === 1 ? 'day' : 'days'}: add a note`);
+    return { w, t, project: project ? `${project.code} ${project.name}` : '—', bad, warn };
+  };
+  // Rows to fix first, then rows to look at, then the ready ones.
+  const review = submitOpen ? submittable.map(reviewOf).sort((a, b) => (b.bad.length ? 2 : b.warn.length ? 1 : 0) - (a.bad.length ? 2 : a.warn.length ? 1 : 0)) : [];
+  const reviewSum = review.reduce((s, x) => ({ hours: s.hours + x.t.total, ot: s.ot + x.t.overtime, attention: s.attention + (x.bad.length || x.warn.length ? 1 : 0) }), { hours: 0, ot: 0, attention: 0 });
 
   async function submit() {
     setSubmitOpen(false);
@@ -285,6 +341,11 @@ export function CrewClient({ view }: { view: CrewView }) {
           </div>
           <div className="o-row">
             {view.canAdd && <Button onClick={() => setAdding(true)}>Add worker</Button>}
+            {view.canEdit && editable.length > 0 && (
+              <Button onClick={() => setImporting(true)} disabled={importing}>
+                Upload Excel
+              </Button>
+            )}
             {view.canEdit && (
               <>
                 <Button disabled={busy || !dirty.size} onClick={() => void save()}>
@@ -335,6 +396,31 @@ export function CrewClient({ view }: { view: CrewView }) {
           </div>
         )}
 
+        {importing && view.canEdit && (
+          <CrewImport
+            view={view}
+            rows={rows}
+            onApply={applyImport}
+            onClose={() => setImporting(false)}
+          />
+        )}
+
+        {undo && dirty.size > 0 && (
+          <div className="o-banner info ts-crew-undo" role="status">
+            <span>
+              <strong>{undo.ids.length} {undo.ids.length === 1 ? 'worker' : 'workers'}</strong> filled from {undo.file}. Not saved yet: check the hours, then Save.
+            </span>
+            <span className="o-row">
+              <Button size="small" onClick={undoImport}>
+                Undo upload
+              </Button>
+              <Button size="small" variant="primary" disabled={busy} onClick={() => void save()}>
+                Save now
+              </Button>
+            </span>
+          </div>
+        )}
+
         {clashing.length > 0 && (
           <div className="o-banner bad">
             <strong>Possible double entry:</strong>{' '}
@@ -344,21 +430,54 @@ export function CrewClient({ view }: { view: CrewView }) {
         )}
 
         {result && (
-          <div className={`o-banner ${result.failed.length ? 'bad' : 'ok'}`}>
-            {result.submitted.length > 0 && (
-              <p style={{ margin: '0 0 6px' }}>
-                <strong>Submitted {result.submitted.length}:</strong> {result.submitted.map((s) => `${s.name} (${s.next})`).join('; ')}.
-              </p>
-            )}
-            {result.failed.map((f) => (
-              <p key={f.name} style={{ margin: 0 }}>
-                <strong>{f.name}:</strong> {f.problems.join(' ')}
-              </p>
-            ))}
-            <Button size="small" onClick={() => setResult(null)} style={{ marginTop: 6 }}>
-              Close
-            </Button>
-          </div>
+          <section className="o-panel flush" aria-label="Submission result">
+            <div className="o-imp-bar">
+              <div>
+                <strong>
+                  {result.submitted.length} submitted{result.failed.length ? `, ${result.failed.length} need a fix` : ''}
+                </strong>
+                <div className="faint">Each week now waits with the approver shown. Weeks that need a fix stay on your sheet.</div>
+              </div>
+              <Button size="small" onClick={() => setResult(null)}>
+                Close
+              </Button>
+            </div>
+            <div className="o-scroll">
+              <table className="ts-sub-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Worker</th>
+                    <th scope="col">Result</th>
+                    <th scope="col">Next step</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {result.submitted.map((x) => (
+                    <tr key={`s-${x.name}`}>
+                      <td>
+                        <strong>{x.name}</strong>
+                      </td>
+                      <td>
+                        <span className="ok">✓ Submitted</span>
+                      </td>
+                      <td>{x.next}</td>
+                    </tr>
+                  ))}
+                  {result.failed.map((x) => (
+                    <tr key={`f-${x.name}`}>
+                      <td>
+                        <strong>{x.name}</strong>
+                      </td>
+                      <td>
+                        <span className="bad">Needs a fix</span>
+                      </td>
+                      <td className="bad">{x.problems.join(' ')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
         )}
 
         {view.workers.length === 0 ? (
@@ -453,6 +572,14 @@ export function CrewClient({ view }: { view: CrewView }) {
                                   {' · '}
                                   <button type="button" className="o-link" disabled={busy} onClick={() => void unshare(w)} title={`Take ${w.name} off this sheet`}>
                                     Remove
+                                  </button>
+                                </>
+                              )}
+                              {w.editable && total(r.hours) > 0 && (
+                                <>
+                                  {' · '}
+                                  <button type="button" className="o-link danger" disabled={busy} onClick={() => setClearing(w)} title={`Delete ${w.name}’s hours for this week`}>
+                                    Clear
                                   </button>
                                 </>
                               )}
@@ -582,18 +709,75 @@ export function CrewClient({ view }: { view: CrewView }) {
 
       <ConfirmDialog
         open={submitOpen}
-        title={`Submit ${submittable.length} ${submittable.length === 1 ? 'timesheet' : 'timesheets'}?`}
-        confirmLabel="Submit"
+        wide
+        title={`Submit ${submittable.length} ${submittable.length === 1 ? 'timesheet' : 'timesheets'} for approval`}
+        confirmLabel={`Approve and submit ${submittable.length}`}
+        confirmDisabled={busy}
         onConfirm={() => void submit()}
         onCancel={() => setSubmitOpen(false)}
       >
-        <p style={{ marginTop: 0 }}>
-          {submittable.length} {submittable.length === 1 ? 'week' : 'weeks'}, {round2(submittable.reduce((s, w) => s + totalsOf(w).total, 0)).toFixed(1)} h in total, of which{' '}
-          {round2(submittable.reduce((s, w) => s + totalsOf(w).overtime, 0)).toFixed(1)} h overtime. Your submission counts as the supervisor’s approval.
+        <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>
+          Week {view.weekNumber}, {view.rangeLabel}. Check each worker before you submit: submitting gives your approval as supervisor.
         </p>
-        <Field label="Note for long days (optional)" help={`Used where a day is over ${view.rules.noteOverHours} h and the week has no note yet.`}>
-          <textarea className="o-textarea" rows={2} value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Shutdown work at the plant" />
-        </Field>
+        <div className="ts-sub-sum">
+          <div>
+            <b>{submittable.length}</b>
+            <span>{submittable.length === 1 ? 'Worker' : 'Workers'}</span>
+          </div>
+          <div>
+            <b>{round2(reviewSum.hours).toFixed(1)}</b>
+            <span>Total hours</span>
+          </div>
+          <div className={reviewSum.ot ? 'hivis' : ''}>
+            <b>{round2(reviewSum.ot).toFixed(1)}</b>
+            <span>Overtime hours</span>
+          </div>
+          <div>
+            <b style={{ color: reviewSum.attention ? 'var(--bad)' : 'var(--ok-dark)' }}>{reviewSum.attention}</b>
+            <span>Need a look</span>
+          </div>
+        </div>
+        <div className="ts-sub-wrap">
+          <table className="ts-sub-table">
+            <thead>
+              <tr>
+                <th scope="col">Worker</th>
+                <th scope="col">Project</th>
+                <th scope="col" className="num">
+                  Hours
+                </th>
+                <th scope="col" className="num">
+                  OT
+                </th>
+                <th scope="col">Check</th>
+              </tr>
+            </thead>
+            <tbody>
+              {review.map((x) => (
+                <tr key={x.w.membershipId}>
+                  <td>
+                    <strong>{x.w.name}</strong>
+                    {x.w.title && <div className="muted" style={{ fontSize: 11 }}>{x.w.title}</div>}
+                  </td>
+                  <td>{x.project}</td>
+                  <td className="num">{x.t.total.toFixed(1)}</td>
+                  <td className="num">{x.t.overtime ? <strong className="hivis">{x.t.overtime.toFixed(1)}</strong> : '0.0'}</td>
+                  <td>{x.bad.length ? <span className="bad">{x.bad.join(' · ')}</span> : x.warn.length ? <span className="warn">{x.warn.join(' · ')}</span> : <span className="ok">✓ Ready</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="ts-sub-route" aria-label="Approval route">
+          <span className="muted">Approval route:</span>
+          <span className="step done">Hours entered</span>→<span className="step done">Supervisor ({view.lead.mine ? 'you' : view.lead.name}), by submitting</span>→
+          <span className="step">Next approver per your company’s workflow</span>
+        </div>
+        <div style={{ marginTop: 12 }}>
+          <Field label="Note for the approver (optional)" help={`Also used where a day is over ${view.rules.noteOverHours} h and the week has no note yet.`}>
+            <textarea className="o-textarea" rows={2} value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Shutdown work at the plant" />
+          </Field>
+        </div>
         {submitClashes.length > 0 && (
           <div className="o-banner bad" style={{ marginTop: 10 }}>
             <p style={{ margin: '0 0 6px' }}>
@@ -606,6 +790,19 @@ export function CrewClient({ view }: { view: CrewView }) {
             </label>
           </div>
         )}
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={!!clearing}
+        title={`Clear ${clearing?.name ?? ''}’s hours?`}
+        confirmLabel="Clear hours"
+        variant="danger"
+        onConfirm={() => clearing && clearWorker(clearing)}
+        onCancel={() => setClearing(null)}
+      >
+        <p style={{ margin: 0 }}>
+          All hours you entered for {clearing?.name} this week are removed from the sheet. They are deleted from the timesheet when you Save. Hours other supervisors or the worker entered stay.
+        </p>
       </ConfirmDialog>
 
       <ConfirmDialog

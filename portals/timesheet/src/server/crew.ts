@@ -182,6 +182,21 @@ async function crewPeople(tx: Tx, companyId: string, lead: string): Promise<Crew
   return [...out.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** HR employee codes of some people (none when the company has no HR records). */
+async function employeeCodes(tx: Tx, companyId: string, ids: string[]) {
+  if (!ids.length) return new Map<string, string>();
+  const rows = await optional(
+    tx,
+    (sp) =>
+      sp
+        .select({ id: hrEmployees.membershipId, code: hrEmployees.employeeCode })
+        .from(hrEmployees)
+        .where(and(eq(hrEmployees.companyId, companyId), inArray(hrEmployees.membershipId, ids))),
+    [] as { id: string; code: string | null }[],
+  );
+  return new Map(rows.filter((r) => r.code).map((r) => [r.id, r.code as string]));
+}
+
 /** People who lead a crew (anyone with someone reporting to them), for the admin's picker. */
 async function crewLeads(tx: Tx, companyId: string) {
   const leads = await tx
@@ -217,6 +232,8 @@ export interface CrewWorker {
   membershipId: string;
   name: string;
   title: string | null;
+  /** Employee code from HR, when the company uses it (matches rows of an uploaded sheet). */
+  code: string | null;
   /** Has no login: the supervisor always enters their week. */
   noLogin: boolean;
   timesheetId: string | null;
@@ -267,6 +284,7 @@ export async function getCrew(tx: Tx, ctx: SessionContext, input: { weekStart?: 
 
   const people = await crewPeople(tx, ctx.companyId, lead);
   const ids = people.map((p) => p.membershipId);
+  const codes = await employeeCodes(tx, ctx.companyId, ids);
   const [sheets, plans, opts, rates, settings, leads] = await Promise.all([
     latestSheets(tx, ctx.companyId, ids, weekStart),
     weekPlans(tx, ctx.companyId, ids, weekStart),
@@ -322,6 +340,7 @@ export async function getCrew(tx: Tx, ctx: SessionContext, input: { weekStart?: 
       membershipId: p.membershipId,
       name: p.name,
       title: p.title,
+      code: codes.get(p.membershipId) ?? null,
       noLogin: isNoLogin(p.email),
       timesheetId: sheet?.id ?? null,
       status,

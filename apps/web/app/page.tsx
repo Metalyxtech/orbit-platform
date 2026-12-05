@@ -24,8 +24,9 @@ export default async function Home() {
     open: await accessiblePortals(tx, ctx),
     waiting: (await readMemberPortals(tx, [ctx.membershipId])).some((r) => r.status === 'requested'),
   }));
-  // One portal and nothing pending: straight in. Otherwise the chooser shows what is open and what waits.
-  if (open.length === 1 && !waiting) redirect(`/${open[0]}`);
+  // Everyone with a portal starts on a dashboard of cards: company admins on the company Overview,
+  // everyone else on My dashboard (a card per portal, a small card per thing they can do).
+  if (open.length && s.state === 'ok') redirect(s.ctx.role === 'company_admin' ? '/manage' : '/manage/home');
   // A company admin with no portal yet (e.g. waiting for a custom portal) works in Company admin.
   if (!open.length && !waiting && s.state === 'ok' && s.ctx.role === 'company_admin') redirect('/manage/company/custom');
   redirect(open.length || waiting ? '/portals' : '/pending?reason=portals');

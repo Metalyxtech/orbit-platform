@@ -2,12 +2,15 @@
 import { useState } from 'react';
 import { SaveBar, TopBar } from '@orbit/ui';
 import { saveLevelsAction } from '../../actions';
-import { ACTING_ROLES, PROC_ROLES, roleLabel, type ApprovalLevel, type ProcRole } from '../../config';
+import { ACTING_ROLES, PROC_ROLES as STD_ROLES, roleLabel as stdRoleLabel, type ApprovalLevel, type ProcRole } from '../../config';
 import { fmtMoney } from '../ui';
 import { useSave } from './useSave';
 
 /** Admin > Approval rules: value-based levels for requisitions and POs, with a route checker. */
-export function ApprovalsClient({ levels: initial, currency }: { levels: ApprovalLevel[]; currency: string }) {
+export function ApprovalsClient({ levels: initial, currency, names = {} }: { levels: ApprovalLevel[]; currency: string; names?: Record<string, string> }) {
+  // The company's own role names (Company admin > Role names) on top of the standard ones.
+  const roleLabel = (r: string) => names[r] || stdRoleLabel(r);
+  const PROC_ROLES = STD_ROLES.map((r) => ({ ...r, label: roleLabel(r.id) }));
   const { busy, save } = useSave();
   const [levels, setLevels] = useState(initial);
   const [sim, setSim] = useState(72000);

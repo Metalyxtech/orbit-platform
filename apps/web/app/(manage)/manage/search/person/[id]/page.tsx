@@ -8,11 +8,11 @@ import { memberships, users } from '@orbit/db';
 import { KpiStrip } from '@orbit/ui';
 import { canSearch, reachOf } from '@/activity/access';
 import { AREAS, timeline } from '@/activity/timeline';
+import { companyRoleName, readRoleNames } from '@/role-names';
 import { TimelineFilters, TimelineView } from '@/activity/TimelineView';
 
 export const dynamic = 'force-dynamic';
 
-const ROLE: Record<string, string> = { employee: 'Employee', supervisor: 'Supervisor', project_manager: 'Project manager', management: 'Management', company_admin: 'Company admin' };
 const PAGE = 80;
 
 /** One person: who they are, and everything they did, newest first, with approvals and files. */
@@ -38,9 +38,10 @@ export default async function Person({ params, searchParams }: { params: Promise
       .leftJoin(bossUser, eq(bossUser.id, boss.userId))
       .where(and(eq(memberships.companyId, ctx.companyId), eq(memberships.id, id.data)));
     if (!p) return null;
+    const roleName = companyRoleName(await readRoleNames(tx, ctx.companyId), p.m.role);
     const month = await timeline(tx, { companyId: ctx.companyId, actor: id.data, since: new Date(Date.now() - 30 * 86_400_000), limit: 500 });
     const page = await timeline(tx, { companyId: ctx.companyId, actor: id.data, before, limit: PAGE }, { area, only });
-    return { p, month: month.lines, page, tz: ctx.timezone };
+    return { p, roleName, month: month.lines, page, tz: ctx.timezone };
   });
   if (!d) notFound();
   const { p } = d;
@@ -59,7 +60,7 @@ export default async function Person({ params, searchParams }: { params: Promise
           <div>
             <h1>{p.u.name}</h1>
             <p>
-              {[p.m.title, p.m.title === (ROLE[p.m.role] ?? p.m.role) ? null : (ROLE[p.m.role] ?? p.m.role), p.u.email, p.boss ? `reports to ${p.boss}` : null, `with the company since ${p.m.createdAt.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`, p.m.status !== 'active' ? p.m.status : null].filter(Boolean).join(' · ')}
+              {[p.m.title, p.m.title === d.roleName ? null : d.roleName, p.u.email, p.boss ? `reports to ${p.boss}` : null, `with the company since ${p.m.createdAt.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`, p.m.status !== 'active' ? p.m.status : null].filter(Boolean).join(' · ')}
             </p>
           </div>
         </div>

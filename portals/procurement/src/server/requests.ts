@@ -6,6 +6,7 @@ import { notifySupply } from '@orbit/core/supply';
 import { accountingReady } from '@orbit/core/accounting';
 import { assertNotHeld, processThread } from '@orbit/core/holds';
 import { procEvents, procItems, procLines, procMoves, procQuotes, procReceipts, procRequests, procSuppliers, type Tx } from '@orbit/db';
+import { portalRoleLabels } from '@orbit/core/role-names';
 import { OPEN_STAGES, originOf, RECEIVED_AT, roleLabel, stageLabel, type ProcConfig, type ProcRole, type ReceivedAt, type Stage } from '../config';
 import {
   buyOf,
@@ -72,6 +73,7 @@ async function stageValue(tx: Tx, r: Req, lines: Line[], stage: Stage) {
 
 export async function requestDetail(tx: Tx, ctx: SessionContext, id: string) {
   const cfg = await loadConfig(tx, ctx.companyId);
+  const label = await portalRoleLabels(tx, ctx.companyId, 'procurement', roleLabel);
   const { role: me, roles } = await myRoles(tx, ctx);
   const [r] = await tx.select().from(procRequests).where(and(eq(procRequests.id, id), eq(procRequests.companyId, ctx.companyId)));
   if (!r) return null;
@@ -191,7 +193,7 @@ export async function requestDetail(tx: Tx, ctx: SessionContext, id: string) {
     },
     approval: {
       kind: chainKind,
-      chain: chainFor(cfg, chainKind, chainValue).map((l) => ({ id: l.id, name: l.name, role: roleLabel(l.role), done: approved.includes(l.id) })),
+      chain: chainFor(cfg, chainKind, chainValue).map((l) => ({ id: l.id, name: l.name, role: label(l.role), done: approved.includes(l.id) })),
       pending: pending ? { id: pending.id, name: pending.name } : null,
     },
     /** Both approval stages as the company set them up: switched off, not needed, done, now or later. */
@@ -213,13 +215,13 @@ export async function requestDetail(tx: Tx, ctx: SessionContext, id: string) {
         chain: chain.map((l) => ({
           id: l.id,
           name: l.name,
-          role: roleLabel(l.role),
+          role: label(l.role),
           state: doneIds.includes(l.id) ? 'done' : stage === st && pending?.id === l.id ? 'now' : 'next',
           people: roleHolders[l.role] ?? [],
         })),
       };
     }),
-    owner: owner ? { role: owner, label: roleLabel(owner), people: await holdersOf(tx, ctx, owner) } : null,
+    owner: owner ? { role: owner, label: label(owner), people: await holdersOf(tx, ctx, owner) } : null,
     canAct: canAct(roles, owner, stage),
     canIssueStock: roles.includes('store') && lines.some((l) => l.reserveState === 'reserved') && stage !== 'rejected',
     fullyReceived: fullyReceived(lines, received),
@@ -244,6 +246,7 @@ function groupBy<T, K>(list: T[], key: (v: T) => K) {
 
 export async function listRequests(tx: Tx, ctx: SessionContext, opts: { filter?: RequestFilter; q?: string; poOnly?: boolean } = {}) {
   const cfg = await loadConfig(tx, ctx.companyId);
+  const label = await portalRoleLabels(tx, ctx.companyId, 'procurement', roleLabel);
   const { roles } = await myRoles(tx, ctx);
   const rows = await tx.select().from(procRequests).where(eq(procRequests.companyId, ctx.companyId)).orderBy(desc(procRequests.createdAt)).limit(500);
   const ids = rows.map((r) => r.id);
@@ -277,7 +280,7 @@ export async function listRequests(tx: Tx, ctx: SessionContext, opts: { filter?:
       mine: r.requesterId === ctx.membershipId,
       stage,
       stageLabel: stageLabel(cfg, stage),
-      owner: owner ? roleLabel(owner) : null,
+      owner: owner ? label(owner) : null,
       ownerRole: owner,
       actionable: canAct(roles, owner, stage),
       value,
@@ -371,6 +374,7 @@ export async function advance(tx: Tx, ctx: ActionContext, cfg: ProcConfig, r: Re
 /** Checks the stage and that this person's role owns it. */
 async function begin(tx: Tx, ctx: ActionContext, id: string, stage: Stage) {
   const cfg = await loadConfig(tx, ctx.companyId);
+  const label = await portalRoleLabels(tx, ctx.companyId, 'procurement', roleLabel);
   const { role: me, roles } = await myRoles(tx, ctx);
   const r = await lockRequest(tx, ctx, id);
   await assertNotHeld(tx, ctx.companyId, 'proc_request', r.id, r.number);
@@ -381,7 +385,7 @@ async function begin(tx: Tx, ctx: ActionContext, id: string, stage: Stage) {
       ? pendingLevel(cfg, stage, await stageValue(tx, r, lines, stage), await approvedLevels(tx, id, stage))
       : null;
   const owner = ownerRole(cfg, stage, pending);
-  if (!canAct(roles, owner, stage)) throw new Error(`Only the ${owner ? roleLabel(owner).toLowerCase() : 'owner'} can do this step`);
+  if (!canAct(roles, owner, stage)) throw new Error(`Only the ${owner ? label(owner).toLowerCase() : 'owner'} can do this step`);
   return { cfg, me, r, lines, pending };
 }
 

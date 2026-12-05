@@ -1,7 +1,7 @@
 'use client';
 import { useMemo, useState } from 'react';
 import { Chip, RoleCoverage, SaveBar } from '@orbit/ui';
-import { roleLabel, SALES_ROLES, type SalesConfig, type SalesRole } from '../config';
+import { roleLabel as stdRoleLabel, SALES_ROLES as STD_ROLES, type SalesConfig, type SalesRole } from '../config';
 import { saveSalesAdminAction } from '../actions';
 import type { SalesPerson } from '../server';
 import { useRun } from './useRun';
@@ -28,7 +28,10 @@ const pickSettings = (c: SalesConfig): Settings => ({
 });
 const teamDraft = (team: SalesPerson[]): Draft => Object.fromEntries(team.map((p) => [p.membershipId, { role: p.salesRole, access: p.access, covers: p.covers }]));
 
-export function SettingsClient({ cfg, team }: { cfg: SalesConfig; team: SalesPerson[] }) {
+export function SettingsClient({ cfg, team, names = {} }: { cfg: SalesConfig; team: SalesPerson[]; names?: Record<string, string> }) {
+  // The company's own role names (Company admin > Role names) on top of the standard ones.
+  const roleLabel = (r: string) => names[r] || stdRoleLabel(r);
+  const SALES_ROLES = STD_ROLES.map((r) => ({ ...r, label: roleLabel(r.id) }));
   const { busy, run } = useRun();
   const saved = useMemo(() => pickSettings(cfg), [cfg]);
   const savedTeam = useMemo(() => teamDraft(team), [team]);

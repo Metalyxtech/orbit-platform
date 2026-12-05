@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { portalRoleLabels, readRoleNames } from '@orbit/core/role-names';
 import type { ReactNode } from 'react';
 import { companyIndustry } from '@orbit/core';
 import { query } from '@orbit/core/next';
@@ -41,11 +42,12 @@ const Message = ({ title }: { title: string }) => (
 const Dashboard: Screen = async () => {
   const d = await query((tx, ctx) => dashboard.dashboard(tx, ctx));
   const k = d.kpi;
+  const meName = (await query((tx, ctx) => portalRoleLabels(tx, ctx.companyId, 'production', roleLabel)))(d.me);
   return (
     <>
       <TopBar crumbs={['Production', 'Dashboard']} />
       <div className="o-page">
-        <PageHead title="Production dashboard" lead={`You sign in as ${roleLabel(d.me).toLowerCase()}.`}>
+        <PageHead title="Production dashboard" lead={`You sign in as ${meName.toLowerCase()}.`}>
           {['engineer', 'manager', 'admin'].includes(d.me) && (
             <Link className="o-btn primary" href="/production/new">
               New work order
@@ -107,11 +109,12 @@ const Dashboard: Screen = async () => {
 
 const Queue: Screen = async () => {
   const d = await query(async (tx, ctx) => ({ items: await queue.myQueue(tx, ctx), me: await myRole(tx, ctx) }));
+  const meName = (await query((tx, ctx) => portalRoleLabels(tx, ctx.companyId, 'production', roleLabel)))(d.me);
   return (
     <>
       <TopBar crumbs={['Production', 'My tasks']} />
       <div className="o-page">
-        <PageHead title="My tasks" lead={`Waiting for you as ${roleLabel(d.me).toLowerCase()}.`} />
+        <PageHead title="My tasks" lead={`Waiting for you as ${meName.toLowerCase()}.`} />
         <div className="o-panel flush">
           {d.items.length === 0 ? (
             <EmptyState title="Nothing waiting for you. You are up to date." />
@@ -447,12 +450,13 @@ const Trades: Screen = async () => {
 const Settings: Screen = async () => {
   const d = await query(async (tx, ctx) => ({ cfg: await loadConfig(tx, ctx.companyId), industry: await companyIndustry(tx, ctx.companyId), team: await admin.productionTeam(tx, ctx), admin: ctx.role === 'company_admin' }));
   if (!d.admin) return <Message title="Only a company admin can change production settings." />;
+  const roleNames = (await query((tx, ctx) => readRoleNames(tx, ctx.companyId))).portals['production'] ?? {};
   return (
     <>
       <TopBar crumbs={['Production', 'Production settings']} />
       <div className="o-page">
         <PageHead title="Production settings" lead="Trades, rules and who does what. Nothing changes until you save." />
-        <SettingsClient cfg={d.cfg} team={d.team} industry={d.industry} />
+        <SettingsClient cfg={d.cfg} team={d.team} industry={d.industry} names={roleNames} />
       </div>
     </>
   );

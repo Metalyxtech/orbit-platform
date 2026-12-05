@@ -18,13 +18,6 @@ type Row = {
 };
 type Person = { id: string; name: string; role: string; title: string | null };
 
-const ROLE: Record<string, string> = {
-  company_admin: 'Company admin',
-  project_manager: 'Project manager',
-  management: 'Management',
-  supervisor: 'Supervisor',
-  employee: 'Employee',
-};
 const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 export function MessagesClient({
@@ -34,6 +27,7 @@ export function MessagesClient({
   people,
   projects,
   preselect,
+  roleNames: ROLE,
 }: {
   box: 'inbox' | 'sent';
   available: boolean;
@@ -41,6 +35,8 @@ export function MessagesClient({
   people: Person[];
   projects: { id: string; label: string }[];
   preselect: string | null;
+  /** The company's own names for company roles. */
+  roleNames: Record<string, string>;
 }) {
   const toast = useToast();
   const router = useRouter();
@@ -114,7 +110,7 @@ export function MessagesClient({
                   <span>
                     {p.name}
                     <span className="faint" style={{ display: 'block', fontSize: 11 }}>
-                      {ROLE[p.role]}
+                      {ROLE[p.role] ?? p.role}
                       {p.title ? `, ${p.title}` : ''}
                     </span>
                   </span>
@@ -179,7 +175,7 @@ export function MessagesClient({
                         {r.kind === 'review' && <span className="o-chip warn" style={{ marginRight: 6 }}>Review</span>}
                         <strong>{r.subject}</strong>
                         <span className="faint" style={{ marginLeft: 8, fontSize: 12 }}>
-                          {box === 'inbox' ? 'from' : 'to'} {r.otherName} ({ROLE[r.otherRole]})
+                          {box === 'inbox' ? 'from' : 'to'} {r.otherName} ({ROLE[r.otherRole] ?? r.otherRole})
                           {r.project ? ` · ${r.project}` : ''}
                         </span>
                       </span>

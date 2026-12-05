@@ -1,5 +1,6 @@
 import type { SessionContext } from '@orbit/core';
 import type { Tx } from '@orbit/db';
+import { portalRoleLabels } from '@orbit/core/role-names';
 import { OPEN_STAGES, WORK, roleLabel, stageLabel, type Stage } from '../config';
 import { r2 } from '../engine';
 import { listRequests } from './requests';
@@ -14,7 +15,7 @@ export async function dashboard(tx: Tx, ctx: SessionContext) {
   const stages: Stage[] = [...WORK.filter((k) => !(k in cfg.flow) || cfg.flow[k as keyof typeof cfg.flow]), 'stock_issue'];
   return {
     me,
-    meLabel: roleLabel(me),
+    meLabel: (await portalRoleLabels(tx, ctx.companyId, 'procurement', roleLabel))(me),
     currency: cfg.money.currency,
     kpis: {
       open: open.length,

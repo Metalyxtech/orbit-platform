@@ -25,7 +25,8 @@
     "./no-login": "./src/no-login.ts",
     "./invoice": "./src/invoice.ts",
     "./stock-import": "./src/stock-import.ts",
-    "./stock-bridge": "./src/stock-bridge.ts"
+    "./stock-bridge": "./src/stock-bridge.ts",
+    "./role-names": "./src/role-names.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

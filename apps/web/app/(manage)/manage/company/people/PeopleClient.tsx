@@ -8,13 +8,10 @@ import { RemoveMemberButton } from '@/company-admin/RemoveMemberButton';
 import { addPersonAction, changePersonPortalAction, removePersonAction, setPersonPortalRoleAction } from '../actions';
 import { shownEmail } from '@orbit/core/no-login';
 
-const ROLE_LABEL: Record<string, string> = {
-  employee: 'Employee',
-  supervisor: 'Supervisor',
-  project_manager: 'Project manager',
-  management: 'Management (GM, CEO, director)',
-  company_admin: 'Company admin',
-};
+// Company role names come from the company (Company admin > Role names). Management keeps a hint
+// while it still has the standard name, so the admin knows it is the GM or owner role.
+const roleOptions = (names: Record<string, string>) =>
+  ['employee', 'supervisor', 'project_manager', 'management', 'company_admin'].map((id) => [id, id === 'management' && names[id] === 'Management' ? 'Management (GM, CEO, director)' : names[id] ?? id] as const);
 
 type Person = PeopleData['people'][number];
 
@@ -85,7 +82,7 @@ export function PeopleClient({ data, me, seats }: { data: PeopleData; me: string
           <Link href="/manage/company/billing">{seats.used >= seats.total ? 'Buy more seats' : 'Seats and billing'}</Link>
         </div>
       )}
-      {adding && <AddPerson portals={data.portals} onDone={() => setAdding(false)} />}
+      {adding && <AddPerson portals={data.portals} roleNames={data.roleNames} onDone={() => setAdding(false)} />}
       <div className="o-row">
         <input className="o-input" style={{ maxWidth: 320 }} placeholder="Search name or email" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search people" />
         <span className="faint" style={{ fontSize: 12 }}>
@@ -122,7 +119,7 @@ export function PeopleClient({ data, me, seats }: { data: PeopleData; me: string
                     )}
                   </td>
                   <td className="muted" style={{ fontSize: 12 }}>
-                    {ROLE_LABEL[p.role] ?? p.role}
+                    {data.roleNames[p.role] ?? p.role}
                   </td>
                   {data.portals.map((portal) => {
                     const a = p.access[portal.id];
@@ -168,7 +165,7 @@ export function PeopleClient({ data, me, seats }: { data: PeopleData; me: string
   );
 }
 
-function AddPerson({ portals, onDone }: { portals: PeopleData['portals']; onDone: () => void }) {
+function AddPerson({ portals, roleNames, onDone }: { portals: PeopleData['portals']; roleNames: Record<string, string>; onDone: () => void }) {
   const router = useRouter();
   const toast = useToast();
   const [v, setV] = useState({ name: '', email: '', role: 'employee', title: '' });
@@ -203,7 +200,7 @@ function AddPerson({ portals, onDone }: { portals: PeopleData['portals']; onDone
         <label className="o-field">
           Company role
           <select className="o-select" value={v.role} onChange={(e) => setV({ ...v, role: e.target.value })}>
-            {Object.entries(ROLE_LABEL).map(([id, l]) => (
+            {roleOptions(roleNames).map(([id, l]) => (
               <option key={id} value={id}>
                 {l}
               </option>

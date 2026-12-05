@@ -1,7 +1,7 @@
 'use client';
 import { useMemo, useState } from 'react';
 import { Chip, RoleCoverage, RoleCovers, SaveBar, sameRoles } from '@orbit/ui';
-import { COVER_ROLES, PROD_ROLES, roleLabel, type ProdConfig, type ProdRole } from '../config';
+import { COVER_ROLES, PROD_ROLES as STD_ROLES, roleLabel as stdRoleLabel, type ProdConfig, type ProdRole } from '../config';
 import type { Industry } from '@orbit/core';
 import { TradePicker } from './TradePicker';
 import { saveProductionAdminAction } from '../actions';
@@ -11,10 +11,13 @@ import { useRun } from './useRun';
 // Production settings for the company admin. Everything stays a draft until Save changes.
 
 type Draft = Record<string, { role: ProdRole; access: ProdPerson['access']; covers: ProdRole[] }>;
-const coverRoles = PROD_ROLES.filter((r) => COVER_ROLES.includes(r.id));
 const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
 
-export function SettingsClient({ cfg, team, industry }: { cfg: ProdConfig; team: ProdPerson[]; industry: Industry }) {
+export function SettingsClient({ cfg, team, industry, names = {} }: { cfg: ProdConfig; team: ProdPerson[]; industry: Industry; names?: Record<string, string> }) {
+  // The company's own role names (Company admin > Role names) on top of the standard ones.
+  const roleLabel = (r: string) => names[r] || stdRoleLabel(r);
+  const PROD_ROLES = STD_ROLES.map((r) => ({ ...r, label: roleLabel(r.id) }));
+  const coverRoles = PROD_ROLES.filter((r) => COVER_ROLES.includes(r.id));
   const { busy, run } = useRun();
   const saved = useMemo(() => ({ trades: cfg.trades, overrunPct: cfg.overrunPct, requireRelease: cfg.requireRelease, requireFinalQc: cfg.requireFinalQc }), [cfg]);
   const savedTeam = useMemo<Draft>(() => Object.fromEntries(team.map((p) => [p.membershipId, { role: p.prodRole, access: p.access, covers: p.covers }])), [team]);

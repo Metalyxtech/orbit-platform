@@ -22,6 +22,8 @@ export function companyAdminItems(
     { href: '/manage/company/invoices', label: 'Invoices', group: 'Company' },
     // Which languages people can use (Hindi, Tamil, Urdu, French, German...).
     { href: '/manage/company/languages', label: 'Languages', group: 'Company' },
+    // The company's own names for roles (Management as GM, Owner or Director...).
+    { href: '/manage/company/roles', label: 'Role names', group: 'Company' },
     // Tally, Zoho Books, QuickBooks or Xero: Sales invoices and Purchase bills.
     { href: '/manage/company/accounting', label: 'Accounting', group: 'Company' },
     { href: '/manage/company/history', label: 'Change history', group: 'Company' },

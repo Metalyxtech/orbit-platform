@@ -36,11 +36,13 @@ export function workspaceModules(ctx: SessionContext, ws: Workspace, portals: st
     id: 'home',
     label: tr('Home'),
     icon: 'grid',
-    href: manager ? '/manage' : '/manage/messages',
+    href: manager ? '/manage' : '/manage/home',
     match: ['/manage'],
     sections: [
       section(tr('Today'), [
         manager && { href: '/manage', label: tr('Overview') },
+        // Every role: a card per portal with a small card for each thing they can do there.
+        { href: '/manage/home', label: manager ? 'My activities' : tr('Dashboard') },
         manager && { href: '/manage/approvals', label: tr('My approvals'), badge: c.waiting },
         { href: '/manage/messages', label: tr('Messages'), badge: c.unread },
       ]),

@@ -117,7 +117,7 @@ export function RoleNamesClient({ companyRoles, portals, names, max }: { company
         );
       })}
 
-      <div className={`o-savebar${changes ? ' on' : ''}`} role="region" aria-label="Save role names">
+      <div className={`o-savebar${changes ? '' : ' idle'}`} role="region" aria-label="Save role names">
         <span>{changes ? `${changes} change${changes === 1 ? '' : 's'} not saved yet` : 'All role names are saved'}</span>
         <div className="o-row" style={{ gap: 8 }}>
           {changes > 0 && (

@@ -4,7 +4,7 @@ import { query } from '@orbit/core/next';
 import { qualityOn } from '@orbit/core/quality';
 import { addProcessCommentAction, setHoldAction } from '@orbit/core/holds-actions';
 import { mainStoreItems, portalOn } from '@orbit/core/stock-bridge';
-import { Chip, DataTable, EmptyState, HoldBanner, KpiStrip, ProcessControl, StockImport, TopBar } from '@orbit/ui';
+import { Chip, DataTable, EmptyState, HoldBanner, KpiStrip, Pager, pageOf, ProcessControl, StockImport, TopBar } from '@orbit/ui';
 import { importOpeningStockAction, undoOpeningStockAction } from '../actions';
 import { fmtDate, fmtQty, MR_FLOW, MR_STATUS, RECEIPT_STATUS } from '../config';
 import { mr, myRole, opening, receipts, stock, type MrFilter } from '../server';
@@ -203,6 +203,10 @@ export const Stock: Screen = async ({ searchParams }) => {
   const items = d.items.filter((i) => match(i.name, i.location));
   const mainItems = d.main.filter((i) => match(i.name, i.location));
   const racks = new Set(d.items.map((i) => i.location).filter(Boolean)).size;
+  // Long stock lists are shown 100 at a time.
+  const mainPg = pageOf(mainItems, one(searchParams.page));
+  const ownPg = pageOf(items, one(searchParams.page));
+  const pg = mainView ? mainPg : ownPg;
   return (
     <>
       <TopBar crumbs={['Production', 'Production store', 'Stock']} />
@@ -245,7 +249,7 @@ export const Stock: Screen = async ({ searchParams }) => {
         <div className="o-panel flush">
           {mainView ? (
             <DataTable
-              rows={mainItems}
+              rows={mainPg.rows}
               rowKey={(r) => `${r.name}|${r.unit}`}
               empty={<EmptyState title={q ? `Nothing in the main store matches “${q}”.` : 'The main store is empty.'} />}
               columns={[
@@ -257,7 +261,7 @@ export const Stock: Screen = async ({ searchParams }) => {
             />
           ) : (
             <DataTable
-              rows={items}
+              rows={ownPg.rows}
               rowKey={(r) => r.id}
               empty={<EmptyState title={q ? `Nothing in the production store matches “${q}”.` : 'The production store is empty. Record material received, or import opening stock.'} />}
               columns={[
@@ -268,6 +272,7 @@ export const Stock: Screen = async ({ searchParams }) => {
               ]}
             />
           )}
+          <Pager page={pg.page} pages={pg.pages} total={pg.total} params={{ store: mainView ? 'main' : undefined, q: q || undefined }} />
         </div>
         <div className="o-panel flush">
           <div className="o-panel-head" style={{ padding: '12px 16px 0' }}>

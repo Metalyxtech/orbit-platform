@@ -13,9 +13,11 @@ export * from './schema';
 
 /** DB_DRIVER=pg: plain Postgres over TCP (local development and integration tests). */
 const usePg = () => process.env.DB_DRIVER === 'pg';
+/** Connections per server process. 5 queued requests under load; DB_POOL_MAX can change it. */
+const poolMax = () => Math.max(2, Math.min(50, Number(process.env.DB_POOL_MAX) || 10));
 
 function createPgDb(connectionString: string) {
-  return drizzlePg({ client: new pg.Pool({ connectionString, max: 5 }), schema });
+  return drizzlePg({ client: new pg.Pool({ connectionString, max: poolMax() }), schema });
 }
 
 /** Pooled (WebSocket) client for the Next.js server. Supports interactive transactions. */
@@ -25,7 +27,7 @@ export function createPoolDb(connectionString: string) {
 }
 
 function createNeonPoolDb(connectionString: string) {
-  const pool = new Pool({ connectionString, max: 5 });
+  const pool = new Pool({ connectionString, max: poolMax() });
   return drizzlePool({ client: pool, schema });
 }
 

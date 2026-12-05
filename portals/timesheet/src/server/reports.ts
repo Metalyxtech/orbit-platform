@@ -89,11 +89,14 @@ export async function kpis(tx: Tx, ctx: SessionContext, raw: ReportFilter) {
     .from(timesheets)
     .where(and(gte(timesheets.weekStart, start), lt(timesheets.weekStart, end), eq(timesheets.revision, 0)));
   // Only weeks whose deadline has passed (or that were already submitted) count.
-  const nowLocal = new Date().toLocaleString('sv-SE', { timeZone: ctx.timezone }).slice(0, 16);
+  // One formatter for every row: toLocaleString with a time zone builds a new one each call (slow on thousands of weeks).
+  const localFmt = new Intl.DateTimeFormat('sv-SE', { timeZone: ctx.timezone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const local = (d: Date) => localFmt.format(d).slice(0, 16);
+  const nowLocal = local(new Date());
   const deadlineOf = (w: { weekStart: string }) => `${deadlineDate(w.weekStart, settings.deadlineDow)} ${settings.deadlineTime}`;
   const due = weeks.filter((w) => w.submittedAt || deadlineOf(w) <= nowLocal);
   const onTime = due.filter(
-    (w) => w.submittedAt && w.submittedAt.toLocaleString('sv-SE', { timeZone: ctx.timezone }).slice(0, 16) <= deadlineOf(w),
+    (w) => w.submittedAt && local(w.submittedAt) <= deadlineOf(w),
   );
   const [{ waiting }] = await tx
     .select({ waiting: sql<number>`count(*)::int` })

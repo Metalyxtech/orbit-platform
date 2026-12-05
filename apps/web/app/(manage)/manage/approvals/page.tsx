@@ -9,7 +9,10 @@ import { accessiblePortals } from '@/portal-access';
 export const dynamic = 'force-dynamic';
 
 /** Approvals assigned to me, across portals. Decisions are made in the portal's own approval screen. */
-export default async function MyApprovals() {
+const PAGE = 100;
+
+export default async function MyApprovals({ searchParams }: { searchParams: Promise<{ portal?: string; page?: string }> }) {
+  const sp = await searchParams;
   const s = await getSession();
   if (s.state !== 'ok' || !isManager(s.ctx)) redirect('/manage/messages');
   // Timesheet approvals only for companies with Timesheet; every other portal's tasks come from its own queue.
@@ -22,6 +25,14 @@ export default async function MyApprovals() {
       tasks: (await inboxItems(tx, ctx)).filter((i) => i.portal !== 'Timesheet' && i.portal !== 'Messages'),
     };
   });
+  // Large companies can have thousands waiting: one portal at a time, urgent first, 100 per page.
+  const portals = [...new Set(tasks.map((t) => t.portal))];
+  const pick = portals.includes(sp.portal ?? '') ? sp.portal! : null;
+  const list = (pick ? tasks.filter((t) => t.portal === pick) : tasks).sort((a, b) => Number(!!b.urgent) - Number(!!a.urgent));
+  const pages = Math.max(1, Math.ceil(list.length / PAGE));
+  const page = Math.min(pages, Math.max(1, Number(sp.page) || 1));
+  const href = (portal: string | null, pg = 1) => `?${new URLSearchParams({ ...(portal ? { portal } : {}), ...(pg > 1 ? { page: String(pg) } : {}) })}`;
+  const shown = { list: list.slice((page - 1) * PAGE, page * PAGE), pages, page, total: list.length, pick, portals, href };
   return (
     <>
       <header className="o-top">
@@ -36,11 +47,23 @@ export default async function MyApprovals() {
             <div className="o-panel-head" style={{ padding: '12px 16px 0' }}>
               <h2>Waiting for you</h2>
             </div>
+            {shown.portals.length > 1 && (
+              <nav className="o-tabs" aria-label="Portal" style={{ padding: '4px 16px 0' }}>
+                <a href={shown.href(null)} aria-current={!shown.pick ? 'page' : undefined}>
+                  All {tasks.length}
+                </a>
+                {shown.portals.map((p) => (
+                  <a key={p} href={shown.href(p)} aria-current={shown.pick === p ? 'page' : undefined}>
+                    {p} {tasks.filter((t) => t.portal === p).length}
+                  </a>
+                ))}
+              </nav>
+            )}
             {tasks.length === 0 ? (
               <EmptyState title="Nothing is waiting for you." />
             ) : (
               <DataTable
-                rows={tasks}
+                rows={shown.list}
                 rowKey={(t) => t.id}
                 columns={[
                   { key: 'p', header: 'Portal', render: (t) => <span className="o-chip steel">{t.portal}</span> },
@@ -59,6 +82,23 @@ export default async function MyApprovals() {
                 ]}
               />
             )}
+            {shown.pages > 1 && (
+              <div className="o-row" style={{ justifyContent: 'center', gap: 12, padding: 12, fontSize: 13 }}>
+                {shown.page > 1 && (
+                  <a className="o-btn small" href={shown.href(shown.pick, shown.page - 1)}>
+                    Previous
+                  </a>
+                )}
+                <span className="faint">
+                  Page {shown.page} of {shown.pages} · {shown.total} waiting
+                </span>
+                {shown.page < shown.pages && (
+                  <a className="o-btn small" href={shown.href(shown.pick, shown.page + 1)}>
+                    Next
+                  </a>
+                )}
+              </div>
+            )}
           </div>
         )}
         {timesheet && (
@@ -73,7 +113,7 @@ export default async function MyApprovals() {
             <EmptyState title="Nothing is waiting for you." />
           ) : (
             <DataTable
-              rows={rows}
+              rows={rows.slice(0, PAGE)}
               rowKey={(r) => r.taskId}
               columns={[
                 { key: 'e', header: 'Employee', render: (r) => r.employee },

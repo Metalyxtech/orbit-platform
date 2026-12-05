@@ -33,6 +33,9 @@ async function build(tx: Tx, ctx: SessionContext): Promise<QueueItem[]> {
   if (!wos.length) return items;
   const ids = wos.map((w) => w.id);
   const ops = await tx.select().from(prodOperations).where(inArray(prodOperations.workOrderId, ids));
+  // Grouped once per work order (a company can have thousands of operations).
+  const opsBy = new Map<string, typeof ops>();
+  for (const o of ops) (opsBy.get(o.workOrderId) ?? opsBy.set(o.workOrderId, []).get(o.workOrderId)!).push(o);
   const urgent = (w: (typeof wos)[number]) => w.priority === 'urgent' || (!!w.due && w.due < today());
 
   if (acts('engineer')) {
@@ -44,15 +47,17 @@ async function build(tx: Tx, ctx: SessionContext): Promise<QueueItem[]> {
   }
   if (acts('supervisor')) {
     for (const w of wos.filter((x) => x.status === 'released' || x.status === 'in_progress')) {
-      const mine = ops.filter((o) => o.workOrderId === w.id);
+      const mine = opsBy.get(w.id) ?? [];
       if (w.status === 'in_progress' && w.returnedNote && mine.every((o) => o.status === 'done')) items.push({ id: `fr:${w.id}`, title: `Rework ${w.number}: QC failed it`, detail: w.returnedNote.slice(0, 140), href: woHref(w.id), urgent: true });
       else if (mine.some((o) => o.status === 'pending' || o.status === 'running')) items.push({ id: `fl:${w.id}`, title: `Report output: ${w.number}`, detail: `${w.title}${w.due ? ` · due ${w.due}` : ''}`, href: '/production/report', urgent: urgent(w) });
     }
   }
   if (acts('store')) {
     const mats = await tx.select().from(prodMaterials).where(inArray(prodMaterials.workOrderId, ids));
+    const matsBy = new Map<string, typeof mats>();
+    for (const m of mats) (matsBy.get(m.workOrderId) ?? matsBy.set(m.workOrderId, []).get(m.workOrderId)!).push(m);
     for (const w of wos.filter((x) => ['released', 'in_progress'].includes(x.status))) {
-      const short = mats.filter((m) => m.workOrderId === w.id && m.issuedQty < m.qty - 1e-9);
+      const short = (matsBy.get(w.id) ?? []).filter((m) => m.issuedQty < m.qty - 1e-9);
       if (short.length) items.push({ id: `is:${w.id}`, title: `Issue material: ${w.number}`, detail: short.map((m) => m.item).slice(0, 3).join(', '), href: woHref(w.id), urgent: urgent(w) });
     }
     for (const w of wos.filter((x) => x.status === 'completed')) items.push({ id: `ds:${w.id}`, title: `Dispatch ${w.number}`, detail: `${w.title} · QC passed`, href: woHref(w.id) });

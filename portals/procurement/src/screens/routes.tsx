@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { query } from '@orbit/core/next';
 import { portalOn, productionStoreItems } from '@orbit/core/stock-bridge';
-import { Chip, DataTable, EmptyState, KpiStrip, StockImport, TopBar } from '@orbit/ui';
+import { Chip, DataTable, EmptyState, KpiStrip, Pager, pageOf, StockImport, TopBar } from '@orbit/ui';
 import { importOpeningStockAction, undoOpeningStockAction } from '../actions';
 import { roleLabel, type Stage } from '../config';
 import { admin, dashboard, loadConfig, myRole, NOT_READY, notReady, opening, projectNames, requests, scope, stock, suppliers, type RequestFilter } from '../server';
@@ -253,6 +253,9 @@ const Stock: Screen = async ({ searchParams }) => {
   const floorView = d.withProduction && one(searchParams.store) === 'production';
   const rows = d.items.filter((i) => (!lowOnly || i.state !== 'ok') && (!q || `${i.code} ${i.name} ${i.category}`.toLowerCase().includes(q)));
   const floorRows = d.floor.filter((i) => !q || `${i.name} ${i.location ?? ''}`.toLowerCase().includes(q));
+  // Long registers are shown 100 at a time (a company can have thousands of items).
+  const pg = pageOf(rows, one(searchParams.page));
+  const floorPg = pageOf(floorRows, one(searchParams.page));
   const cur = d.cfg.money.currency;
   const storeSwitch = d.withProduction && (
     <nav className="o-storeswitch" aria-label="Store">
@@ -280,7 +283,7 @@ const Stock: Screen = async ({ searchParams }) => {
           <div className="o-panel flush">
             <div className="o-scroll">
               <DataTable
-                rows={floorRows}
+                rows={floorPg.rows}
                 rowKey={(r) => `${r.name}|${r.unit}`}
                 empty={<EmptyState title={d.floor.length ? 'No items match.' : 'The production store is empty.'} />}
                 columns={[
@@ -291,6 +294,7 @@ const Stock: Screen = async ({ searchParams }) => {
                 ]}
               />
             </div>
+            <Pager page={floorPg.page} pages={floorPg.pages} total={floorPg.total} params={{ store: 'production', q: q || undefined }} />
           </div>
         </div>
       </>
@@ -335,7 +339,7 @@ const Stock: Screen = async ({ searchParams }) => {
         <div className="o-panel flush">
           <div className="o-scroll">
             <DataTable
-              rows={rows}
+              rows={pg.rows}
               rowKey={(r) => r.id}
               empty={<EmptyState title={d.items.length ? 'No items match.' : 'No stock items yet. Add your first item.'} />}
               columns={[
@@ -351,6 +355,7 @@ const Stock: Screen = async ({ searchParams }) => {
               ]}
             />
           </div>
+          <Pager page={pg.page} pages={pg.pages} total={pg.total} params={{ low: lowOnly ? '1' : undefined, q: q || undefined }} />
         </div>
       </div>
     </>

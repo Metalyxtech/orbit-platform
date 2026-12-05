@@ -23,3 +23,4 @@ export * from './ProcessControl';
 export * from './I18n';
 export * from './StockImport';
 export * from './WorkspaceMenu';
+export * from './Pager';

@@ -1826,3 +1826,4 @@ a.o-scard:hover .o-scard-go { color: var(--pc, var(--steel)); transform: transla
 @media (prefers-reduced-motion: reduce) { .o-reg-cta { transition: none; } }
 /* Anti-spam field: hidden from people, filled only by bots. */
 .o-hp { position: absolute !important; left: -10000px !important; width: 1px !important; height: 1px !important; opacity: 0 !important; pointer-events: none !important; }
+.o-pager { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 12px; font-size: 13px; border-top: 1px solid var(--line-2); }

@@ -231,6 +231,17 @@ export type RequestDetail = NonNullable<Awaited<ReturnType<typeof requestDetail>
 export type RequestFilter = 'open' | 'mine' | 'action' | 'closed' | 'all';
 
 /** Request list with stage, value, owner and age. */
+function groupBy<T, K>(list: T[], key: (v: T) => K) {
+  const m = new Map<K, T[]>();
+  for (const v of list) {
+    const k = key(v);
+    const a = m.get(k);
+    if (a) a.push(v);
+    else m.set(k, [v]);
+  }
+  return m;
+}
+
 export async function listRequests(tx: Tx, ctx: SessionContext, opts: { filter?: RequestFilter; q?: string; poOnly?: boolean } = {}) {
   const cfg = await loadConfig(tx, ctx.companyId);
   const { roles } = await myRoles(tx, ctx);
@@ -246,12 +257,16 @@ export async function listRequests(tx: Tx, ctx: SessionContext, opts: { filter?:
   const people = await peopleById(tx, rows.map((r) => r.requesterId));
   const t = today(ctx);
   const hidden = await hiddenIds(tx, ctx);
+  // Grouped once (not searched per request): this list feeds every page's waiting counter.
+  const linesBy = groupBy(lines, (l) => l.requestId);
+  const quoteById = new Map(quotes.map((q) => [q.id, q]));
+  const approvalsBy = groupBy(approvals, (a) => a.requestId);
   const list = rows.filter((r) => !hidden.has(r.id)).map((r) => {
-    const ls = lines.filter((l) => l.requestId === r.id).sort((a, b) => a.sort - b.sort);
-    const aw = quotes.find((q) => q.id === r.awardQuoteId);
+    const ls = (linesBy.get(r.id) ?? []).sort((a, b) => a.sort - b.sort);
+    const aw = r.awardQuoteId ? quoteById.get(r.awardQuoteId) : undefined;
     const value = aw ? quoteValue(ls, aw.rates) : estValue(ls);
     const stage = r.stage as Stage;
-    const done = approvals.filter((a) => a.requestId === r.id && a.stage === stage).map((a) => a.levelId!);
+    const done = (approvalsBy.get(r.id) ?? []).filter((a) => a.stage === stage).map((a) => a.levelId!);
     const owner = ownerRole(cfg, stage, pendingLevel(cfg, stage, stage === 'po_approval' ? value : estValue(ls), done));
     return {
       id: r.id,

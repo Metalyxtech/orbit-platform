@@ -6,13 +6,9 @@ import { Button, Chip, Icon, useConfirm, useToast } from '@orbit/ui';
 import type { PeopleData } from '@/company-admin/people';
 import { PlanLockDialog } from '@/billing/PlanLock';
 import { RemoveMemberButton } from '@/company-admin/RemoveMemberButton';
-import { addPersonAction, changePersonPortalAction, removePersonAction, setPersonPortalRoleAction } from '../actions';
+import { AddPersonWizard } from './AddPersonWizard';
+import { changePersonPortalAction, removePersonAction, setPersonPortalRoleAction } from '../actions';
 import { shownEmail } from '@orbit/core/no-login';
-
-// Company role names come from the company (Company admin > Role names). Management keeps a hint
-// while it still has the standard name, so the admin knows it is the GM or owner role.
-const roleOptions = (names: Record<string, string>) =>
-  ['employee', 'supervisor', 'project_manager', 'management', 'company_admin'].map((id) => [id, id === 'management' && names[id] === 'Management' ? 'Management (GM, CEO, director)' : names[id] ?? id] as const);
 
 type Person = PeopleData['people'][number];
 
@@ -86,7 +82,7 @@ export function PeopleClient({ data, me, seats }: { data: PeopleData; me: string
           <Link href="/manage/company/billing">{seats.used >= seats.total ? 'Buy more seats' : 'Seats and billing'}</Link>
         </div>
       )}
-      {adding && <AddPerson portals={data.portals} locked={data.locked} onLocked={setLock} roleNames={data.roleNames} onDone={() => setAdding(false)} />}
+      {adding && <AddPersonWizard portals={data.portals} locked={data.locked} onLocked={setLock} roleNames={data.roleNames} people={data.people} onDone={() => setAdding(false)} />}
       <div className="o-row">
         <input className="o-input" style={{ maxWidth: 320 }} placeholder="Search name or email" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search people" />
         <span className="faint" style={{ fontSize: 12 }}>
@@ -182,109 +178,3 @@ export function PeopleClient({ data, me, seats }: { data: PeopleData; me: string
   );
 }
 
-function AddPerson({
-  portals,
-  locked,
-  onLocked,
-  roleNames,
-  onDone,
-}: {
-  portals: PeopleData['portals'];
-  locked: PeopleData['locked'];
-  onLocked: (name: string) => void;
-  roleNames: Record<string, string>;
-  onDone: () => void;
-}) {
-  const router = useRouter();
-  const toast = useToast();
-  const [v, setV] = useState({ name: '', email: '', role: 'employee', title: '' });
-  const [picked, setPicked] = useState<string[]>(portals.length === 1 ? [portals[0].id] : []);
-  const [roles, setRoles] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState(false);
-  const every = v.role === 'company_admin' || v.role === 'management';
-  async function save() {
-    setBusy(true);
-    const res = await addPersonAction({ ...v, role: v.role as 'employee', title: v.title || undefined, portals: every ? portals.map((p) => p.id) : picked, portalRoles: roles });
-    setBusy(false);
-    if (!res.ok) return toast(res.error, 'bad');
-    toast(every ? `${v.name} added with every portal.` : `${v.name} added. They can sign in now.`);
-    onDone();
-    router.refresh();
-  }
-  return (
-    <div className="o-panel">
-      <h2>Add person</h2>
-      <p className="muted" style={{ fontSize: 12, marginTop: -6 }}>
-        They sign in with this email and land in the portals you choose, with the role you pick.
-      </p>
-      <div className="o-grid2">
-        <label className="o-field">
-          Full name *
-          <input className="o-input" value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} />
-        </label>
-        <label className="o-field">
-          Email *
-          <input className="o-input" type="email" value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} />
-        </label>
-        <label className="o-field">
-          Company role
-          <select className="o-select" value={v.role} onChange={(e) => setV({ ...v, role: e.target.value })}>
-            {roleOptions(roleNames).map(([id, l]) => (
-              <option key={id} value={id}>
-                {l}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="o-field">
-          Job title
-          <input className="o-input" value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} placeholder="e.g. Storekeeper" />
-        </label>
-      </div>
-      <div className="o-stack" style={{ gap: 8, marginTop: 12 }}>
-        <strong style={{ fontSize: 13 }}>Portals</strong>
-        {every ? (
-          <span className="faint" style={{ fontSize: 12 }}>
-            Company admins and management get every portal the company has.
-          </span>
-        ) : (
-          portals.map((p) => (
-            <div key={p.id} className="o-row" style={{ gap: 12 }}>
-              <label className="o-row" style={{ gap: 6, fontSize: 13 }}>
-                <input type="checkbox" checked={picked.includes(p.id)} onChange={(e) => setPicked((x) => (e.target.checked ? [...x, p.id] : x.filter((y) => y !== p.id)))} />
-                {p.name}
-              </label>
-              {p.roles && picked.includes(p.id) && (
-                <select className="o-select" style={{ width: 'auto' }} value={roles[p.id] ?? p.roles[0].id} onChange={(e) => setRoles((r) => ({ ...r, [p.id]: e.target.value }))} aria-label={`${p.name} role`}>
-                  {p.roles
-                    .filter((r) => r.id !== 'admin')
-                    .map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.label}
-                      </option>
-                    ))}
-                </select>
-              )}
-            </div>
-          ))
-        )}
-        {!every &&
-          locked.map((p) => (
-            <label key={p.id} className="o-row o-locked" style={{ gap: 6, fontSize: 13, cursor: 'pointer' }} onClick={(e) => (e.preventDefault(), onLocked(p.name))}>
-              <input type="checkbox" checked={false} readOnly aria-label={`${p.name}: needs a subscription`} />
-              {p.name}
-              <span className="o-locked-tag">
-                <Icon name="lock" size={11} /> Needs subscription
-              </span>
-            </label>
-          ))}
-      </div>
-      <div className="o-row" style={{ marginTop: 12, justifyContent: 'flex-end' }}>
-        <Button onClick={onDone}>Cancel</Button>
-        <Button variant="primary" disabled={busy || !v.name || !v.email || (!every && picked.length === 0)} onClick={save}>
-          Add person
-        </Button>
-      </div>
-    </div>
-  );
-}

@@ -1,6 +1,8 @@
-import type { ApprovalFlow } from '@orbit/core/portals';
+import type { ApprovalFlow, ApproverRef } from '@orbit/core/portals';
 import type { Tx } from '@orbit/db';
 import { loadConfig } from './shared';
+
+const role = (portal: string, r: string): ApproverRef => ({ kind: 'portal_role', portal, role: r });
 
 /** Production's approval routes, for Company admin > Approval workflows. */
 export async function approvalFlows(tx: Tx, companyId: string): Promise<ApprovalFlow[]> {
@@ -10,21 +12,27 @@ export async function approvalFlows(tx: Tx, companyId: string): Promise<Approval
     {
       id: 'production.release',
       name: 'Work order release',
+      start: 'Production engineer plans the work order',
       steps: cfg.requireRelease ? ['Production manager'] : [],
+      who: cfg.requireRelease ? [[role('production', 'manager')]] : [],
       note: cfg.requireRelease ? 'The floor starts once the manager releases it.' : 'Work orders go straight to the shop floor.',
       edit,
     },
     {
       id: 'production.mr',
       name: 'Material request',
+      start: 'Shop-floor supervisor asks for material',
       steps: ['Production store (stock check)', 'Production engineer', 'Production manager'],
+      who: [[role('production', 'store')], [role('production', 'engineer')], [role('production', 'manager')]],
       note: 'What the store cannot cover goes to Purchase as a requisition.',
       edit,
     },
     {
       id: 'production.final_qc',
       name: 'Dispatch',
+      start: 'Work is finished on the floor',
       steps: cfg.requireFinalQc ? ['Final QC passed'] : [],
+      who: cfg.requireFinalQc ? [[role('quality', 'manager')]] : [],
       note: cfg.requireFinalQc ? 'Nothing dispatches before the final QC report passes.' : 'Final QC before dispatch is switched off.',
       edit,
     },

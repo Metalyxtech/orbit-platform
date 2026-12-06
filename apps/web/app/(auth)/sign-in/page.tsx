@@ -1,5 +1,5 @@
 import { asc } from 'drizzle-orm';
-import { devAuthEnabled, getDb } from '@orbit/core/next';
+import { demoPasscode, devAuthEnabled, getDb } from '@orbit/core/next';
 import { users } from '@orbit/db';
 import { Icon } from '@orbit/ui';
 import { AuthCard } from '../AuthCard';
@@ -34,6 +34,8 @@ function GoogleLogo() {
 export default async function SignIn({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
   const dev = devAuthEnabled();
+  // Shown only while the demo space is on (a passcode is set); the passcode itself is never shown.
+  const demo = !!(await demoPasscode());
   const people = dev ? await (await getDb()).select().from(users).orderBy(asc(users.name)) : [];
   return (
     <AuthCard
@@ -82,6 +84,13 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
       <p className="o-auth-foot">
         Need access? Ask your company admin to invite you. <a href="/pricing">Plans and pricing</a>
       </p>
+
+      {demo && (
+        <a className="o-sso-btn" href="/demo" style={{ marginTop: 12 }}>
+          <Icon name="target" size={16} />
+          <span>Demo login (passcode needed)</span>
+        </a>
+      )}
 
       {dev && (
         <div className="o-devlist">

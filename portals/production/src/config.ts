@@ -84,6 +84,17 @@ export interface ProdConfig {
   requireFinalQc: boolean;
   /** Roles each company admin also covers (membershipId -> roles). Not set = roles nobody else holds. */
   adminCovers?: Record<string, ProdRole[]>;
+  /** Who approves buying on a material request, in order, before it goes to Purchase. Not set = engineer, then manager. */
+  mrApprovers?: MrApprover[];
+}
+
+/** Roles that can approve a material request (the status is the role while it waits on them). */
+export type MrApprover = 'engineer' | 'manager';
+export const MR_APPROVER_ROLES: MrApprover[] = ['engineer', 'manager'];
+/** The company's material request approvers, in order (each role once). */
+export function mrApproversOf(cfg: Pick<ProdConfig, 'mrApprovers'>): MrApprover[] {
+  const list = cfg.mrApprovers ?? MR_APPROVER_ROLES;
+  return list.filter((r, i) => MR_APPROVER_ROLES.includes(r) && list.indexOf(r) === i);
 }
 export const DEFAULT_CONFIG: ProdConfig = { trades: [], overrunPct: 5, requireRelease: true, requireFinalQc: true };
 

@@ -2142,3 +2142,19 @@ tr.o-ch-dirty td { background: #fffbeb; }
 .o-lk-names { font-size: 12px; color: var(--ink-2); }
 .o-lk-none { font-size: 12px; color: var(--bad, #b42318); }
 .o-lk-change { border: 0; background: none; color: var(--steel); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; padding: 0 2px; }
+.o-lk-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
+.o-lk-head h2 { margin: 0; }
+.o-lk-step.fixed { background: var(--paper, #f6f7f9); }
+.o-lk-step.fixed .o-lk-label { display: inline-flex; align-items: center; gap: 4px; }
+.o-lk-step.edit { background: #fff; border: 1px solid #c9dbec; }
+.o-lk-step.edit.empty { border-style: dashed; }
+.o-lk-select { max-width: 260px; min-width: 170px; padding: 4px 6px; border: 0; background: transparent; font: inherit; font-size: 13px; font-weight: 600; color: var(--steel); cursor: pointer; }
+.o-lk-step.empty .o-lk-select { color: var(--ink-2); font-weight: 500; }
+.o-lk-view { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; font-size: 12px; color: var(--ink-2); }
+.o-lk-save { position: sticky; bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--steel-tint); border: 1px solid #c9dbec; }
+.o-lk-save > span { flex: 1; font-size: 12.5px; }
+@media (max-width: 640px) {
+  .o-lk-step.edit { flex: 1 1 100%; }
+  .o-lk-select { min-width: 0; max-width: none; width: 100%; }
+  .o-lk-step.edit > span { flex: 1; }
+}

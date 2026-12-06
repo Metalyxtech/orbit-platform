@@ -9,6 +9,7 @@ import { route as hrRoute } from '@orbit/portal-hr/server';
 import { LEAVE_ROUTES } from '@orbit/portal-hr/config';
 import { personChains, savePersonChains } from '@orbit/portal-timesheet/server';
 import { portalModules } from '@/portals';
+import { editPart } from './linked-flows';
 import { peopleAndPortals } from './people';
 
 // Company admin > Approval workflows, kept simple:
@@ -67,7 +68,7 @@ export async function approvalSetup(tx: Tx, ctx: SessionContext) {
     defaultRole: string | null;
     candidates: { id: string; name: string; on: boolean }[];
   }[] = [];
-  const flowById = new Map<string, { portal: string; portalName: string; flow: ApprovalFlow }>();
+  const flowById = new Map<string, { portal: string; portalName: string; flow: ApprovalFlow; roles: { id: string; label: string }[] }>();
   for (const portal of data.portals.filter((p) => p.roles && p.id !== 'hr')) {
     const mod = portalModules[portal.id];
     const flows = mod.approvalFlows ? await tx.transaction((sp) => mod.approvalFlows!(sp, ctx.companyId)).catch(() => []) : [];
@@ -85,7 +86,7 @@ export async function approvalSetup(tx: Tx, ctx: SessionContext) {
       defaultRole: portal.roles!.find((r) => !ids.includes(r.id) && r.id !== 'admin' && r.id !== 'gm')?.id ?? null,
       candidates: active.filter((p) => p.role !== 'company_admin').map((p) => ({ id: p.membershipId, name: p.name, on: p.access[portal.id] === 'on' })),
     });
-    for (const f of flows) flowById.set(f.id, { portal: portal.id, portalName: portal.name, flow: f });
+    for (const f of flows) flowById.set(f.id, { portal: portal.id, portalName: portal.name, flow: f, roles: portal.roles! });
   }
 
   // Linked flows: each step with the people who hold the role, across portals that are switched on.
@@ -99,7 +100,19 @@ export async function approvalSetup(tx: Tx, ctx: SessionContext) {
         const tab = refs.find((r) => r.kind === 'portal_role');
         return { portal: f.portal, portalName: f.portalName, flow: f.flow.name, label, names: refs.flatMap(holders), roleTab: tab && tab.kind === 'portal_role' ? tab.portal : null };
       });
-      return [{ portal: f.portal, portalName: f.portalName, flow: f.flow.name, steps, off: steps.length === 0 ? (f.flow.note ?? 'Switched off') : null }];
+      const inPortal = (role: string) => holders({ kind: 'portal_role', portal: f.portal, role });
+      return [
+        {
+          portal: f.portal,
+          portalName: f.portalName,
+          flow: f.flow.name,
+          steps,
+          off: steps.length === 0 ? (f.flow.note ?? 'Switched off') : null,
+          edit: editPart(f.flow.id, f.flow.who ?? [], f.roles, inPortal),
+          // The GM sees everything in the portal and can stop a request and comment; they do not approve.
+          viewOnly: f.roles.some((r) => r.id === 'gm') ? inPortal('gm') : [],
+        },
+      ];
     });
     return { id: l.id, name: l.name, start: l.start, end: l.end, parts };
   }).filter((l) => new Set(l.parts.map((p) => p.portal)).size > 1);

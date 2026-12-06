@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { Button, Chip } from '@orbit/ui';
-import { fmtQty, MR_STATUS, RECEIPT_DOCS } from '../config';
+import { fmtQty, MR_STATUS, RECEIPT_DOCS, roleLabel } from '../config';
 import {
   adjustStockAction,
   askMainStoreAction,
@@ -46,7 +46,9 @@ export function WoMaterialRequests({
   const { busy, run, router } = useRun();
   const [open, setOpen] = useState(false);
   const start = (): Line[] =>
-    materials.length ? materials.filter((m) => m.qty - m.issuedQty > 1e-9).map((m) => ({ materialId: m.id, item: m.item, unit: m.unit, qty: String(Math.round((m.qty - m.issuedQty) * 1000) / 1000) })) : [{ materialId: null, item: '', unit: 'nos', qty: '' }];
+    materials.length
+      ? materials.filter((m) => m.qty - m.issuedQty > 1e-9).map((m) => ({ materialId: m.id, item: m.item, unit: m.unit, qty: String(Math.round((m.qty - m.issuedQty) * 1000) / 1000) }))
+      : [{ materialId: null, item: '', unit: 'nos', qty: '' }];
   const [lines, setLines] = useState<Line[]>(start);
   const [note, setNote] = useState('');
   if (!mrs.length && !canRequest) return null;
@@ -85,7 +87,11 @@ export function WoMaterialRequests({
                 <td style={{ fontSize: 12 }}>{m.items}</td>
                 <td>
                   <MrChip status={m.status} />
-                  {m.purchaseRef && <div className="faint" style={{ fontSize: 11 }}>Purchase {m.purchaseRef}</div>}
+                  {m.purchaseRef && (
+                    <div className="faint" style={{ fontSize: 11 }}>
+                      Purchase {m.purchaseRef}
+                    </div>
+                  )}
                 </td>
               </tr>
             ))}
@@ -104,34 +110,34 @@ export function WoMaterialRequests({
           </datalist>
           {lines.map((l, i) => (
             <div key={i} className="o-stack" style={{ gap: 4 }}>
-            <div className="o-row" style={{ gap: 6, alignItems: 'flex-end' }}>
-              <label className="o-field" style={{ flex: 3 }}>
-                Item
-                <input
-                  className="o-input"
-                  list="mr-stock-items"
-                  value={l.item}
-                  disabled={!!l.materialId}
-                  onChange={(e) => {
-                    // Picking a stock item also takes its unit, so the store can issue it.
-                    const hit = stockItems.find((x) => x.name.toLowerCase() === e.target.value.trim().toLowerCase());
-                    set(i, { item: e.target.value, ...(hit ? { unit: hit.unit } : {}) });
-                  }}
-                />
-              </label>
-              <label className="o-field" style={{ flex: 1 }}>
-                Qty
-                <input className="o-input num" type="number" min={0} step="any" value={l.qty} onChange={(e) => set(i, { qty: e.target.value })} />
-              </label>
-              <label className="o-field" style={{ flex: 1 }}>
-                Unit
-                <input className="o-input" value={l.unit} disabled={!!l.materialId} onChange={(e) => set(i, { unit: e.target.value })} />
-              </label>
-              <Button size="small" aria-label="Remove line" onClick={() => setLines(lines.filter((_, j) => j !== i))}>
-                ×
-              </Button>
-            </div>
-            <StockHere item={l.item} unit={l.unit} qty={Number(l.qty) || 0} items={stockItems} />
+              <div className="o-row" style={{ gap: 6, alignItems: 'flex-end' }}>
+                <label className="o-field" style={{ flex: 3 }}>
+                  Item
+                  <input
+                    className="o-input"
+                    list="mr-stock-items"
+                    value={l.item}
+                    disabled={!!l.materialId}
+                    onChange={(e) => {
+                      // Picking a stock item also takes its unit, so the store can issue it.
+                      const hit = stockItems.find((x) => x.name.toLowerCase() === e.target.value.trim().toLowerCase());
+                      set(i, { item: e.target.value, ...(hit ? { unit: hit.unit } : {}) });
+                    }}
+                  />
+                </label>
+                <label className="o-field" style={{ flex: 1 }}>
+                  Qty
+                  <input className="o-input num" type="number" min={0} step="any" value={l.qty} onChange={(e) => set(i, { qty: e.target.value })} />
+                </label>
+                <label className="o-field" style={{ flex: 1 }}>
+                  Unit
+                  <input className="o-input" value={l.unit} disabled={!!l.materialId} onChange={(e) => set(i, { unit: e.target.value })} />
+                </label>
+                <Button size="small" aria-label="Remove line" onClick={() => setLines(lines.filter((_, j) => j !== i))}>
+                  ×
+                </Button>
+              </div>
+              <StockHere item={l.item} unit={l.unit} qty={Number(l.qty) || 0} items={stockItems} />
             </div>
           ))}
           <div className="o-row" style={{ gap: 8 }}>
@@ -149,7 +155,10 @@ export function WoMaterialRequests({
               variant="primary"
               disabled={busy || !ready.length}
               onClick={async () => {
-                const res = await run(() => createMrAction({ workOrderId, note, lines: ready.map((l) => ({ materialId: l.materialId, item: l.item, unit: l.unit, qty: Number(l.qty) })) }), 'Material request sent to the production store.');
+                const res = await run(
+                  () => createMrAction({ workOrderId, note, lines: ready.map((l) => ({ materialId: l.materialId, item: l.item, unit: l.unit, qty: Number(l.qty) })) }),
+                  'Material request sent to the production store.',
+                );
                 if (res) {
                   setOpen(false);
                   router.push(mrHref(res.id));
@@ -206,7 +215,11 @@ export function MrActions({ d }: { d: MrDetail }) {
               </label>
             ) : null,
           )}
-          <Button variant="primary" disabled={busy || !qty.some((q) => Number(q) > 0)} onClick={() => run(() => issueMrAction({ id: d.mr.id, qty: qty.map((q) => Number(q) || 0) }), 'Issued to the work order.')}>
+          <Button
+            variant="primary"
+            disabled={busy || !qty.some((q) => Number(q) > 0)}
+            onClick={() => run(() => issueMrAction({ id: d.mr.id, qty: qty.map((q) => Number(q) || 0) }), 'Issued to the work order.')}
+          >
             Issue to {d.wo.number}
           </Button>
         </div>
@@ -230,23 +243,36 @@ export function MrActions({ d }: { d: MrDetail }) {
         <div className="o-stack" style={{ gap: 6, borderTop: '1px solid var(--line)', paddingTop: 10 }}>
           <strong style={{ fontSize: 13 }}>Not enough in the production store</strong>
           <span className="muted" style={{ fontSize: 12 }}>
-            Ask for the balance. The production engineer and the production manager approve, then it goes to Purchase (main store or buying).
+            {d.mr.steps.length
+              ? `Ask for the balance. The ${d.mr.steps.map((r) => roleLabel(r).toLowerCase()).join(', then the ')} approves, then it goes to Purchase (main store or buying).`
+              : 'Ask for the balance. It goes straight to Purchase (main store or buying).'}
           </span>
           <input className="o-input" placeholder="Note (optional)" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
-          <Button disabled={busy} onClick={() => run(() => askPurchaseAction({ id: d.mr.id, note }), 'Sent to the production engineer for approval.')}>
+          <Button
+            disabled={busy}
+            onClick={() => run(() => askPurchaseAction({ id: d.mr.id, note }), d.mr.steps[0] ? `Sent to the ${roleLabel(d.mr.steps[0]).toLowerCase()} for approval.` : 'Sent to Purchase.')}
+          >
             Request balance from Purchase
           </Button>
         </div>
       )}
       {c.approve && (
         <div className="o-stack" style={{ gap: 6 }}>
-          <strong style={{ fontSize: 13 }}>{d.mr.status === 'engineer' ? 'Production engineer approval' : 'Production manager approval'}</strong>
+          <strong style={{ fontSize: 13 }}>{roleLabel(d.mr.status)} approval</strong>
           <span className="muted" style={{ fontSize: 12 }}>
-            {d.mr.status === 'engineer' ? 'Approve to send it to the production manager.' : 'Approve to send it to Purchase: the purchase store keeper issues it from the main store, or Purchase buys it.'}
+            {d.mr.next
+              ? `Approve to send it to the ${roleLabel(d.mr.next).toLowerCase()}.`
+              : 'Approve to send it to Purchase: the purchase store keeper issues it from the main store, or Purchase buys it.'}
           </span>
           <textarea className="o-input" rows={2} placeholder="Comment (needed to send back)" value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} />
           <div className="o-row" style={{ gap: 8 }}>
-            <Button variant="primary" disabled={busy} onClick={() => run(() => decideMrAction({ id: d.mr.id, approve: true, note }), d.mr.status === 'engineer' ? 'Approved. Sent to the production manager.' : 'Approved and sent to Purchase.')}>
+            <Button
+              variant="primary"
+              disabled={busy}
+              onClick={() =>
+                run(() => decideMrAction({ id: d.mr.id, approve: true, note }), d.mr.next ? `Approved. Sent to the ${roleLabel(d.mr.next).toLowerCase()}.` : 'Approved and sent to Purchase.')
+              }
+            >
               Approve
             </Button>
             <Button disabled={busy || !note.trim()} onClick={() => run(() => decideMrAction({ id: d.mr.id, approve: false, note }), 'Sent back to the production store.')}>
@@ -286,7 +312,10 @@ export function MrActions({ d }: { d: MrDetail }) {
             variant="primary"
             disabled={busy || !dn.trim()}
             onClick={async () => {
-              const res = await run(() => recordDeliveryAction({ id: d.mr.id, deliveryNote: dn, supplier, condition, docsOk, qty: dq.map((q) => Number(q) || 0) }), 'Delivery recorded. Upload the MTC for QC.');
+              const res = await run(
+                () => recordDeliveryAction({ id: d.mr.id, deliveryNote: dn, supplier, condition, docsOk, qty: dq.map((q) => Number(q) || 0) }),
+                'Delivery recorded. Upload the MTC for QC.',
+              );
               if (res) setReceiptId(res.receiptId);
             }}
           >
@@ -408,7 +437,16 @@ export function ReceiveDirectForm({ qc }: { qc: boolean }) {
       {lines.map((l, i) => (
         <div key={i} className="o-row" style={{ gap: 6 }}>
           <input className="o-input" style={{ flex: 3 }} placeholder="Item" value={l.item} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, item: e.target.value } : x)))} />
-          <input className="o-input num" style={{ flex: 1 }} type="number" min={0} step="any" placeholder="Qty" value={l.qty} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} />
+          <input
+            className="o-input num"
+            style={{ flex: 1 }}
+            type="number"
+            min={0}
+            step="any"
+            placeholder="Qty"
+            value={l.qty}
+            onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))}
+          />
           <input className="o-input" style={{ flex: 1 }} placeholder="Unit" value={l.unit} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, unit: e.target.value } : x)))} />
         </div>
       ))}
@@ -422,7 +460,10 @@ export function ReceiveDirectForm({ qc }: { qc: boolean }) {
           variant="primary"
           disabled={busy || !reference.trim() || !ready.length}
           onClick={async () => {
-            const res = await run(() => receiveDirectAction({ reference, supplier, note, lines: ready.map((l) => ({ item: l.item, qty: Number(l.qty), unit: l.unit })) }), qc ? 'Saved. Sent to QC.' : 'Saved into stock.');
+            const res = await run(
+              () => receiveDirectAction({ reference, supplier, note, lines: ready.map((l) => ({ item: l.item, qty: Number(l.qty), unit: l.unit })) }),
+              qc ? 'Saved. Sent to QC.' : 'Saved into stock.',
+            );
             if (res) setSaved(res);
           }}
         >
@@ -479,7 +520,13 @@ function StockHere({ item, unit, qty, items }: { item: string; unit: string; qty
         </span>
       )}
       <span className="o-stockhere-note">
-        {qty > 0 && prod >= qty ? 'Issued straight from the production store' : qty > 0 && prod + main >= qty ? 'The rest comes from the main store' : qty > 0 ? 'Not enough in stock: Purchase buys the balance' : ''}
+        {qty > 0 && prod >= qty
+          ? 'Issued straight from the production store'
+          : qty > 0 && prod + main >= qty
+            ? 'The rest comes from the main store'
+            : qty > 0
+              ? 'Not enough in stock: Purchase buys the balance'
+              : ''}
       </span>
     </div>
   );

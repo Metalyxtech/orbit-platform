@@ -22,22 +22,13 @@ export async function removeMembership(tx: Tx, companyId: string, membershipId: 
   const admins = await tx
     .select({ id: memberships.id })
     .from(memberships)
-    .where(
-      and(
-        eq(memberships.companyId, companyId),
-        eq(memberships.role, 'company_admin'),
-        eq(memberships.status, 'active'),
-        ne(memberships.id, membershipId),
-      ),
-    );
+    .where(and(eq(memberships.companyId, companyId), eq(memberships.role, 'company_admin'), eq(memberships.status, 'active'), ne(memberships.id, membershipId)));
   if (m.role === 'company_admin' && admins.length === 0) {
     throw new Error('This is the only company admin. Make someone else company admin first.');
   }
 
   try {
-    await tx.transaction((sp) =>
-      sp.update(memberships).set({ status: 'removed', supervisorId: null }).where(eq(memberships.id, membershipId)),
-    );
+    await tx.transaction((sp) => sp.update(memberships).set({ status: 'removed', supervisorId: null }).where(eq(memberships.id, membershipId)));
   } catch (err) {
     if (pgCode(err) === '22P02') throw new Error('Run the latest database update (pnpm db:migrate) to remove people.');
     throw err;

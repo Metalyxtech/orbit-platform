@@ -2174,3 +2174,10 @@ tr.o-ch-dirty td { background: #fffbeb; }
 .o-cs-name { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .o-cs-who { font-size: 12px; color: var(--ink-3); }
 .o-cs-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 600; color: var(--steel); }
+
+/* Home > Approval flows: the viewer's own approvers */
+.o-fl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 0; border-top: 1px solid var(--line-2); }
+.o-fl-row:first-of-type { border-top: 0; }
+.o-fl-what { display: inline-flex; align-items: center; gap: 6px; min-width: 140px; font-weight: 600; font-size: 13.5px; }
+.o-fl-mine { margin: 0; padding: 0; list-style: none; }
+.o-fl-note { flex-basis: 100%; font-size: 12px; }

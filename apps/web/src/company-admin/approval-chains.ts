@@ -9,9 +9,9 @@ import { route as hrRoute } from '@orbit/portal-hr/server';
 import { LEAVE_ROUTES } from '@orbit/portal-hr/config';
 import { personChains, savePersonChains } from '@orbit/portal-timesheet/server';
 import { portalModules } from '@/portals';
-import { adminCoversIn, coverableRoles } from './admin-covers';
+import { adminCoversQuick, coverableRoles } from './admin-covers';
 import { editPart } from './linked-flows';
-import { peopleAndPortals } from './people';
+import { peopleAndPortals, type PeopleData } from './people';
 
 // Company admin > Approval workflows, kept simple:
 //  - Timesheet and leave: each person has their own approvers, in order. Approver 1 is their boss
@@ -60,6 +60,18 @@ export async function approvalSetup(tx: Tx, ctx: SessionContext) {
   const approvers = active.filter((p) => APPROVER_ROLES.includes(p.role)).map((p) => ({ id: p.membershipId, name: p.name, role: p.role, title: p.title }));
   const leave = data.portals.some((p) => p.id === 'hr') ? { route: await hrRoute.leaveRoute(tx, ctx.companyId), routes: LEAVE_ROUTES.map((r) => ({ id: r.id, name: r.name })) } : null;
 
+  const { roleBased, linked, portalFlows, viewOnlyLabel } = await buildFlows(tx, ctx, data);
+  return { people, chains: chains.chains, conditional: chains.conditional, approvers, roleNames: data.roleNames, timesheet: ts, leave, roleBased, linked, portalFlows, viewOnlyLabel };
+}
+export type ApprovalSetup = Awaited<ReturnType<typeof approvalSetup>>;
+
+/**
+ * Every portal's approval flows with the people who do each step: role cards for the portal tabs,
+ * the linked flows across portals, and one card per flow. Used by Approval workflows (admin, with
+ * the box editors) and by Approval flows (everyone, read-only).
+ */
+export async function buildFlows(tx: Tx, ctx: SessionContext, data: PeopleData) {
+  const active = data.people.filter((p) => p.status !== 'disabled');
   // Role-based portals: the roles that approve there (from each portal's own flows) and who holds them.
   const roleBased: {
     id: string;
@@ -81,7 +93,17 @@ export async function approvalSetup(tx: Tx, ctx: SessionContext) {
     const mod = portalModules[portal.id];
     const flows = mod.approvalFlows ? await tx.transaction((sp) => mod.approvalFlows!(sp, ctx.companyId)).catch(() => []) : [];
     const ids = [...new Set(flows.flatMap((f) => (f.who ?? []).flat()).flatMap((r: ApproverRef) => (r.kind === 'portal_role' && r.portal === portal.id ? [r.role] : [])))];
-    coversBy.set(portal.id, await adminCoversIn(tx, ctx, portal.id));
+    const held = active.filter((p) => p.role !== 'company_admin' && p.access[portal.id] === 'on').flatMap((p) => p.portalRole[portal.id] ?? []);
+    coversBy.set(
+      portal.id,
+      await adminCoversQuick(
+        tx,
+        ctx.companyId,
+        portal.id,
+        admins.map((a) => a.membershipId),
+        held,
+      ),
+    );
     roleBased.push({
       id: portal.id,
       name: portal.name,
@@ -142,9 +164,8 @@ export async function approvalSetup(tx: Tx, ctx: SessionContext) {
     (portalFlows[f.portal] ??= []).push({ id, name: f.flow.name, start: f.flow.start ?? '', end: f.flow.note ?? 'Approved', parts: [part] });
   }
   const viewOnlyLabel = data.roleNames.management ?? 'GM';
-  return { people, chains: chains.chains, conditional: chains.conditional, approvers, roleNames: data.roleNames, timesheet: ts, leave, roleBased, linked, portalFlows, viewOnlyLabel };
+  return { roleBased, linked, portalFlows, viewOnlyLabel };
 }
-export type ApprovalSetup = Awaited<ReturnType<typeof approvalSetup>>;
 
 const chainsInput = z.record(z.uuid(), z.array(z.string().regex(/^(sup|pm|role:(company_admin|management|supervisor|project_manager)|person:[0-9a-f-]{36})$/)).max(4));
 

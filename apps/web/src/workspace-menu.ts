@@ -47,6 +47,8 @@ export function workspaceModules(ctx: SessionContext, ws: Workspace, portals: st
         { href: '/manage/home', label: manager ? 'My activities' : tr('Dashboard') },
         manager && { href: '/manage/approvals', label: tr('My approvals'), badge: c.waiting },
         { href: '/manage/messages', label: tr('Messages'), badge: c.unread },
+        // Everyone: the company's approval flows, read-only (set in Company admin > Approval workflows).
+        { href: '/manage/flows', label: tr('Approval flows') },
       ]),
       section(tr('Control'), [
         control && { href: '/manage/control', label: tr('Process control'), badge: c.held },

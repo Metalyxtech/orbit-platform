@@ -129,8 +129,11 @@ export function approverResolver(tx: Tx, companyId: string): ApproverResolver {
       };
 
       if (rule.type === 'supervisor') {
-        if (!submitter?.supervisorId) return admins('supervisor');
-        const sup = (await membersById(tx, [submitter.supervisorId])).get(submitter.supervisorId);
+        // A crew sheet: the crew lead who entered it is the worker's supervisor for this week (box 1),
+        // even when the worker is shared or their usual boss is someone else.
+        const supId = typeof ctx.enteredBy === 'string' && ctx.enteredBy !== ctx.submitterId ? ctx.enteredBy : submitter?.supervisorId;
+        if (!supId) return admins('supervisor');
+        const sup = (await membersById(tx, [supId])).get(supId);
         return sup ? [{ ...toApprover(sup), title: sup.title ?? 'Supervisor' }] : admins('supervisor');
       }
       if (rule.type === 'project_managers') {

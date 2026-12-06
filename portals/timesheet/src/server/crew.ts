@@ -559,7 +559,7 @@ export async function submitCrew(tx: Tx, ctx: ActionContext, raw: z.input<typeof
         await markEntered(sp as Tx, ctx, sheet.id);
         const started = await startWorkflow(
           sp as Tx,
-          { companyId: ctx.companyId, kind: 'timesheet.submit', subjectId: sheet.id, definitionId: def.id, definition: def.definition, context: contextFor({ membershipId: id }, rows, rules, plan, weekStart) },
+          { companyId: ctx.companyId, kind: 'timesheet.submit', subjectId: sheet.id, definitionId: def.id, definition: def.definition, context: { ...contextFor({ membershipId: id }, rows, rules, plan, weekStart), enteredBy: ctx.membershipId } },
           approverResolver(sp as Tx, ctx.companyId),
         );
         const mine = started.createdTasks.filter((task) => task.approver.membershipId === ctx.membershipId);

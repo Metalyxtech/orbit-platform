@@ -1,5 +1,4 @@
 'use client';
-import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Icon, useToast } from '@orbit/ui';
 import type { ApprovalSetup } from '@/company-admin/approval-chains';
@@ -21,7 +20,6 @@ const GROUPS: { label: string; role: string }[] = [
 /** `crew`: the crew members without a login (their supervisor enters the hours); otherwise everyone else. */
 export function ChainsTab({ setup, crew = false }: { setup: ApprovalSetup; crew?: boolean }) {
   const toast = useToast();
-  const router = useRouter();
   const [edits, setEdits] = useState<Record<string, string[]>>({});
   const [q, setQ] = useState('');
   const [show, setShow] = useState('');
@@ -116,7 +114,6 @@ export function ChainsTab({ setup, crew = false }: { setup: ApprovalSetup; crew?
     if (!res.ok) return toast(res.error ?? 'Could not save', 'bad');
     toast('Saved. New timesheets go to these approvers. Bosses are updated for teams and leave.');
     setPicked(new Set());
-    router.refresh();
   }
 
   async function saveRoute(v: string) {
@@ -124,7 +121,6 @@ export function ChainsTab({ setup, crew = false }: { setup: ApprovalSetup; crew?
     const res = await setLeaveRouteAction({ route: v });
     if (!res.ok) return toast(res.error ?? 'Could not save', 'bad');
     toast('Leave approval saved.');
-    router.refresh();
   }
 
   const all = shown.length > 0 && shown.every((p) => picked.has(p.id));

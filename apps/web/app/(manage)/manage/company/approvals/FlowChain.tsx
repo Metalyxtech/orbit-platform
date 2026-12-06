@@ -16,12 +16,45 @@ type Part = Linked['parts'][number];
 const MAX = 10;
 const MAX_TOTAL = 24;
 
-function Names({ names }: { names: string[] }) {
-  if (!names.length) return <span className="o-lk-none">Nobody yet</span>;
+/**
+ * Who holds a box's role. Several people (two engineers, five supervisors) are numbered under the
+ * box: 6.1, 6.2, 6.3; any one of them approves. `onAdd` (admin) opens the role list to add another.
+ */
+function Names({ names, n, role, onAdd }: { names: string[]; n?: number; role?: string; onAdd?: () => void }) {
+  const add = onAdd && (
+    <button type="button" className="o-lk-add" onClick={onAdd}>
+      + Add {names.length ? 'another' : 'a person'}
+      {role ? ` ${role.toLowerCase()}` : ''}
+    </button>
+  );
+  if (!names.length)
+    return (
+      <span className="o-lk-names">
+        <span className="o-lk-none">Nobody yet</span>
+        {add}
+      </span>
+    );
+  if (names.length === 1 || n === undefined)
+    return (
+      <span className="o-lk-names">
+        {names.join(', ')}
+        {add}
+      </span>
+    );
   return (
     <span className="o-lk-names">
-      {names.slice(0, 3).join(', ')}
-      {names.length > 3 ? ` +${names.length - 3}` : ''}
+      <span className="o-lk-subs" title="Any one of them approves">
+        {names.map((x, i) => (
+          <span key={x + i}>
+            <em>
+              {n}.{i + 1}
+            </em>{' '}
+            {x}
+          </span>
+        ))}
+      </span>
+      <span className="o-lk-any">Any one of them</span>
+      {add}
     </span>
   );
 }
@@ -42,6 +75,9 @@ function ViewOnly({ part, label, readOnly }: { part: Part; label: string; readOn
     </p>
   );
 }
+
+/** The role in a step label: "Production engineer (plans the work order)" -> "Production engineer". */
+const roleName = (label: string) => label.replace(/\s*\(.*\)$/, '').replace(/ confirms$/, '');
 
 /** One flow as boxes. `readOnly` (Home > Approval flows): no editor and no admin prompts. */
 export function FlowChain({ l, open, viewOnlyLabel, readOnly }: { l: Linked; open: (portal: string) => void; viewOnlyLabel: string; readOnly?: boolean }) {
@@ -77,7 +113,7 @@ export function FlowChain({ l, open, viewOnlyLabel, readOnly }: { l: Linked; ope
         <b>{++n}</b>
         <span>
           <span className="o-lk-label">{s.label}</span>
-          <Names names={s.names} />
+          <Names names={s.names} n={n} role={roleName(s.label)} onAdd={s.roleTab && !readOnly ? () => open(s.roleTab!) : undefined} />
         </span>
         {s.roleTab && !readOnly && (
           <button type="button" className="o-lk-change" onClick={() => open(s.roleTab!)}>
@@ -121,7 +157,7 @@ export function FlowChain({ l, open, viewOnlyLabel, readOnly }: { l: Linked; ope
                         <span className="o-lk-label">
                           <Icon name="lock" size={11} /> {s.label}
                         </span>
-                        <Names names={s.names} />
+                        <Names names={s.names} n={n} />
                       </span>
                     </li>
                   ))}
@@ -145,11 +181,7 @@ export function FlowChain({ l, open, viewOnlyLabel, readOnly }: { l: Linked; ope
                               </option>
                             ))}
                           </select>
-                          {opt && !opt.names.length && (
-                            <button type="button" className="o-lk-change" onClick={() => open(part.portal)}>
-                              Add a person as {opt.label}
-                            </button>
-                          )}
+                          {opt && <Names names={opt.names} n={n} role={opt.label} onAdd={() => open(part.portal)} />}
                         </span>
                         {boxes.length > e.min && (
                           <button type="button" className="o-pf-minus" aria-label={`Remove box ${n}`} onClick={() => set(boxes.filter((_, j) => j !== i))}>
@@ -188,7 +220,7 @@ export function FlowChain({ l, open, viewOnlyLabel, readOnly }: { l: Linked; ope
                       <b>{++n}</b>
                       <span>
                         <span className="o-lk-label">{s.label}</span>
-                        <Names names={s.names} />
+                        <Names names={s.names} n={n} role={roleName(s.label)} onAdd={s.roleTab && !readOnly ? () => open(s.roleTab!) : undefined} />
                       </span>
                       {s.roleTab && (
                         <button type="button" className="o-lk-change" onClick={() => open(s.roleTab!)}>

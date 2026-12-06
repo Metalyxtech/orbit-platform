@@ -111,6 +111,13 @@ const toApprover = (m: { membershipId: string; name: string; email: string; titl
 export function approverResolver(tx: Tx, companyId: string): ApproverResolver {
   return {
     async resolve(rule, ctx): Promise<Approver[]> {
+      // A crew sheet: box 1 is the person who entered the hours (they checked them on the crew
+      // sheet), whoever box 1 names, so the sheet moves straight on to box 2.
+      const enteredBy = typeof ctx.enteredBy === 'string' && ctx.enteredBy !== ctx.submitterId ? ctx.enteredBy : null;
+      if (enteredBy && ctx.stepIndex === 0) {
+        const by = (await membersById(tx, [enteredBy])).get(enteredBy);
+        if (by) return [{ ...toApprover(by), title: by.title ?? 'Crew supervisor' }];
+      }
       if (rule.type === 'matrix') {
         const cell = effectiveRule(rule, ctx);
         return cell ? this.resolve(cell, ctx) : [];
@@ -131,7 +138,7 @@ export function approverResolver(tx: Tx, companyId: string): ApproverResolver {
       if (rule.type === 'supervisor') {
         // A crew sheet: the crew lead who entered it is the worker's supervisor for this week (box 1),
         // even when the worker is shared or their usual boss is someone else.
-        const supId = typeof ctx.enteredBy === 'string' && ctx.enteredBy !== ctx.submitterId ? ctx.enteredBy : submitter?.supervisorId;
+        const supId = enteredBy ?? submitter?.supervisorId;
         if (!supId) return admins('supervisor');
         const sup = (await membersById(tx, [supId])).get(supId);
         return sup ? [{ ...toApprover(sup), title: sup.title ?? 'Supervisor' }] : admins('supervisor');

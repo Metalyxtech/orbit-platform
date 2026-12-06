@@ -2140,6 +2140,7 @@ tr.o-ch-dirty td { background: #fffbeb; }
 .o-lk-step > span { display: flex; flex-direction: column; min-width: 0; }
 .o-lk-label { font-size: 13px; font-weight: 600; }
 .o-lk-names { font-size: 12px; color: var(--ink-2); }
+.o-lk-names { display: inline-flex; flex-direction: column; align-items: flex-start; }
 .o-lk-none { font-size: 12px; color: var(--bad, #b42318); }
 .o-lk-change { border: 0; background: none; color: var(--steel); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; padding: 0 2px; }
 .o-lk-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
@@ -2183,3 +2184,9 @@ tr.o-ch-dirty td { background: #fffbeb; }
 .o-fl-what { display: inline-flex; align-items: center; gap: 6px; min-width: 140px; font-weight: 600; font-size: 13.5px; }
 .o-fl-mine { margin: 0; padding: 0; list-style: none; }
 .o-fl-note { flex-basis: 100%; font-size: 12px; }
+/* Several people in one box's role: 6.1, 6.2, 6.3 (any one approves). */
+.o-lk-subs { display: flex; flex-direction: column; gap: 1px; }
+.o-lk-subs em { font-style: normal; font-weight: 600; color: var(--steel); font-variant-numeric: tabular-nums; margin-right: 2px; }
+.o-lk-any { font-size: 11px; color: var(--ink-3, #6b7280); }
+.o-lk-add { border: 0; background: none; padding: 0; margin-top: 2px; font: inherit; font-size: 12px; color: var(--steel); cursor: pointer; text-align: left; }
+.o-lk-add:hover { text-decoration: underline; }

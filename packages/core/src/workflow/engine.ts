@@ -43,7 +43,8 @@ async function createStepTasks(
   now: Date,
 ) {
   const step = def.steps[stepIndex];
-  const approvers = await resolver.resolve(step.approver, instance.context as WorkflowContext);
+  // stepIndex lets a resolver treat a box by its place (a crew sheet's box 1 is whoever entered it).
+  const approvers = await resolver.resolve(step.approver, { ...(instance.context as WorkflowContext), stepIndex });
   if (approvers.length === 0) throw new Error(`No approver found for step "${step.name}"`);
   // A role step needs only one of the role holders; supervisor / PM steps need every approver.
   const rule = effectiveRule(step.approver, instance.context as WorkflowContext);

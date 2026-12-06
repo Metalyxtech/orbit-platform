@@ -41,7 +41,7 @@ export async function simulate(
       stepIndex: i,
       name: step.name,
       reason: step.when ? step.reason : undefined,
-      approvers: await resolver.resolve(step.approver, ctx),
+      approvers: await resolver.resolve(step.approver, { ...ctx, stepIndex: i }),
     });
   }
   return route;

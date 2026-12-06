@@ -330,6 +330,13 @@
       "when": 1797664000000,
       "tag": "0046_approval_steps",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797750400000,
+      "tag": "0047_team_sets",
+      "breakpoints": true
     }
   ]
 }

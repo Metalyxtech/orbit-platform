@@ -22,20 +22,15 @@ const APPROVER_ROLES = ['supervisor', 'project_manager', 'management', 'company_
 
 // Work that moves from one portal to the next carries on into the next portal's approvals. The app
 // knows which portals hand over to which (see quality-bridge.ts); each portal describes its own steps.
-const LINKED: { id: string; name: string; start: string; end: string; flows: string[] }[] = [
+// One journey, Sales to dispatch: each portal's part follows the one before and the boxes are
+// numbered straight through. Portals the company does not have drop out; the journey starts at the
+// first portal it has (Sales when it has Sales, else Production).
+const LINKED: { id: string; name: string; end: string; flows: string[] }[] = [
   {
-    id: 'material',
-    name: 'Material for production',
-    start: 'Shop-floor supervisor asks for material on a work order',
-    end: 'Goods reach the production store and go to the work order',
-    flows: ['production.mr', 'procurement.pr', 'procurement.po', 'quality.inspection'],
-  },
-  {
-    id: 'order',
-    name: 'Customer order to dispatch',
-    start: 'Sales executive prepares the quotation',
+    id: 'journey',
+    name: 'Enquiry to dispatch',
     end: 'Dispatched to the customer',
-    flows: ['sales.quote', 'sales.order', 'production.release', 'production.final_qc'],
+    flows: ['sales.quote', 'sales.order', 'production.release', 'production.mr', 'procurement.pr', 'procurement.po', 'quality.inspection', 'production.final_qc'],
   },
 ];
 export type LinkedStep = { portal: string; portalName: string; flow: string; label: string; names: string[]; roleTab: string | null };
@@ -144,17 +139,28 @@ export async function buildFlows(tx: Tx, ctx: SessionContext, data: PeopleData) 
       return { portal: f.portal, portalName: f.portalName, flow: f.flow.name, label, names: refs.flatMap(holders), roleTab: tab && tab.kind === 'portal_role' ? tab.portal : null };
     });
     const inPortal = (role: string) => holders({ kind: 'portal_role', portal: f.portal, role });
+    // Who does the work before the approvals: numbered boxes ahead of them, never edited here.
+    const doers: LinkedStep[] = (f.flow.doers ?? []).map((d) => {
+      const tab = d.who.find((r) => r.kind === 'portal_role');
+      return { portal: f.portal, portalName: f.portalName, flow: f.flow.name, label: d.label, names: d.who.flatMap(holders), roleTab: tab && tab.kind === 'portal_role' ? tab.portal : null };
+    });
     return {
       portal: f.portal,
       portalName: f.portalName,
       flow: f.flow.name,
+      doers,
       steps,
       off: steps.length === 0 ? (f.flow.note ?? 'Switched off') : null,
       edit: editPart(f.flow.id, f.flow.who ?? [], f.roles, inPortal),
       viewOnly: [...new Set([...viewers, ...(f.roles.some((r) => r.id === 'gm') ? inPortal('gm') : [])])],
     };
   };
-  const linked = LINKED.map((l) => ({ id: l.id, name: l.name, start: l.start, end: l.end, parts: l.flows.flatMap((id) => partOf(id) ?? []) })).filter(
+  const linked = LINKED.map((l) => {
+    const parts = l.flows.flatMap((id) => partOf(id) ?? []);
+    // Starts where the first part the company has starts.
+    const first = l.flows.map((id) => flowById.get(id)).find(Boolean);
+    return { id: l.id, name: l.name, start: first?.flow.start ?? '', end: l.end, parts };
+  }).filter(
     (l) => new Set(l.parts.map((p) => p.portal)).size > 1,
   );
   // Each portal's own flows, one card per flow (for the portal's tab).

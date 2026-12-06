@@ -4,6 +4,7 @@ import { quoteApproversOf, roleLabel } from '../config';
 import { loadConfig } from './shared';
 
 const MANAGER: ApproverRef = { kind: 'portal_role', portal: 'sales', role: 'manager' };
+const sales = (role: string): ApproverRef => ({ kind: 'portal_role', portal: 'sales', role });
 
 /** Sales' approval routes, for Company admin > Approval workflows. Who the sales managers are is set in Sales settings. */
 export async function approvalFlows(tx: Tx, companyId: string): Promise<ApprovalFlow[]> {
@@ -14,6 +15,10 @@ export async function approvalFlows(tx: Tx, companyId: string): Promise<Approval
       id: 'sales.quote',
       name: 'Quotation (price and discount)',
       start: 'Sales executive prepares the quotation',
+      doers: [
+        { label: 'Sales executive (enquiry and quotation)', who: [sales('exec')] },
+        { label: 'Estimator (costing)', who: [sales('estimator')] },
+      ],
       steps: quote.map(roleLabel),
       who: quote.map((r) => [{ kind: 'portal_role' as const, portal: 'sales', role: r }]),
       note: quote.length

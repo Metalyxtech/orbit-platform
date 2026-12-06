@@ -9,7 +9,7 @@ export function LinkedTab({ setup, open }: { setup: ApprovalSetup; open: (portal
   return (
     <div className="o-rt">
       <p className="muted" style={{ margin: 0 }}>
-        When work moves from one portal to the next, it carries on into that portal’s approvals. Press Set flow to choose who approves, box by box. Each box is a role; the people in that role approve.
+        One journey from the first enquiry to dispatch, through every portal your company uses. The numbers run straight through: when Sales finishes, Production carries on with the next number. Press Set flow to choose who approves, box by box. Each box is a role; the people in that role approve.
       </p>
       {setup.linked.map((l) => (
         <FlowChain key={l.id} l={l} open={open} viewOnlyLabel={setup.viewOnlyLabel} />

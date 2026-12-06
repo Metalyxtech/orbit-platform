@@ -12,7 +12,9 @@ import { saveLinkedFlowAction } from './actions';
 
 export type Linked = ApprovalSetup['linked'][number];
 type Part = Linked['parts'][number];
+// Same limits as the server (linked-flows.ts): per part, and across the whole journey.
 const MAX = 10;
+const MAX_TOTAL = 24;
 
 function Names({ names }: { names: string[] }) {
   if (!names.length) return <span className="o-lk-none">Nobody yet</span>;
@@ -68,6 +70,22 @@ export function FlowChain({ l, open, viewOnlyLabel, readOnly }: { l: Linked; ope
   }
 
   let n = 0;
+  // Who does the work before the approvals: numbered with the boxes, not edited here.
+  const doers = (part: Part) =>
+    part.doers.map((s, i) => (
+      <li key={`d${i}`} className="o-lk-step doer" title="Does the work">
+        <b>{++n}</b>
+        <span>
+          <span className="o-lk-label">{s.label}</span>
+          <Names names={s.names} />
+        </span>
+        {s.roleTab && !readOnly && (
+          <button type="button" className="o-lk-change" onClick={() => open(s.roleTab!)}>
+            Change
+          </button>
+        )}
+      </li>
+    ));
   return (
     <section className="o-panel o-lk">
       <div className="o-lk-head">
@@ -95,6 +113,7 @@ export function FlowChain({ l, open, viewOnlyLabel, readOnly }: { l: Linked; ope
               </div>
               {boxes && e ? (
                 <ul className="o-lk-steps">
+                  {doers(part)}
                   {part.steps.slice(0, e.fixed).map((s, i) => (
                     <li key={`f${i}`} className="o-lk-step fixed" title="Always first">
                       <b>{++n}</b>
@@ -140,7 +159,7 @@ export function FlowChain({ l, open, viewOnlyLabel, readOnly }: { l: Linked; ope
                       </li>
                     );
                   })}
-                  {total < MAX && (!e.once || boxes.length < e.options.length) && (
+                  {total < MAX_TOTAL && boxes.length < MAX && (!e.once || boxes.length < e.options.length) && (
                     <li>
                       <button type="button" className="o-ch-plus" aria-label={`Add a box to ${part.portalName} ${part.flow}`} onClick={() => setDraft({ ...draft!, [e.key]: [...boxes, ''] })}>
                         +
@@ -157,9 +176,13 @@ export function FlowChain({ l, open, viewOnlyLabel, readOnly }: { l: Linked; ope
                   )}
                 </ul>
               ) : part.off ? (
-                <p className="faint o-lk-off">Skipped: {part.off}</p>
+                <>
+                  {part.doers.length > 0 && <ul className="o-lk-steps">{doers(part)}</ul>}
+                  <p className="faint o-lk-off">Skipped: {part.off}</p>
+                </>
               ) : (
                 <ul className="o-lk-steps">
+                  {doers(part)}
                   {part.steps.map((s, i) => (
                     <li key={i} className="o-lk-step">
                       <b>{++n}</b>
@@ -190,7 +213,7 @@ export function FlowChain({ l, open, viewOnlyLabel, readOnly }: { l: Linked; ope
       {draft && (
         <div className="o-lk-save">
           <span className="faint">
-            {total} of {MAX} boxes. Amount limits stay as set in Purchase settings.
+            {total} of {MAX_TOTAL} boxes. Amount limits stay as set in Purchase settings.
           </span>
           <Button size="small" disabled={busy} onClick={() => setDraft(null)}>
             Cancel

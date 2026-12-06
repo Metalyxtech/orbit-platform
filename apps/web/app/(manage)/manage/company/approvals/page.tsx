@@ -1,14 +1,14 @@
 import { redirect } from 'next/navigation';
 import { getSession, query } from '@orbit/core/next';
-import { approvalOverview } from '@/company-admin/approvals';
+import { approvalSetup } from '@/company-admin/approval-chains';
 import { ApprovalsClient } from './ApprovalsClient';
 
 export const dynamic = 'force-dynamic';
 
-/** Company admin > Approval workflows: who approves what, in every portal, in one place. */
+/** Company admin > Approval workflows: each person's approvers, and who approves in each portal. */
 export default async function ApprovalWorkflows() {
   const s = await getSession();
   if (s.state !== 'ok' || s.ctx.role !== 'company_admin') redirect('/manage');
-  const d = await query((tx, ctx) => approvalOverview(tx, ctx));
-  return <ApprovalsClient {...d} />;
+  const setup = await query((tx, ctx) => approvalSetup(tx, ctx));
+  return <ApprovalsClient setup={setup} />;
 }

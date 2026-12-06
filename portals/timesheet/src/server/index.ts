@@ -16,3 +16,4 @@ export type { RosterView, OtReportRow } from './roster';
 export * as crew from './crew';
 export type { CrewView, CrewWorker, CrewSubmitResult, WorkerMatch } from './crew';
 export { approvalFlows, workflowChoice } from './approval-flows';
+export { chainsFrom, matrixFromChains, personChains, savePersonChains } from './person-chains';

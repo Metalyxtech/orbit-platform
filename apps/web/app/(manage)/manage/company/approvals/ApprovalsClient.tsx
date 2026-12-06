@@ -5,7 +5,9 @@ import { useState } from 'react';
 import { Button, EmptyState, Icon, type IconName, useToast } from '@orbit/ui';
 import type { ApprovalFlow } from '@orbit/core/portals';
 import type { ApprovalPortal } from '@/company-admin/approvals';
+import type { StepWho } from '@/company-admin/approval-people';
 import { setLeaveRouteAction, setTimesheetWorkflowAction } from './actions';
+import { FlowDiagram } from './FlowDiagram';
 
 type TsChoice = { currentId: string; options: { id: string; name: string; description: string | null; steps: string[]; custom: boolean }[] } | null;
 type HrChoice = { route: string; routes: { id: string; name: string; steps: string[]; detail: string }[] } | null;
@@ -46,7 +48,7 @@ function Route({ steps, start = 'Submitted' }: { steps: string[]; start?: string
   );
 }
 
-function FlowRow({ f }: { f: ApprovalFlow }) {
+function FlowRow({ f, who }: { f: ApprovalFlow; who?: StepWho[] }) {
   return (
     <div className="o-flow">
       <div className="o-flow-head">
@@ -57,7 +59,7 @@ function FlowRow({ f }: { f: ApprovalFlow }) {
           </Link>
         )}
       </div>
-      <Route steps={f.steps} />
+      <FlowDiagram f={f} who={who} />
       {f.note && <p className="faint o-flow-note">{f.note}</p>}
     </div>
   );
@@ -127,7 +129,19 @@ function Chooser<T extends { id: string; name: string; steps: string[] }>({
   );
 }
 
-export function ApprovalsClient({ portals, timesheet, hr, noSupervisor }: { portals: ApprovalPortal[]; timesheet: TsChoice; hr: HrChoice; noSupervisor: number }) {
+export function ApprovalsClient({
+  portals,
+  timesheet,
+  hr,
+  noSupervisor,
+  who,
+}: {
+  portals: ApprovalPortal[];
+  timesheet: TsChoice;
+  hr: HrChoice;
+  noSupervisor: number;
+  who: Record<string, StepWho[]>;
+}) {
   const routes = portals.reduce((n, p) => n + p.flows.length, 0);
   const steps = portals.reduce((n, p) => n + p.flows.filter((f) => f.steps.length).length, 0);
   return (
@@ -140,7 +154,7 @@ export function ApprovalsClient({ portals, timesheet, hr, noSupervisor }: { port
           <div>
             <h1>Approval workflows</h1>
             <p className="muted" style={{ margin: '4px 0 0' }}>
-              Who approves what, in every portal you use. Changes apply to new requests; anything already waiting keeps its route.
+              Read each row left to right: who starts it, who checks it next, and when it is done. Names are the people doing each step today. Changes apply to new requests; anything already waiting keeps its route.
             </p>
           </div>
         </div>
@@ -193,7 +207,7 @@ export function ApprovalsClient({ portals, timesheet, hr, noSupervisor }: { port
             {p.error && <div className="o-banner">{p.error}</div>}
             <div className="o-flows">
               {p.flows.map((f) => (
-                <FlowRow key={f.id} f={f} />
+                <FlowRow key={f.id} f={f} who={who[f.id]} />
               ))}
             </div>
             {p.id === 'timesheet' && timesheet && (

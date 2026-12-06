@@ -106,6 +106,8 @@ const addInput = z.object({
   title: z.string().trim().max(100).optional(),
   portals: z.array(z.string()).min(1, 'Choose at least one portal'),
   portalRoles: z.record(z.string(), z.string()).default({}),
+  /** Their boss: checks their timesheets (and leave, when the leave route says so). */
+  supervisorId: z.uuid().optional(),
 });
 
 /**
@@ -125,9 +127,16 @@ export async function addPerson(tx: Tx, ctx: ActionContext, raw: z.input<typeof 
   const [user] = await tx.select().from(users).where(eq(users.email, input.email));
   const [existing] = await tx.select({ id: memberships.id }).from(memberships).where(and(eq(memberships.companyId, ctx.companyId), eq(memberships.userId, user.id)));
   if (existing) throw new Error(`${input.email} is already in this company`);
+  if (input.supervisorId) {
+    const [boss] = await tx
+      .select({ id: memberships.id })
+      .from(memberships)
+      .where(and(eq(memberships.id, input.supervisorId), eq(memberships.companyId, ctx.companyId), eq(memberships.status, 'active')));
+    if (!boss) throw new Error('Choose a boss who works in this company');
+  }
   const [m] = await tx
     .insert(memberships)
-    .values({ companyId: ctx.companyId, userId: user.id, role: input.role, title: input.title || null, status: 'active' })
+    .values({ companyId: ctx.companyId, userId: user.id, role: input.role, title: input.title || null, supervisorId: input.supervisorId ?? null, status: 'active' })
     .returning({ id: memberships.id });
   const everyPortal = input.role === 'company_admin' || input.role === 'management';
   // A new person has no portal rows yet: record exactly the chosen portals (not the legacy set), switched on.

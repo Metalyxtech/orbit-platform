@@ -7,6 +7,8 @@ import { LEAVE_ROUTES } from '@orbit/portal-hr/config';
 import { route as hrRoute } from '@orbit/portal-hr/server';
 import { admin as tsAdmin, workflowChoice } from '@orbit/portal-timesheet/server';
 import { portalModules } from '@/portals';
+import { resolveApprovers } from './approval-people';
+import { peopleAndPortals } from './people';
 
 // Company admin > Approval workflows: who approves what in every portal the company's plan
 // includes, in one place. Timesheet and HR routes are chosen here; each other portal links to the
@@ -48,7 +50,12 @@ export async function approvalOverview(tx: Tx, ctx: SessionContext) {
         and(eq(memberships.companyId, ctx.companyId), eq(memberships.status, 'active'), isNull(memberships.supervisorId), ne(memberships.role, 'company_admin'), ne(memberships.role, 'management')),
       )
   ).length;
-  return { portals, timesheet, hr, noSupervisor };
+  // Real names for every step. A failure here only hides the names, never the page.
+  const flows = portals.flatMap((p) => p.flows);
+  const who = await tx
+    .transaction(async (sp) => resolveApprovers(sp, ctx.companyId, await peopleAndPortals(sp, ctx), flows))
+    .catch(() => ({}) as Awaited<ReturnType<typeof resolveApprovers>>);
+  return { portals, timesheet, hr, noSupervisor, who };
 }
 
 async function needPortal(tx: Tx, ctx: ActionContext, portal: string, name: string) {

@@ -37,7 +37,21 @@ export interface ApprovalFlow {
   steps: string[];
   note?: string;
   edit?: { href: string; label: string };
+  /** Who starts it, in plain words ("Worker sends the week's hours"). */
+  start?: string;
+  /** Who does each step (same order as `steps`); several = any one of them. Used to show real names. */
+  who?: ApproverRef[][];
 }
+
+/** Who does an approval step, so Company admin > Approval workflows can name the people. */
+export type ApproverRef =
+  | { kind: 'supervisor' } // each person's own supervisor
+  | { kind: 'project_managers' } // the project manager of each project
+  | { kind: 'company_role'; role: 'company_admin' | 'management' | 'project_manager' | 'supervisor' }
+  | { kind: 'portal_role'; portal: string; role: string } // people with this role inside a portal
+  | { kind: 'person'; membershipId: string }
+  | { kind: 'matrix' } // set per person in the Timesheet approval matrix
+  | { kind: 'auto' }; // nobody: the system checks it
 
 export interface PortalRoleDef {
   id: string;

@@ -9,6 +9,7 @@ import { route as hrRoute } from '@orbit/portal-hr/server';
 import { LEAVE_ROUTES } from '@orbit/portal-hr/config';
 import { personChains, savePersonChains } from '@orbit/portal-timesheet/server';
 import { portalModules } from '@/portals';
+import { adminCoversIn, coverableRoles } from './admin-covers';
 import { editPart } from './linked-flows';
 import { peopleAndPortals } from './people';
 
@@ -64,15 +65,23 @@ export async function approvalSetup(tx: Tx, ctx: SessionContext) {
     id: string;
     name: string;
     settings: string | null;
-    roles: { id: string; label: string; people: { id: string; name: string }[] }[];
+    roles: { id: string; label: string; people: { id: string; name: string; admin: boolean }[] }[];
     defaultRole: string | null;
     candidates: { id: string; name: string; on: boolean }[];
+    /** Company admins, who can take any role listed in `coverable` (they cover it). */
+    admins: { id: string; name: string }[];
+    coverable: string[];
   }[] = [];
+  // Company admins take roles nobody else holds (or any role they are put on): they cover them.
+  const admins = active.filter((p) => p.role === 'company_admin');
+  const coversBy = new Map<string, Map<string, string[]>>();
+  const covering = (portal: string, role: string) => admins.filter((a) => coversBy.get(portal)?.get(a.membershipId)?.includes(role));
   const flowById = new Map<string, { portal: string; portalName: string; flow: ApprovalFlow; roles: { id: string; label: string }[] }>();
   for (const portal of data.portals.filter((p) => p.roles && p.id !== 'hr')) {
     const mod = portalModules[portal.id];
     const flows = mod.approvalFlows ? await tx.transaction((sp) => mod.approvalFlows!(sp, ctx.companyId)).catch(() => []) : [];
     const ids = [...new Set(flows.flatMap((f) => (f.who ?? []).flat()).flatMap((r: ApproverRef) => (r.kind === 'portal_role' && r.portal === portal.id ? [r.role] : [])))];
+    coversBy.set(portal.id, await adminCoversIn(tx, ctx, portal.id));
     roleBased.push({
       id: portal.id,
       name: portal.name,
@@ -80,18 +89,29 @@ export async function approvalSetup(tx: Tx, ctx: SessionContext) {
       roles: ids.map((rid) => ({
         id: rid,
         label: portal.roles!.find((r) => r.id === rid)?.label ?? rid,
-        people: active.filter((p) => p.access[portal.id] === 'on' && p.portalRole[portal.id] === rid).map((p) => ({ id: p.membershipId, name: p.name })),
+        people: [
+          ...active.filter((p) => p.role !== 'company_admin' && p.access[portal.id] === 'on' && p.portalRole[portal.id] === rid).map((p) => ({ id: p.membershipId, name: p.name, admin: false })),
+          ...covering(portal.id, rid).map((p) => ({ id: p.membershipId, name: p.name, admin: true })),
+        ],
       })),
       // Taking someone off an approving role puts them back on the portal's first non-approving role.
       defaultRole: portal.roles!.find((r) => !ids.includes(r.id) && r.id !== 'admin' && r.id !== 'gm')?.id ?? null,
       candidates: active.filter((p) => p.role !== 'company_admin').map((p) => ({ id: p.membershipId, name: p.name, on: p.access[portal.id] === 'on' })),
+      admins: admins.map((p) => ({ id: p.membershipId, name: p.name })),
+      coverable: [...coverableRoles(portal.id)],
     });
     for (const f of flows) flowById.set(f.id, { portal: portal.id, portalName: portal.name, flow: f, roles: portal.roles! });
   }
 
   // Each flow as a part: its steps with the people who hold the role, the box editor where the
   // portal lets the steps be set, and who views it (GM, owner, CEO: they stop and comment, never approve).
-  const holders = (ref: ApproverRef) => (ref.kind === 'portal_role' ? active.filter((p) => p.access[ref.portal] === 'on' && p.portalRole[ref.portal] === ref.role).map((p) => p.name) : []);
+  const holders = (ref: ApproverRef) =>
+    ref.kind === 'portal_role'
+      ? [
+          ...active.filter((p) => p.role !== 'company_admin' && p.access[ref.portal] === 'on' && p.portalRole[ref.portal] === ref.role).map((p) => p.name),
+          ...covering(ref.portal, ref.role).map((p) => `${p.name} (admin)`),
+        ]
+      : [];
   const viewers = active.filter((p) => p.role === 'management').map((p) => p.name);
   const partOf = (id: string) => {
     const f = flowById.get(id);

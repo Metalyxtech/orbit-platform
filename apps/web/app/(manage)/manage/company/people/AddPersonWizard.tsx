@@ -14,7 +14,7 @@ const ROLES: { id: Role; icon: IconName; says: string }[] = [
   { id: 'employee', icon: 'user', says: 'Does the work. Fills in their own hours and asks for leave.' },
   { id: 'supervisor', icon: 'team', says: 'Leads a team. Checks the team’s hours and leave.' },
   { id: 'project_manager', icon: 'folder', says: 'Runs projects. Checks hours spent on their projects.' },
-  { id: 'management', icon: 'chart', says: 'Owner, GM or director. Sees everything in every portal.' },
+  { id: 'management', icon: 'chart', says: 'Owner, CEO, GM or director. Sees everything, can stop any process with a comment. The first 2 are free (no seat).' },
   { id: 'company_admin', icon: 'shield', says: 'Sets up the company: people, portals, billing and settings.' },
 ];
 

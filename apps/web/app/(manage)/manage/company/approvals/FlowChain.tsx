@@ -1,4 +1,6 @@
 'use client';
+import { FREE_VIEWERS } from '@/billing/plans';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Button, Icon, useToast } from '@orbit/ui';
@@ -24,10 +26,17 @@ function Names({ names }: { names: string[] }) {
 }
 
 function ViewOnly({ part, label }: { part: Part; label: string }) {
-  if (!part.viewOnly.length) return null;
+  if (!part.viewOnly.length)
+    return (
+      <p className="o-lk-view">
+        <Icon name="search" size={12} /> View only: no {label} yet. Add your GM, CEO or owner in <Link href="/manage/company/people">People and portals</Link> as {label}: they see everything and can
+        stop any process with a comment. The first {FREE_VIEWERS} are free and use no seat.
+      </p>
+    );
   return (
     <p className="o-lk-view">
-      <Icon name="search" size={12} /> View only: {label} ({part.viewOnly.join(', ')}). Sees everything, can stop any process and comment. Does not approve.
+      <Icon name="search" size={12} /> View only: {label} ({part.viewOnly.join(', ')}). Sees everything, can stop any process and comment. Does not approve. Up to {FREE_VIEWERS} people in this role
+      (for example GM, CEO or owner) are free and use no seat.
     </p>
   );
 }

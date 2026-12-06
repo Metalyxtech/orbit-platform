@@ -12,6 +12,7 @@ const items = [
   { href: '/super-admin/activity', label: 'Activity' },
   { href: '/super-admin/agreements', label: 'Agreements' },
   { href: '/super-admin/custom', label: 'Custom work' },
+  { href: '/super-admin/demo', label: 'Demo space' },
 ];
 
 export function SuperNav({ requests, payments = 0, custom = 0 }: { requests: number; payments?: number; custom?: number }) {

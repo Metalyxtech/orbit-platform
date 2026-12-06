@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { EmptyState, Icon, type IconName } from '@orbit/ui';
 import type { ApprovalSetup } from '@/company-admin/approval-chains';
 import { ChainsTab } from './ChainsTab';
+import { CompanySize, type SizeProps } from './CompanySize';
 import { LinkedTab } from './LinkedTab';
 import { RoleTab } from './RoleTab';
 
@@ -13,7 +14,7 @@ import { RoleTab } from './RoleTab';
 
 const ICON: Record<string, IconName> = { procurement: 'cart', sales: 'trend', production: 'wrench', quality: 'badge' };
 
-export function ApprovalsClient({ setup }: { setup: ApprovalSetup }) {
+export function ApprovalsClient({ setup, size }: { setup: ApprovalSetup; size: SizeProps }) {
   const tabs = [
     ...(setup.timesheet ? [{ id: 'people', label: 'Timesheet and leave', icon: 'calendar' as IconName }] : []),
     ...(setup.timesheet && setup.people.some((p) => p.crew) ? [{ id: 'crew', label: 'Crew', icon: 'team' as IconName }] : []),
@@ -43,6 +44,7 @@ export function ApprovalsClient({ setup }: { setup: ApprovalSetup }) {
           <EmptyState title="No portals with approvals yet." />
         ) : (
           <>
+            {setup.roleBased.length > 0 && <CompanySize {...size} />}
             <nav className="o-pp-tabs" role="tablist" aria-label="Portals">
               {tabs.map((t) => (
                 <button key={t.id} type="button" role="tab" aria-selected={t.id === tab} className={t.id === tab ? 'on' : undefined} onClick={() => setTab(t.id)}>

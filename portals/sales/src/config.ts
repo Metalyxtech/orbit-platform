@@ -97,8 +97,9 @@ export interface SalesConfig {
 }
 export type QuoteApprover = 'manager' | 'accounts' | 'estimator';
 export const QUOTE_APPROVER_ROLES: QuoteApprover[] = ['manager', 'accounts', 'estimator'];
-/** The company's quotation approvers in order (at least one: the sales manager by default). */
+/** The company's quotation approvers in order (the sales manager by default; an empty list = no approval, a ready quotation is approved at once). */
 export function quoteApproversOf(cfg: Pick<SalesConfig, 'quoteApprovers'>): QuoteApprover[] {
+  if (Array.isArray(cfg.quoteApprovers) && cfg.quoteApprovers.length === 0) return [];
   const list = (cfg.quoteApprovers ?? []).filter((r) => QUOTE_APPROVER_ROLES.includes(r));
   return list.length ? list : ['manager'];
 }

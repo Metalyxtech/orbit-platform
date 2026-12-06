@@ -149,6 +149,13 @@ export function FlowChain({ l, open, viewOnlyLabel }: { l: Linked; open: (portal
                     </li>
                   )}
                   {boxes.length === 0 && <li className="faint o-lk-off">No approval here: it goes straight on.</li>}
+                  {boxes.length > 0 && e.min === 0 && (
+                    <li>
+                      <button type="button" className="o-lk-change" onClick={() => setDraft({ ...draft!, [e.key]: [] })}>
+                        Skip: no approval here
+                      </button>
+                    </li>
+                  )}
                 </ul>
               ) : part.off ? (
                 <p className="faint o-lk-off">Skipped: {part.off}</p>

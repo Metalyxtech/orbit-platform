@@ -2159,3 +2159,18 @@ tr.o-ch-dirty td { background: #fffbeb; }
   .o-lk-step.edit > span { flex: 1; }
 }
 .o-rt-title { margin: 6px 0 0; font-size: 15px; }
+
+/* Approval workflows > Company size: three presets that set every portal's flow */
+.o-cs { display: flex; flex-direction: column; gap: 12px; margin-bottom: 16px; }
+.o-cs-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.o-cs-head h2 { margin: 0; font-size: 16px; }
+.o-cs-head .faint { font-size: 12.5px; }
+.o-cs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.o-cs-card { display: flex; flex-direction: column; gap: 6px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--sheet); }
+.o-cs-card.on { background: var(--steel-tint); }
+.o-cs-card.on { border-color: var(--steel); box-shadow: 0 0 0 1px var(--steel) inset; }
+.o-cs-card p { margin: 0 0 4px; font-size: 13px; color: var(--ink-2); flex: 1; }
+.o-cs-card .o-btn, .o-cs-card button { align-self: flex-start; }
+.o-cs-name { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.o-cs-who { font-size: 12px; color: var(--ink-3); }
+.o-cs-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 600; color: var(--steel); }

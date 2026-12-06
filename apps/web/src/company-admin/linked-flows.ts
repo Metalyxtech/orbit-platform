@@ -23,8 +23,10 @@ const EDITABLE: Record<string, { key: EditKey; fixed: number; min: number; once?
   'procurement.pr': { key: 'pr', fixed: 0, min: 0, roles: (all) => all.filter((r) => !['admin', 'gm', 'qc'].includes(r)) },
   'procurement.po': { key: 'po', fixed: 0, min: 0, roles: (all) => all.filter((r) => !['admin', 'gm', 'qc'].includes(r)) },
   // The QC engineer always inspects first; then the final approvers.
-  'quality.inspection': { key: 'qcfinal', fixed: 1, min: 1, roles: () => ['inspector', 'manager'] },
-  'sales.quote': { key: 'quote', fixed: 0, min: 1, roles: () => ['manager', 'accounts', 'estimator'] },
+  // No boxes = the QC engineer's report is final.
+  'quality.inspection': { key: 'qcfinal', fixed: 1, min: 0, roles: () => ['inspector', 'manager'] },
+  // No boxes = a ready quotation is approved at once.
+  'sales.quote': { key: 'quote', fixed: 0, min: 0, roles: () => ['manager', 'accounts', 'estimator'] },
 };
 
 export type EditPart = { key: EditKey; fixed: number; min: number; once: boolean; roles: string[]; options: { id: string; label: string; names: string[] }[] };

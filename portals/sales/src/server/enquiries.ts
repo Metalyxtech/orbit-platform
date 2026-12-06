@@ -275,10 +275,17 @@ export async function askApproval(tx: Tx, ctx: ActionContext, raw: z.input<typeo
   const sent = await wasSent(tx, r.id, r.quoteNo);
   const what = sent ? `${r.quoteNo} Rev ${r.rev + 1} (revision)` : `${r.quoteNo} Rev ${r.rev}`;
   // The sales manager alone approves by default: their own quotation is approved in the same step.
+  // With no approval set (small companies), every ready quotation is approved at once.
   const approvers = quoteApproversOf(q.cfg);
-  if (hasRole(me, 'manager') && approvers.length === 1 && approvers[0] === 'manager') {
+  if (selfApproves(me, approvers)) {
     await tx.update(salesEnquiries).set({ quoteStatus: 'approved', ...clearReturn, updatedAt: new Date() }).where(eq(salesEnquiries.id, r.id));
-    await logEvent(tx, ctx, r.id, `Sales manager approved ${what} at ${r.discount}% discount, ${fmtMoney(q.cfg.currency, q.t.total)} incl. GST`, 'sales.quote.approve');
+    await logEvent(
+      tx,
+      ctx,
+      r.id,
+      `${approvers.length ? 'Sales manager approved' : 'Approved (no approval step is set):'} ${what} at ${r.discount}% discount, ${fmtMoney(q.cfg.currency, q.t.total)} incl. GST`,
+      'sales.quote.approve',
+    );
     return { gm: false, status: 'approved' as const };
   }
   await tx.update(salesEnquiries).set({ quoteStatus: 'pending', ...clearReturn, updatedAt: new Date() }).where(eq(salesEnquiries.id, r.id));
@@ -319,14 +326,21 @@ export async function quoteTurn(tx: Tx, companyId: string, enquiryId: string): P
  * quotation. The sales manager can change the discount. Any approver can send it back, with a
  * comment. The GM only views, stops and comments.
  */
+/** Whether asking for approval approves the quotation at once: no approval is set, or the sales manager is the only approver and asks. */
+function selfApproves(me: Parameters<typeof hasRole>[0], approvers: QuoteApprover[]) {
+  return !approvers.length || (hasRole(me, 'manager') && approvers.length === 1 && approvers[0] === 'manager');
+}
+
 export async function decideQuote(tx: Tx, ctx: ActionContext, raw: z.input<typeof decideInput>) {
   const v = decideInput.parse(raw);
   const me = await myRole(tx, ctx);
   const r = await lockEnquiry(tx, ctx, v.id);
   if (!inApproval(r.quoteStatus)) throw new Error('Nothing is waiting for approval on this quotation');
   if (!v.approve && !v.note) throw new Error('Add a comment to say why it goes back');
-  // Quotations still marked "with the GM" from before are approved like any other.
-  const approvers = quoteApproversOf(await loadConfig(tx, ctx.companyId));
+  // Quotations still marked "with the GM" from before are approved like any other; those waiting when
+  // approval was switched off stay with the sales manager.
+  const set = quoteApproversOf(await loadConfig(tx, ctx.companyId));
+  const approvers: QuoteApprover[] = set.length ? set : ['manager'];
   const step = (turnOf(approvers, await stepOf(tx, QUOTE, r.id)) ?? 'manager') as QuoteApprover;
   requireRole(me, step);
   const who = roleLabel(step);
@@ -559,7 +573,7 @@ export async function enquiryDetail(tx: Tx, ctx: SessionContext, id: string) {
       })
       .sort((a, b) => b.rev - a.rev),
     /** This person approves quotations (their own are approved when they press Approve). */
-    isManager: hasRole(me, 'manager'),
+    isManager: selfApproves(me, approvers),
     events: events.map((x) => ({ id: x.id, text: x.text, at: x.createdAt.toISOString(), by: x.byId ? (people.get(x.byId) ?? '') : '' })),
     can: {
       editProject: sales && projectOpen,

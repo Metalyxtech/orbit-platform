@@ -16,7 +16,9 @@ export async function approvalFlows(tx: Tx, companyId: string): Promise<Approval
       start: 'Sales executive prepares the quotation',
       steps: quote.map(roleLabel),
       who: quote.map((r) => [{ kind: 'portal_role' as const, portal: 'sales', role: r }]),
-      note: 'A sales manager’s own quotation is approved as they send it. The GM can stop any enquiry and comment.',
+      note: quote.length
+        ? 'A sales manager’s own quotation is approved as they send it. The GM can stop any enquiry and comment.'
+        : 'No approval: a ready quotation is approved at once and can be sent.',
       edit,
     },
     {

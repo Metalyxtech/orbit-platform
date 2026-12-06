@@ -41,7 +41,10 @@ export function InspectionView({ d }: { d: QcDetail }) {
 
         <ol className="p-track" aria-label="Stages">
           <li className={i.status === 'pending' ? 'now' : 'done'}>QC engineer inspects</li>
-          <li className={i.status === 'submitted' ? 'now' : i.status === 'approved' ? 'done' : ''}>{d.turn ? `${d.turn} approves` : 'Final approval'}</li>
+          {/* No final approval set: the QC engineer's report is final (a report already waiting still shows its approver). */}
+          {(!d.finalOnSubmit || i.status === 'submitted') && (
+            <li className={i.status === 'submitted' ? 'now' : i.status === 'approved' ? 'done' : ''}>{d.turn ? `${d.turn} approves` : 'Final approval'}</li>
+          )}
           <li className={i.status === 'approved' ? 'done' : ''}>{i.source === 'direct' ? 'Final report' : `Final report to ${SOURCE_PORTAL[i.source]}`}</li>
         </ol>
 
@@ -247,9 +250,9 @@ function ReportForm({ d }: { d: QcDetail }) {
         <Button
           variant="primary"
           disabled={busy || (fail && ncr.trim().length < 5)}
-          onClick={() => run(() => submitReportAction({ id: i.id, findings: rows, extra: extra.filter((e) => e.item.trim()), remarks, ncr: fail ? ncr : undefined }), 'Report sent to the QC manager.')}
+          onClick={() => run(() => submitReportAction({ id: i.id, findings: rows, extra: extra.filter((e) => e.item.trim()), remarks, ncr: fail ? ncr : undefined }), d.finalOnSubmit ? 'Report submitted. It is final.' : `Report sent to the ${d.firstFinal}.`)}
         >
-          Submit report to QC manager
+          {d.finalOnSubmit ? 'Submit final report' : `Submit report to ${d.firstFinal}`}
         </Button>
       </div>
     </div>

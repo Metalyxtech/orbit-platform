@@ -11,7 +11,7 @@ export async function approvalFlows(tx: Tx, companyId: string): Promise<Approval
       id: 'quality.inspection',
       name: 'Inspection report',
       start: 'Material arrives or work is finished',
-      steps: ['QC engineer / inspector', ...final.map((r, i) => (i === final.length - 1 ? `${roleLabel(r)} (final)` : roleLabel(r)))],
+      steps: [final.length ? 'QC engineer / inspector' : 'QC engineer / inspector (final)', ...final.map((r, i) => (i === final.length - 1 ? `${roleLabel(r)} (final)` : roleLabel(r)))],
       who: [[{ kind: 'portal_role', portal: 'quality', role: 'inspector' }], ...final.map((r) => [{ kind: 'portal_role' as const, portal: 'quality', role: r }])],
       note: 'Receipts from Purchase and final checks from Production come here.',
       edit: { href: '/quality/admin/settings', label: 'Quality settings' },

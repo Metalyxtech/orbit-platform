@@ -79,7 +79,9 @@ async function build(tx: Tx, ctx: SessionContext): Promise<QueueItem[]> {
     }
   }
   // Approval: whoever's box it is (the sales manager by default). Quotations left "with the GM" from before count as in approval.
-  const approvers = quoteApproversOf(cfg);
+  const set = quoteApproversOf(cfg);
+  // No approval set: quotations waiting from before stay with the sales manager.
+  const approvers = set.length ? set : (['manager'] as const);
   if (approvers.some((r) => acts(r))) {
     const inApprovalRows = await enq(inArray(salesEnquiries.quoteStatus, ['pending', 'pending_gm']));
     const signed = await stepsOf(

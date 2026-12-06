@@ -12,8 +12,10 @@ import { setQuoteApprovers } from '@orbit/portal-sales/server';
 // approvers. Each portal keeps its own rules; this file only maps boxes onto them.
 
 export type EditKey = 'production' | 'pr' | 'po' | 'release' | 'qcfinal' | 'quote';
-/** Most boxes across one linked flow (all its editable parts together). */
+/** Most boxes in one part of a flow. */
 export const MAX_BOXES = 10;
+/** Most boxes across the whole journey (all its editable parts together). */
+export const MAX_JOURNEY_BOXES = 24;
 
 // fixed = leading steps that always stay (shown locked); min = boxes that must remain; once = each role at most once.
 const EDITABLE: Record<string, { key: EditKey; fixed: number; min: number; once?: boolean; roles: (portalRoles: string[]) => string[] }> = {
@@ -54,7 +56,7 @@ export async function saveLinkedFlow(tx: Tx, ctx: ActionContext, raw: z.input<ty
   if (ctx.role !== 'company_admin') throw new Error('Only a company admin can change approval workflows');
   const v = input.parse(raw);
   const total = Object.values(v).reduce((n, r) => n + (r?.length ?? 0), 0);
-  if (total > MAX_BOXES) throw new Error(`${MAX_BOXES} approval boxes at most in one flow`);
+  if (total > MAX_JOURNEY_BOXES) throw new Error(`${MAX_JOURNEY_BOXES} approval boxes at most in one flow`);
   if (v.production) await setMrApprovers(tx, ctx, v.production);
   if (v.pr) await procAdmin.saveApprovalChain(tx, ctx, { kind: 'pr', roles: v.pr as never });
   if (v.po) await procAdmin.saveApprovalChain(tx, ctx, { kind: 'po', roles: v.po as never });

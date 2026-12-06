@@ -2148,6 +2148,8 @@ tr.o-ch-dirty td { background: #fffbeb; }
 .o-lk-step.fixed .o-lk-label { display: inline-flex; align-items: center; gap: 4px; }
 .o-lk-step.edit { background: #fff; border: 1px solid #c9dbec; }
 .o-lk-step.edit.empty { border-style: dashed; }
+.o-lk-step.doer { background: #fff; border: 1px solid var(--line, #dfe3e8); }
+.o-lk-step.doer > b { background: #fff; color: var(--steel); box-shadow: inset 0 0 0 1.5px var(--steel); }
 .o-lk-select { max-width: 260px; min-width: 170px; padding: 4px 6px; border: 0; background: transparent; font: inherit; font-size: 13px; font-weight: 600; color: var(--steel); cursor: pointer; }
 .o-lk-step.empty .o-lk-select { color: var(--ink-2); font-weight: 500; }
 .o-lk-view { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; font-size: 12px; color: var(--ink-2); }

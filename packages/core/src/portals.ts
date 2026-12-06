@@ -41,6 +41,8 @@ export interface ApprovalFlow {
   start?: string;
   /** Who does each step (same order as `steps`); several = any one of them. Used to show real names. */
   who?: ApproverRef[][];
+  /** Who does the work before the approvals (sales executive, estimator…), shown as numbered boxes ahead of them. */
+  doers?: { label: string; who: ApproverRef[] }[];
 }
 
 /** Who does an approval step, so Company admin > Approval workflows can name the people. */

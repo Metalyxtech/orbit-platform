@@ -27,6 +27,18 @@ export interface PortalNavItem {
 }
 
 /** A role inside one portal (for example Purchase: buyer, storekeeper), set per person by the company admin. */
+/**
+ * One approval route a portal runs (Company admin > Approval workflows). `steps` are who approves,
+ * in order; none means it goes straight through. `edit` is where the admin changes it.
+ */
+export interface ApprovalFlow {
+  id: string;
+  name: string;
+  steps: string[];
+  note?: string;
+  edit?: { href: string; label: string };
+}
+
 export interface PortalRoleDef {
   id: string;
   label: string;

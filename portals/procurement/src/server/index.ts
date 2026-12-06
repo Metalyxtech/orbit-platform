@@ -17,3 +17,4 @@ export type { TeamMember } from './team';
 export type { QuoteFile } from './quote-file-store';
 export type { ReceiptFile } from './receipt-file-store';
 export * as opening from './opening';
+export { approvalFlows } from './approval-flows';

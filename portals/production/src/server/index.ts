@@ -22,3 +22,4 @@ export type { MrRow, MrDetail, MrFilter, WoSupply } from './mr';
 export type { ReceiptRow } from './receipts';
 export { companyTrades, setCompanyTrades } from './trades';
 export * as opening from './opening';
+export { approvalFlows } from './approval-flows';

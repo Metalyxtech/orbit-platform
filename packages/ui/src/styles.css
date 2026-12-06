@@ -1917,3 +1917,22 @@ a.o-scard:hover .o-scard-go { color: var(--pc, var(--steel)); transform: transla
 .ts-codegrid { display: grid; grid-template-columns: 160px 1fr 130px; gap: 8px; align-items: center; }
 .ts-codegrid-head { font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-3); }
 @media (max-width: 640px) { .ts-codegrid { grid-template-columns: 90px 1fr; } .ts-codegrid > span:last-child { grid-column: 1 / -1; } }
+/* Company admin > Approval workflows */
+@media (max-width: 720px) { .o-approvals-kpis { grid-template-columns: repeat(2, 1fr); } }
+.o-flow-edit { font-size: 12px; color: var(--steel); white-space: nowrap; }
+.o-approvals-portal { display: flex; flex-direction: column; gap: 14px; }
+.o-approvals-portal .o-panel-head { margin-bottom: 0; }
+.o-approvals-ico { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--steel-tint); color: var(--steel); }
+.o-flows { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 10px; }
+.o-flow { border: 1px solid var(--line-2); border-radius: var(--radius); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; background: var(--sheet); }
+.o-flow-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.o-flow-note { font-size: 12px; margin: 0; line-height: 1.45; }
+.o-route { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 12px; }
+.o-route-pair { display: inline-flex; align-items: center; gap: 4px; }
+.o-route-arrow { color: var(--ink-3); }
+.o-route-step { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper, #f6f7f9); white-space: nowrap; }
+.o-route-step.on { border-color: #c9dbec; background: var(--steel-tint); color: var(--steel); font-weight: 600; }
+.o-route-step.on b { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--steel); color: #fff; font-size: 10px; }
+.o-route-step.done { border-color: #bfe0cc; background: var(--ok-tint); color: var(--ok); font-weight: 600; }
+.o-chooser { border-top: 1px solid var(--line-2); padding-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+@media (max-width: 640px) { .o-flows { grid-template-columns: 1fr; } }

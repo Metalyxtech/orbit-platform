@@ -6,6 +6,7 @@ import { hrLeaveEntered, hrLeaveRequests, hrLeaveTypes, type Tx } from '@orbit/d
 import { isNoLogin } from '@orbit/core/no-login';
 import { DEFAULT_LEAVE_TYPES, leaveDays } from '../config';
 import { activePeople, isHrStaff, myRole, requireHrStaff } from './shared';
+import { decisionFor, endorse, endorsedIds, leaveRoute, type Side } from './route';
 
 // Leave: types with days per year, requests, approval by the person's supervisor, HR or admin, and
 // balances per year. Approved leave shows in Timesheet (My week, roster) through @orbit/core/attendance.
@@ -182,25 +183,62 @@ export async function myLeave(tx: Tx, ctx: SessionContext) {
   return rows.map(({ r, type }) => viewOf(r, type));
 }
 
-/** People whose leave I decide: HR staff everyone, a supervisor the people they supervise. */
-async function decidesFor(tx: Tx, ctx: SessionContext) {
-  const me = await myRole(tx, ctx);
-  const people = await activePeople(tx, ctx);
-  const mine = isHrStaff(me) || ctx.role === 'company_admin' ? people : people.filter((p) => p.supervisorId === ctx.membershipId);
-  return new Map(mine.filter((p) => p.membershipId !== ctx.membershipId).map((p) => [p.membershipId, p.name]));
+/** Who asked for each of these leave requests on someone's behalf (leave id -> membership id). */
+async function enteredByMany(tx: Tx, ids: string[]) {
+  if (!ids.length) return new Map<string, string>();
+  try {
+    const rows = await tx.transaction((sp) => sp.select({ id: hrLeaveEntered.leaveId, by: hrLeaveEntered.enteredBy }).from(hrLeaveEntered).where(inArray(hrLeaveEntered.leaveId, ids)));
+    return new Map(rows.map((r) => [r.id, r.by]));
+  } catch {
+    return new Map<string, string>();
+  }
 }
 
-/** Leave requests waiting for me. */
+/**
+ * The people whose leave I may act on in some way, with what I am for each (HR side: HR staff or
+ * company admin; supervisor side: their supervisor). The company's leave route decides the rest.
+ */
+async function myLeavePeople(tx: Tx, ctx: SessionContext) {
+  const me = await myRole(tx, ctx);
+  const hr = isHrStaff(me) || ctx.role === 'company_admin';
+  const people = await activePeople(tx, ctx);
+  const active = new Set(people.map((p) => p.membershipId));
+  const out = new Map<string, { name: string; side: Side; hasSupervisor: boolean; supervisorId: string | null }>();
+  for (const p of people) {
+    if (p.membershipId === ctx.membershipId) continue;
+    const supervisor = p.supervisorId === ctx.membershipId;
+    if (!hr && !supervisor) continue;
+    const hasSupervisor = !!p.supervisorId && p.supervisorId !== p.membershipId && active.has(p.supervisorId);
+    out.set(p.membershipId, { name: p.name, side: { hr, supervisor }, hasSupervisor, supervisorId: p.supervisorId });
+  }
+  return out;
+}
+
+/** Leave requests waiting for me, by the company's route. `signedOff`: the supervisor has signed off (HR approves next). */
 export async function leaveQueue(tx: Tx, ctx: SessionContext) {
-  const names = await decidesFor(tx, ctx);
-  if (!names.size) return [];
+  const people = await myLeavePeople(tx, ctx);
+  if (!people.size) return [];
   const rows = await tx
     .select({ r: hrLeaveRequests, type: hrLeaveTypes.name })
     .from(hrLeaveRequests)
     .innerJoin(hrLeaveTypes, eq(hrLeaveTypes.id, hrLeaveRequests.leaveTypeId))
-    .where(and(eq(hrLeaveRequests.companyId, ctx.companyId), eq(hrLeaveRequests.status, 'pending'), inArray(hrLeaveRequests.membershipId, [...names.keys()])))
+    .where(and(eq(hrLeaveRequests.companyId, ctx.companyId), eq(hrLeaveRequests.status, 'pending'), inArray(hrLeaveRequests.membershipId, [...people.keys()])))
     .orderBy(asc(hrLeaveRequests.fromDate));
-  return rows.map(({ r, type }) => viewOf(r, type, names.get(r.membershipId)));
+  if (!rows.length) return [];
+  const route = await leaveRoute(tx, ctx.companyId);
+  const ids = rows.map((x) => x.r.id);
+  const endorsed = await endorsedIds(tx, ctx.companyId, ids);
+  const asked = await enteredByMany(tx, ids);
+  const out = [];
+  for (const { r, type } of rows) {
+    const p = people.get(r.membershipId)!;
+    const by = asked.get(r.id);
+    // Nobody approves leave they asked for themselves (HR does).
+    if (by === ctx.membershipId) continue;
+    const step = decisionFor(route, p.side, { hasSupervisor: p.hasSupervisor, endorsed: endorsed.has(r.id), askedBySupervisor: !!by && by === p.supervisorId });
+    if (step) out.push({ ...viewOf(r, type, p.name), step, signedOff: endorsed.has(r.id) || (!!by && by === p.supervisorId) });
+  }
+  return out;
 }
 
 export async function countQueue(tx: Tx, ctx: SessionContext) {
@@ -216,11 +254,23 @@ export async function decideLeave(tx: Tx, ctx: ActionContext, raw: { id: string;
   const [r] = await tx.select().from(hrLeaveRequests).where(and(eq(hrLeaveRequests.id, v.id), eq(hrLeaveRequests.companyId, ctx.companyId))).for('update');
   if (!r || r.status !== 'pending') throw new Error('This request has already been decided');
   if (r.membershipId === ctx.membershipId) throw new Error('You cannot approve your own leave');
-  if (!(await decidesFor(tx, ctx)).has(r.membershipId)) throw new Error('Only their supervisor or HR can decide this leave');
-  if ((await enteredBy(tx, r.id)) === ctx.membershipId) throw new Error('You asked for this leave, so HR approves it.');
+  const p = (await myLeavePeople(tx, ctx)).get(r.membershipId);
+  if (!p) throw new Error('Only their supervisor or HR can decide this leave');
+  const by = await enteredBy(tx, r.id);
+  if (by === ctx.membershipId) throw new Error('You asked for this leave, so HR approves it.');
+  const route = await leaveRoute(tx, ctx.companyId);
+  const endorsed = (await endorsedIds(tx, ctx.companyId, [r.id])).has(r.id);
+  const step = decisionFor(route, p.side, { hasSupervisor: p.hasSupervisor, endorsed, askedBySupervisor: !!by && by === p.supervisorId });
+  if (!step) throw new Error(route === 'hr' ? 'HR decides leave in your company' : endorsed ? 'You have signed this off; HR approves it next' : 'Their supervisor decides this leave first');
+  // Supervisor sign-off: the leave stays pending and goes to HR.
+  if (step === 'endorse' && v.approve) {
+    await endorse(tx, ctx.companyId, r.id, ctx.membershipId);
+    await audit(tx, { companyId: ctx.companyId, actorId: ctx.membershipId, action: 'hr.leave_endorsed', entity: 'hr_leave_requests', entityId: r.id, data: { summary: [`Signed off ${r.days} days leave from ${r.fromDate}; HR approves next`] }, requestId: ctx.requestId });
+    return { ok: true as const, step: 'endorsed' as const };
+  }
   await tx.update(hrLeaveRequests).set({ status: v.approve ? 'approved' : 'rejected', decidedBy: ctx.membershipId, decidedAt: new Date(), decisionNote: v.note || null }).where(eq(hrLeaveRequests.id, r.id));
   await audit(tx, { companyId: ctx.companyId, actorId: ctx.membershipId, action: v.approve ? 'hr.leave_approved' : 'hr.leave_rejected', entity: 'hr_leave_requests', entityId: r.id, data: { summary: [`${v.approve ? 'Approved' : 'Rejected'} ${r.days} days leave from ${r.fromDate}`] }, requestId: ctx.requestId });
-  return { ok: true as const };
+  return { ok: true as const, step: v.approve ? ('approved' as const) : ('rejected' as const) };
 }
 
 function addDays(date: string, n: number) {

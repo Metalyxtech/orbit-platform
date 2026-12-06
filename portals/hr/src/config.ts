@@ -55,3 +55,13 @@ export function leaveDays(from: string, to: string, halfDay: boolean, weeklyOff:
   }
   return n;
 }
+
+/** How leave is approved (Company admin > Approval workflows). Pure data, safe for the browser. */
+export type LeaveRoute = 'either' | 'supervisor' | 'hr' | 'supervisor_hr';
+export const LEAVE_ROUTES: { id: LeaveRoute; name: string; steps: string[]; detail: string }[] = [
+  { id: 'either', name: 'Supervisor or HR', steps: ['Supervisor or HR'], detail: 'Whoever decides first. Quick, and nobody waits when one of them is away.' },
+  { id: 'supervisor', name: 'Supervisor only', steps: ['Supervisor'], detail: 'The person’s supervisor decides. HR decides for people with no supervisor.' },
+  { id: 'hr', name: 'HR only', steps: ['HR'], detail: 'HR decides every request. Supervisors see their team’s leave but do not approve it.' },
+  { id: 'supervisor_hr', name: 'Supervisor, then HR', steps: ['Supervisor', 'HR'], detail: 'The supervisor signs off first, then HR gives the final approval. Leave stays pending until HR decides.' },
+];
+export const leaveRouteOf = (id: string | null | undefined): LeaveRoute => (LEAVE_ROUTES.some((r) => r.id === id) ? (id as LeaveRoute) : 'either');

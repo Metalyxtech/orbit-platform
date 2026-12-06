@@ -17,6 +17,8 @@ export function companyAdminItems(
   const items: AdminNavItem[] = [
     { href: '/manage/company/people', label: 'People and portals', group: 'Company' },
     { href: '/manage/company/portals', label: 'Company portals', group: 'Company' },
+    // Who approves what in every portal: Timesheet and HR chosen there, the others linked.
+    { href: '/manage/company/approvals', label: 'Approval workflows', group: 'Company' },
     { href: '/manage/company/billing', label: 'Plan and billing', group: 'Company' },
     // Every SteelConnect360 invoice the company has had, with Excel and CSV download.
     { href: '/manage/company/invoices', label: 'Invoices', group: 'Company' },

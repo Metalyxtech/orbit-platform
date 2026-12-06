@@ -89,3 +89,24 @@ export const hrLeaveEntered = pgTable('hr_leave_entered', {
     .references(() => memberships.id),
   enteredAt: timestamp('entered_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** How leave is approved in this company (migration 0045): see LEAVE_ROUTES in the HR portal. */
+export const hrSettings = pgTable('hr_settings', {
+  companyId: uuid('company_id')
+    .primaryKey()
+    .references(() => companies.id),
+  leaveRoute: text('leave_route').notNull().default('either'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** The supervisor's sign-off on leave that HR then approves (route 'supervisor_hr', migration 0045). */
+export const hrLeaveEndorsed = pgTable('hr_leave_endorsed', {
+  leaveId: uuid('leave_id')
+    .primaryKey()
+    .references(() => hrLeaveRequests.id, { onDelete: 'cascade' }),
+  companyId: companyId(),
+  endorsedBy: uuid('endorsed_by')
+    .notNull()
+    .references(() => memberships.id),
+  endorsedAt: timestamp('endorsed_at', { withTimezone: true }).notNull().defaultNow(),
+});

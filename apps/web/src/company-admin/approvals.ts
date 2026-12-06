@@ -1,10 +1,12 @@
 import { and, eq, isNull, ne } from 'drizzle-orm';
+import { z } from 'zod';
 import type { ActionContext, SessionContext } from '@orbit/core';
 import type { ApprovalFlow } from '@orbit/core/portals';
 import { companyPortalOn, companyPortalsByPlan } from '@orbit/core/plan-portals';
 import { memberships, users, type Tx } from '@orbit/db';
 import { LEAVE_ROUTES } from '@orbit/portal-hr/config';
 import { route as hrRoute } from '@orbit/portal-hr/server';
+import { admin as procAdmin } from '@orbit/portal-procurement/server';
 import { admin as tsAdmin, workflowChoice } from '@orbit/portal-timesheet/server';
 import { portalModules } from '@/portals';
 import { approverList, resolveApprovers, type Approver } from './approval-people';
@@ -115,4 +117,38 @@ export async function saveSimpleTimesheetFlow(tx: Tx, ctx: ActionContext, input:
     slaHours: 48,
   }));
   return tsAdmin.saveCustomWorkflow(tx, ctx, { name: 'Our approval flow', levels, rows: [{ membershipId: '*', cells }] });
+}
+
+/** What the By portal flow bars start from: timesheet steps, purchase levels and the leave route. */
+export async function flowEditors(tx: Tx, ctx: SessionContext) {
+  requireAdmin(ctx);
+  const open = (await companyPortalsByPlan(tx, ctx.companyId)).open;
+  const timesheet = open.includes('timesheet') ? await tx.transaction((sp) => workflowChoice(sp, ctx.companyId)).catch(() => null) : null;
+  const procurement = open.includes('procurement')
+    ? await tx
+        .transaction(async (sp) => {
+          const c = (await procAdmin.adminConfig(sp, ctx)).config;
+          return { levels: c.levels, currency: c.money.currency, prOn: c.flow.pr_approval, poOn: c.flow.po_approval };
+        })
+        .catch(() => null)
+    : null;
+  const hr = open.includes('hr') ? { route: await hrRoute.leaveRoute(tx, ctx.companyId) } : null;
+  return { timesheet: timesheet ? { steps: timesheet.simple ?? timesheet.loose, conditions: !timesheet.simple } : null, procurement, hr };
+}
+export type FlowEditors = Awaited<ReturnType<typeof flowEditors>>;
+
+/** Purchase approval levels from the flow bar (same rules as Purchase > Approval rules). */
+export async function savePurchaseLevels(tx: Tx, ctx: ActionContext, input: { levels: z.input<typeof levelShape>[] }) {
+  await needPortal(tx, ctx, 'procurement', 'Purchase');
+  // Roles are checked again by Purchase's own rules (no GM, known roles only).
+  return procAdmin.saveLevels(tx, ctx, z.array(levelShape).max(8).parse(input.levels) as Parameters<typeof procAdmin.saveLevels>[2]);
+}
+const levelShape = z.object({ id: z.string(), name: z.string(), role: z.string(), min: z.number(), pr: z.boolean(), po: z.boolean() });
+
+/** A person's company role from the Timesheet list: worker, supervisor, project manager or manager. */
+export async function setTimesheetRole(tx: Tx, ctx: ActionContext, input: { membershipId: string; role: 'employee' | 'supervisor' | 'project_manager' | 'management' }) {
+  await needPortal(tx, ctx, 'timesheet', 'Timesheet');
+  const role = z.enum(['employee', 'supervisor', 'project_manager', 'management']).parse(input.role);
+  await tsAdmin.updateMember(tx, ctx, { membershipId: input.membershipId, role });
+  return { ok: true as const };
 }

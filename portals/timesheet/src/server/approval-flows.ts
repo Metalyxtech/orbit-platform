@@ -54,14 +54,15 @@ export async function approvalFlows(tx: Tx, companyId: string): Promise<Approval
  * The workflow in use as simple step choices ('supervisor', 'project_managers', 'role:x',
  * 'person:id'), or null when it has conditions or per-person rows the simple builder cannot show.
  */
-export function simpleSteps(def: WorkflowDefinition): string[] | null {
+export function simpleSteps(def: WorkflowDefinition, loose = false): string[] | null {
   const out: string[] = [];
   for (const st of def.steps) {
-    if (st.when) return null;
+    // Loose: keep a conditional step as an always-on step (to start an editor from).
+    if (st.when && !loose) return null;
     let r: ApproverRule = st.approver;
     if (r.type === 'matrix') {
       const keys = Object.keys(r.cells);
-      if (keys.length !== 1 || keys[0] !== '*') return null;
+      if (loose ? !r.cells['*'] : keys.length !== 1 || keys[0] !== '*') return null;
       r = r.cells['*'];
     }
     if (r.type === 'supervisor' || r.type === 'project_managers') out.push(r.type);
@@ -76,5 +77,10 @@ export function simpleSteps(def: WorkflowDefinition): string[] | null {
 export async function workflowChoice(tx: Tx, companyId: string) {
   const current = await boundWorkflow(tx, companyId);
   const options = await listWorkflows(tx);
-  return { currentId: current.id, simple: simpleSteps(current.definition), options: options.map((o) => ({ id: o.id, name: o.name, description: o.description, steps: o.steps, custom: o.custom })) };
+  return {
+    currentId: current.id,
+    simple: simpleSteps(current.definition),
+    loose: simpleSteps(current.definition, true),
+    options: options.map((o) => ({ id: o.id, name: o.name, description: o.description, steps: o.steps, custom: o.custom })),
+  };
 }

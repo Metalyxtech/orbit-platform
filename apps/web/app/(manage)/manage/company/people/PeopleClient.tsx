@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { Button } from '@orbit/ui';
 import { isNoLogin } from '@orbit/core/no-login';
+import type { FlowEditors } from '@/company-admin/approvals';
 import type { PeopleData } from '@/company-admin/people';
 import { PlanLockDialog } from '@/billing/PlanLock';
 import { AddPersonWizard } from './AddPersonWizard';
@@ -17,7 +18,7 @@ import { PortalView } from './PortalView';
 export type PeopleView = 'staff' | 'crew' | 'portals';
 const BASE = '/manage/company/people';
 
-export function PeopleClient({ data, me, seats, view }: { data: PeopleData; me: string; seats: { used: number; total: number } | null; view: PeopleView }) {
+export function PeopleClient({ data, me, seats, view, flows }: { data: PeopleData; me: string; seats: { used: number; total: number } | null; view: PeopleView; flows: FlowEditors | null }) {
   const [adding, setAdding] = useState(false);
   // A portal switched on but outside the paid plan shows locked, with "needs a subscription".
   const [lock, setLock] = useState<string | null>(null);
@@ -97,7 +98,7 @@ export function PeopleClient({ data, me, seats, view }: { data: PeopleData; me: 
           <PeopleList key="crew" data={data} people={crew} me={me} crew onLocked={setLock} />
         </>
       )}
-      {view === 'portals' && <PortalView data={data} onLocked={setLock} />}
+      {view === 'portals' && <PortalView data={data} flows={flows} onLocked={setLock} />}
 
       <PlanLockDialog portal={lock} planPortals={data.portals.map((p) => p.name)} admin onClose={() => setLock(null)} />
     </div>

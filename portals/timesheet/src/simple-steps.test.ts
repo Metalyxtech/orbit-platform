@@ -20,4 +20,13 @@ describe('simpleSteps', () => {
     expect(simpleSteps({ steps: [step({ type: 'supervisor' }, { when: { field: 'overtimeHours', op: 'gt', value: 6 } })] } as WorkflowDefinition)).toBeNull();
     expect(simpleSteps({ steps: [step({ type: 'matrix', cells: { '*': { type: 'supervisor' }, m2: { type: 'project_managers' } } })] } as WorkflowDefinition)).toBeNull();
   });
+  it('loose mode keeps conditional steps and the everyone cell', () => {
+    const def = {
+      steps: [
+        step({ type: 'supervisor' }, { when: { field: 'overtimeHours', op: 'gt', value: 6 } }),
+        step({ type: 'matrix', cells: { '*': { type: 'project_managers' }, m2: { type: 'supervisor' } } }),
+      ],
+    } as WorkflowDefinition;
+    expect(simpleSteps(def, true)).toEqual(['supervisor', 'project_managers']);
+  });
 });

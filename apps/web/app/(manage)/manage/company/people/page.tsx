@@ -2,12 +2,14 @@ import { redirect } from 'next/navigation';
 import { getSession, query } from '@orbit/core/next';
 import { billingState } from '@/billing/state';
 import { peopleAndPortals } from '@/company-admin/people';
-import { PeopleClient } from './PeopleClient';
+import { PeopleClient, type PeopleView } from './PeopleClient';
 
 export const dynamic = 'force-dynamic';
 
 /** Company admin > People and portals: who can open which portal, and their role inside it. */
-export default async function PeoplePortals() {
+export default async function PeoplePortals({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
+  const v = (await searchParams).view;
+  const view: PeopleView = v === 'crew' || v === 'portals' ? v : 'staff';
   const s = await getSession();
   if (s.state !== 'ok' || s.ctx.role !== 'company_admin') redirect('/manage');
   const [data, seats] = await query(async (tx, ctx) => {
@@ -22,7 +24,7 @@ export default async function PeoplePortals() {
       <header className="o-top">
         <strong>People and portals</strong>
       </header>
-      <PeopleClient data={data} me={s.ctx.membershipId} seats={seats} />
+      <PeopleClient data={data} me={s.ctx.membershipId} seats={seats} view={view} />
     </>
   );
 }

@@ -2,6 +2,7 @@
 import { revalidatePath } from 'next/cache';
 import { runAction } from '@orbit/core/next';
 import { saveApprovalChains } from '@/company-admin/approval-chains';
+import { saveLinkedFlow } from '@/company-admin/linked-flows';
 import { saveSimpleTimesheetFlow, setLeaveRoute, setTimesheetWorkflow } from '@/company-admin/approvals';
 
 export async function setTimesheetWorkflowAction(input: { workflowDefinitionId: string }) {
@@ -24,6 +25,12 @@ export async function saveSimpleTimesheetFlowAction(input: { steps: string[] }) 
 
 export async function saveApprovalChainsAction(input: { chains: Record<string, string[]> }) {
   const res = await runAction((tx, ctx) => saveApprovalChains(tx, ctx, input));
+  revalidatePath('/manage/company/approvals');
+  return res;
+}
+
+export async function saveLinkedFlowAction(input: { production?: string[]; pr?: string[]; po?: string[] }) {
+  const res = await runAction((tx, ctx) => saveLinkedFlow(tx, ctx, input));
   revalidatePath('/manage/company/approvals');
   return res;
 }

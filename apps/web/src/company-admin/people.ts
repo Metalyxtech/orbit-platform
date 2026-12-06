@@ -1,6 +1,18 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
-import { activateRequestedPortals, audit, legacyPortal, portalRoleFor, readMemberPortals, readPortalRoles, requestMemberPortals, setMemberPortal, writePortalRole, type ActionContext, type SessionContext } from '@orbit/core';
+import {
+  activateRequestedPortals,
+  audit,
+  legacyPortal,
+  portalRoleFor,
+  readMemberPortals,
+  readPortalRoles,
+  requestMemberPortals,
+  setMemberPortal,
+  writePortalRole,
+  type ActionContext,
+  type SessionContext,
+} from '@orbit/core';
 import { companyPortalsByPlan, portalInPlan } from '@orbit/core/plan-portals';
 import { companyPortals, memberships, users, type Tx } from '@orbit/db';
 import { assertWithinPlan, seatNote } from '../billing/state';
@@ -13,8 +25,7 @@ const requireAdmin = (ctx: SessionContext) => {
 };
 
 /** The message when a portal outside the paid plan is chosen. */
-const needsPlan = (portal: string) =>
-  `${portalModules[portal]?.manifest.name ?? portal} is not in your plan. Add it in Plan and billing to give people access.`;
+const needsPlan = (portal: string) => `${portalModules[portal]?.manifest.name ?? portal} is not in your plan. Add it in Plan and billing to give people access.`;
 
 const ROLES = ['employee', 'supervisor', 'project_manager', 'management', 'company_admin'] as const;
 export type PortalAccess = 'on' | 'requested' | 'off';
@@ -48,10 +59,17 @@ export async function peopleAndPortals(tx: Tx, ctx: SessionContext) {
         for (const portal of portals) {
           const row = mine.find((r) => r.portal === portal);
           access[portal] =
-            p.role === 'company_admin' || p.role === 'management' ? 'on'
-            : row ? (row.status === 'active' ? 'on' : row.status === 'requested' ? 'requested' : 'off')
-            : mine.length === 0 && legacyPortal(portal) ? 'on'
-            : 'off';
+            p.role === 'company_admin' || p.role === 'management'
+              ? 'on'
+              : row
+                ? row.status === 'active'
+                  ? 'on'
+                  : row.status === 'requested'
+                    ? 'requested'
+                    : 'off'
+                : mine.length === 0 && legacyPortal(portal)
+                  ? 'on'
+                  : 'off';
           const m = portalModules[portal].manifest;
           portalRole[portal] = m.portalRoles ? portalRoleFor(m, p.role, roleMaps[portal]?.get(p.id)) : null;
         }
@@ -71,15 +89,29 @@ const changeInput = z.object({ membershipId: z.uuid(), portal: z.string().min(1)
 export async function changePersonPortal(tx: Tx, ctx: ActionContext, raw: z.input<typeof changeInput>) {
   requireAdmin(ctx);
   const input = changeInput.parse(raw);
-  const [m] = await tx.select({ id: memberships.id, role: memberships.role }).from(memberships).where(and(eq(memberships.id, input.membershipId), eq(memberships.companyId, ctx.companyId)));
+  const [m] = await tx
+    .select({ id: memberships.id, role: memberships.role })
+    .from(memberships)
+    .where(and(eq(memberships.id, input.membershipId), eq(memberships.companyId, ctx.companyId)));
   if (!m) throw new Error('Person not found');
   if (m.role === 'company_admin' || m.role === 'management') throw new Error('Admins and management use every portal the company has');
-  const [cp] = await tx.select({ enabled: companyPortals.enabled }).from(companyPortals).where(and(eq(companyPortals.companyId, ctx.companyId), eq(companyPortals.portal, input.portal)));
+  const [cp] = await tx
+    .select({ enabled: companyPortals.enabled })
+    .from(companyPortals)
+    .where(and(eq(companyPortals.companyId, ctx.companyId), eq(companyPortals.portal, input.portal)));
   if (!cp?.enabled) throw new Error('Your company does not have that portal yet. Request it in Company portals first.');
   if (input.action === 'grant' && !(await portalInPlan(tx, ctx.companyId, input.portal))) throw new Error(needsPlan(input.portal));
   const status = input.action === 'grant' ? ('active' as const) : ('off' as const);
   await setMemberPortal(tx, ctx.companyId, m.id, input.portal, status);
-  await audit(tx, { companyId: ctx.companyId, actorId: ctx.membershipId, action: `member_portal.${input.action}`, entity: 'memberships', entityId: m.id, data: { portal: input.portal }, requestId: ctx.requestId });
+  await audit(tx, {
+    companyId: ctx.companyId,
+    actorId: ctx.membershipId,
+    action: `member_portal.${input.action}`,
+    entity: 'memberships',
+    entityId: m.id,
+    data: { portal: input.portal },
+    requestId: ctx.requestId,
+  });
   return { status };
 }
 
@@ -91,7 +123,10 @@ export async function setPersonPortalRole(tx: Tx, ctx: ActionContext, raw: z.inp
   const input = roleInput.parse(raw);
   const m = portalModules[input.portal]?.manifest;
   if (!m?.portalRoles?.some((r) => r.id === input.role)) throw new Error('Choose one of the portal roles');
-  const [p] = await tx.select({ role: memberships.role }).from(memberships).where(and(eq(memberships.id, input.membershipId), eq(memberships.companyId, ctx.companyId)));
+  const [p] = await tx
+    .select({ role: memberships.role })
+    .from(memberships)
+    .where(and(eq(memberships.id, input.membershipId), eq(memberships.companyId, ctx.companyId)));
   if (!p) throw new Error('Person not found');
   if (p.role === 'company_admin') throw new Error('Company admins keep the admin role in every portal');
   if (input.role === 'admin') throw new Error('Make the person a company admin to give them the admin role');
@@ -123,9 +158,15 @@ export async function addPerson(tx: Tx, ctx: ActionContext, raw: z.input<typeof 
   if (locked) throw new Error(needsPlan(locked));
   const bad = input.portals.find((p) => !byPlan.open.includes(p));
   if (bad) throw new Error(`Your company does not have ${portalModules[bad]?.manifest.name ?? bad} yet`);
-  await tx.insert(users).values({ workosUserId: `invited|${input.email}`, email: input.email, name: input.name }).onConflictDoNothing({ target: users.email });
+  await tx
+    .insert(users)
+    .values({ workosUserId: `invited|${input.email}`, email: input.email, name: input.name })
+    .onConflictDoNothing({ target: users.email });
   const [user] = await tx.select().from(users).where(eq(users.email, input.email));
-  const [existing] = await tx.select({ id: memberships.id }).from(memberships).where(and(eq(memberships.companyId, ctx.companyId), eq(memberships.userId, user.id)));
+  const [existing] = await tx
+    .select({ id: memberships.id })
+    .from(memberships)
+    .where(and(eq(memberships.companyId, ctx.companyId), eq(memberships.userId, user.id)));
   if (existing) throw new Error(`${input.email} is already in this company`);
   if (input.supervisorId) {
     const [boss] = await tx
@@ -150,7 +191,15 @@ export async function addPerson(tx: Tx, ctx: ActionContext, raw: z.input<typeof 
       await writePortalRole(tx, { companyId: ctx.companyId, membershipId: m.id, portal: p, role });
     }
   }
-  await audit(tx, { companyId: ctx.companyId, actorId: ctx.membershipId, action: 'membership.add', entity: 'memberships', entityId: m.id, data: { email: input.email, role: input.role, portals: input.portals }, requestId: ctx.requestId });
+  await audit(tx, {
+    companyId: ctx.companyId,
+    actorId: ctx.membershipId,
+    action: 'membership.add',
+    entity: 'memberships',
+    entityId: m.id,
+    data: { email: input.email, role: input.role, portals: input.portals },
+    requestId: ctx.requestId,
+  });
   return { ok: true as const };
 }
 

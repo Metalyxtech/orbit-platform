@@ -1,5 +1,6 @@
 import type { ApprovalFlow, ApproverRef } from '@orbit/core/portals';
 import type { Tx } from '@orbit/db';
+import { mrApproversOf, roleLabel } from '../config';
 import { loadConfig } from './shared';
 
 const role = (portal: string, r: string): ApproverRef => ({ kind: 'portal_role', portal, role: r });
@@ -22,8 +23,8 @@ export async function approvalFlows(tx: Tx, companyId: string): Promise<Approval
       id: 'production.mr',
       name: 'Material request',
       start: 'Shop-floor supervisor asks for material',
-      steps: ['Production store (stock check)', 'Production engineer', 'Production manager'],
-      who: [[role('production', 'store')], [role('production', 'engineer')], [role('production', 'manager')]],
+      steps: ['Production store (stock check)', ...mrApproversOf(cfg).map(roleLabel)],
+      who: [[role('production', 'store')], ...mrApproversOf(cfg).map((r) => [role('production', r)])],
       note: 'What the store cannot cover goes to Purchase as a requisition.',
       edit,
     },

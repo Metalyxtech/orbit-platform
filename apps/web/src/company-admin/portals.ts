@@ -53,7 +53,15 @@ export async function requestCompanyPortal(tx: Tx, ctx: ActionContext, raw: { po
   if (!INDUSTRY_PORTALS[await companyIndustry(tx, ctx.companyId)].includes(portal)) throw new Error('This portal is not available for your type of company');
   await assertWithinPlan(tx, ctx, 'portal', portal);
   await tx.insert(companyPortals).values({ companyId: ctx.companyId, portal, enabled: false }).onConflictDoNothing();
-  await audit(tx, { companyId: ctx.companyId, actorId: ctx.membershipId, action: 'company_portal.request', entity: 'company_portals', entityId: ctx.companyId, data: { portal }, requestId: ctx.requestId });
+  await audit(tx, {
+    companyId: ctx.companyId,
+    actorId: ctx.membershipId,
+    action: 'company_portal.request',
+    entity: 'company_portals',
+    entityId: ctx.companyId,
+    data: { portal },
+    requestId: ctx.requestId,
+  });
   return { ok: true as const };
 }
 
@@ -62,6 +70,14 @@ export async function cancelCompanyPortal(tx: Tx, ctx: ActionContext, raw: { por
   requireAdmin(ctx);
   const { portal } = portalInput.parse(raw);
   await tx.delete(companyPortals).where(and(eq(companyPortals.companyId, ctx.companyId), eq(companyPortals.portal, portal), eq(companyPortals.enabled, false)));
-  await audit(tx, { companyId: ctx.companyId, actorId: ctx.membershipId, action: 'company_portal.cancel', entity: 'company_portals', entityId: ctx.companyId, data: { portal }, requestId: ctx.requestId });
+  await audit(tx, {
+    companyId: ctx.companyId,
+    actorId: ctx.membershipId,
+    action: 'company_portal.cancel',
+    entity: 'company_portals',
+    entityId: ctx.companyId,
+    data: { portal },
+    requestId: ctx.requestId,
+  });
   return { ok: true as const };
 }

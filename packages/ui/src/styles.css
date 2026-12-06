@@ -2122,3 +2122,23 @@ tr.o-ch-dirty td { background: #fffbeb; }
   .o-ch-box select { flex: 1; min-width: 0; max-width: none; }
   .o-ch-leave .o-select, .o-ch-bulk .o-select { min-width: 0; width: 100%; }
 }
+/* Approval workflows > Across portals */
+.o-lk { padding: 16px; }
+.o-lk h2 { margin: 0 0 10px; font-size: 15px; }
+.o-lk-flow { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 2px solid #c9dbec; display: flex; flex-direction: column; gap: 10px; }
+.o-lk-end { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); margin-left: -21px; }
+.o-lk-end svg { color: var(--steel); background: #fff; }
+.o-lk-end.done svg { color: var(--ok); }
+.o-lk-part { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: #fff; }
+.o-lk-portal { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 8px; }
+.o-lk-portal strong { color: var(--steel); }
+.o-lk-portal .faint { font-size: 12.5px; }
+.o-lk-off { margin: 0; font-size: 12.5px; }
+.o-lk-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.o-lk-step { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 10px; background: var(--steel-tint); min-width: 0; }
+.o-lk-step > b { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--steel); color: #fff; font-size: 11px; flex: none; }
+.o-lk-step > span { display: flex; flex-direction: column; min-width: 0; }
+.o-lk-label { font-size: 13px; font-weight: 600; }
+.o-lk-names { font-size: 12px; color: var(--ink-2); }
+.o-lk-none { font-size: 12px; color: var(--bad, #b42318); }
+.o-lk-change { border: 0; background: none; color: var(--steel); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; padding: 0 2px; }

@@ -18,7 +18,8 @@ const GROUPS: { label: string; role: string }[] = [
   { label: 'Company admins', role: 'company_admin' },
 ];
 
-export function ChainsTab({ setup }: { setup: ApprovalSetup }) {
+/** `crew`: the crew members without a login (their supervisor enters the hours); otherwise everyone else. */
+export function ChainsTab({ setup, crew = false }: { setup: ApprovalSetup; crew?: boolean }) {
   const toast = useToast();
   const router = useRouter();
   const [edits, setEdits] = useState<Record<string, string[]>>({});
@@ -50,6 +51,7 @@ export function ChainsTab({ setup }: { setup: ApprovalSetup }) {
   const rows = useMemo(() => {
     const t = q.trim().toLowerCase();
     return setup.people.filter((p) => {
+      if (p.crew !== crew) return false;
       if (t && !`${p.name} ${p.title ?? ''}`.toLowerCase().includes(t)) return false;
       const c = edits[p.id] ?? setup.chains[p.id] ?? [];
       if (show === 'none') return !c.length || c[0] === 'sup';
@@ -57,7 +59,7 @@ export function ChainsTab({ setup }: { setup: ApprovalSetup }) {
       if (show) return p.role === show;
       return true;
     });
-  }, [setup, q, show, edits]);
+  }, [setup, q, show, edits, crew]);
   const pages = Math.max(1, Math.ceil(rows.length / PAGE));
   const at = Math.min(page, pages - 1);
   const shown = rows.slice(at * PAGE, at * PAGE + PAGE);
@@ -133,14 +135,17 @@ export function ChainsTab({ setup }: { setup: ApprovalSetup }) {
           <b>1</b> Find the person
         </span>
         <span>
-          <b>2</b> Choose who approves next to them. Box 1 is their boss.
+          <b>2</b>{' '}
+          {crew
+            ? 'Box 1 is their crew supervisor: they enter the hours, and that counts as the first check. Add boxes for who approves after them.'
+            : 'Choose who approves next to them. Box 1 is their boss.'}
         </span>
         <span>
           <b>3</b> <b className="plus">+</b> adds another approver, <b className="minus">−</b> removes one. Then Save.
         </span>
       </div>
 
-      {setup.leave && (
+      {setup.leave && !crew && (
         <label className="o-ch-leave">
           <span>
             <Icon name="calendar" size={14} /> Leave requests go to
@@ -165,12 +170,15 @@ export function ChainsTab({ setup }: { setup: ApprovalSetup }) {
         <input className="o-input" placeholder="Search a name or job title" value={q} onChange={(e) => (setQ(e.target.value), setPage(0))} aria-label="Search people" />
         <select className="o-select" value={show} onChange={(e) => (setShow(e.target.value), setPage(0))} aria-label="Show">
           <option value="">Everyone</option>
-          <option value="none">No boss set yet</option>
-          <option value="employee">Workers</option>
-          <option value="crew">Crew without login</option>
-          <option value="supervisor">Supervisors</option>
-          <option value="project_manager">Engineers and project managers</option>
-          <option value="management">Managers</option>
+          <option value="none">{crew ? 'No crew supervisor yet' : 'No boss set yet'}</option>
+          {!crew && <option value="employee">Workers</option>}
+          {!crew && (
+            <>
+              <option value="supervisor">Supervisors</option>
+              <option value="project_manager">Engineers and project managers</option>
+              <option value="management">Managers</option>
+            </>
+          )}
         </select>
         <span className="faint o-pp-count">
           {rows.length} {rows.length === 1 ? 'person' : 'people'}
@@ -215,7 +223,7 @@ export function ChainsTab({ setup }: { setup: ApprovalSetup }) {
                   />
                 </th>
                 <th>Person</th>
-                <th>Approved by (in order)</th>
+                <th>{crew ? 'Crew supervisor, then approvers (in order)' : 'Approved by (in order)'}</th>
               </tr>
             </thead>
             <tbody>
@@ -296,7 +304,7 @@ export function ChainsTab({ setup }: { setup: ApprovalSetup }) {
                         )}
                         {c.length === 0 && (
                           <span className="faint" style={{ fontSize: 12 }}>
-                            Their boss approves (a company admin if no boss is set)
+                            {crew ? 'No crew supervisor yet: choose one so their hours can be entered' : 'Their boss approves (a company admin if no boss is set)'}
                           </span>
                         )}
                       </div>

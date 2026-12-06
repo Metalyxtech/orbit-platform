@@ -1,5 +1,5 @@
 import type { ApprovalFlow, ApproverRef } from '@orbit/core/portals';
-import type { ApproverRule } from '@orbit/core/workflow';
+import type { ApproverRule, WorkflowDefinition } from '@orbit/core/workflow';
 import type { Tx } from '@orbit/db';
 import { listWorkflows } from './admin';
 import { boundWorkflow } from './shared';
@@ -13,8 +13,11 @@ function refOf(rule: ApproverRule): ApproverRef {
       return { kind: 'project_managers' };
     case 'person':
       return { kind: 'person', membershipId: rule.membershipId };
-    case 'matrix':
-      return { kind: 'matrix' };
+    case 'matrix': {
+      // A matrix with only "everyone else" is one approver for all: show who it is.
+      const keys = Object.keys(rule.cells);
+      return keys.length === 1 && keys[0] === '*' ? refOf(rule.cells['*']) : { kind: 'matrix' };
+    }
     case 'role':
       return rule.role === 'employee' ? { kind: 'company_role', role: 'company_admin' } : { kind: 'company_role', role: rule.role };
   }
@@ -47,9 +50,31 @@ export async function approvalFlows(tx: Tx, companyId: string): Promise<Approval
   ];
 }
 
+/**
+ * The workflow in use as simple step choices ('supervisor', 'project_managers', 'role:x',
+ * 'person:id'), or null when it has conditions or per-person rows the simple builder cannot show.
+ */
+export function simpleSteps(def: WorkflowDefinition): string[] | null {
+  const out: string[] = [];
+  for (const st of def.steps) {
+    if (st.when) return null;
+    let r: ApproverRule = st.approver;
+    if (r.type === 'matrix') {
+      const keys = Object.keys(r.cells);
+      if (keys.length !== 1 || keys[0] !== '*') return null;
+      r = r.cells['*'];
+    }
+    if (r.type === 'supervisor' || r.type === 'project_managers') out.push(r.type);
+    else if (r.type === 'role') out.push(`role:${r.role}`);
+    else if (r.type === 'person') out.push(`person:${r.membershipId}`);
+    else return null;
+  }
+  return out;
+}
+
 /** The workflow in use and the ones to choose from (Company admin > Approval workflows). */
 export async function workflowChoice(tx: Tx, companyId: string) {
   const current = await boundWorkflow(tx, companyId);
   const options = await listWorkflows(tx);
-  return { currentId: current.id, options: options.map((o) => ({ id: o.id, name: o.name, description: o.description, steps: o.steps, custom: o.custom })) };
+  return { currentId: current.id, simple: simpleSteps(current.definition), options: options.map((o) => ({ id: o.id, name: o.name, description: o.description, steps: o.steps, custom: o.custom })) };
 }

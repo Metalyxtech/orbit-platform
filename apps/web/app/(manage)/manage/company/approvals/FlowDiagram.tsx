@@ -69,7 +69,7 @@ function Step({ n, label, who }: { n: number; label: string; who?: StepWho }) {
       <div className="o-fd-body">
         <div className="o-fd-kicker">Step {n} · checks it</div>
         <strong>{label}</strong>
-        {who && who.names.length > 0 && (
+        {who && who.names.length > 0 && !(who.names.length === 1 && who.names[0] === label) && (
           <div className="o-fd-people">
             <Icon name="team" size={13} />
             <span>
@@ -79,6 +79,11 @@ function Step({ n, label, who }: { n: number; label: string; who?: StepWho }) {
           </div>
         )}
         {who?.hint && <div className="o-fd-hint">{who.names.length ? who.hint : `${who.hint} — nobody set yet`}</div>}
+        {who?.link && (
+          <Link className="o-fd-link" href={who.link.href}>
+            {who.link.label} ›
+          </Link>
+        )}
         {nobody && (
           <>
             <div className="o-fd-warn">

@@ -2,12 +2,12 @@ import { and, eq, isNull, ne } from 'drizzle-orm';
 import type { ActionContext, SessionContext } from '@orbit/core';
 import type { ApprovalFlow } from '@orbit/core/portals';
 import { companyPortalOn, companyPortalsByPlan } from '@orbit/core/plan-portals';
-import { memberships, type Tx } from '@orbit/db';
+import { memberships, users, type Tx } from '@orbit/db';
 import { LEAVE_ROUTES } from '@orbit/portal-hr/config';
 import { route as hrRoute } from '@orbit/portal-hr/server';
 import { admin as tsAdmin, workflowChoice } from '@orbit/portal-timesheet/server';
 import { portalModules } from '@/portals';
-import { resolveApprovers } from './approval-people';
+import { approverList, resolveApprovers, type Approver } from './approval-people';
 import { peopleAndPortals } from './people';
 
 // Company admin > Approval workflows: who approves what in every portal the company's plan
@@ -52,10 +52,15 @@ export async function approvalOverview(tx: Tx, ctx: SessionContext) {
   ).length;
   // Real names for every step. A failure here only hides the names, never the page.
   const flows = portals.flatMap((p) => p.flows);
+  let people: Approver[] = [];
   const who = await tx
-    .transaction(async (sp) => resolveApprovers(sp, ctx.companyId, await peopleAndPortals(sp, ctx), flows))
+    .transaction(async (sp) => {
+      const data = await peopleAndPortals(sp, ctx);
+      people = approverList(data);
+      return resolveApprovers(sp, ctx.companyId, data, flows);
+    })
     .catch(() => ({}) as Awaited<ReturnType<typeof resolveApprovers>>);
-  return { portals, timesheet, hr, noSupervisor, who };
+  return { portals, timesheet, hr, noSupervisor, who, people };
 }
 
 async function needPortal(tx: Tx, ctx: ActionContext, portal: string, name: string) {
@@ -71,4 +76,43 @@ export async function setTimesheetWorkflow(tx: Tx, ctx: ActionContext, input: { 
 export async function setLeaveRoute(tx: Tx, ctx: ActionContext, input: { route: string }) {
   await needPortal(tx, ctx, 'hr', 'HR');
   return hrRoute.setLeaveRoute(tx, ctx, input.route);
+}
+
+/** One "who checks" choice per step, from the simple builder: 'supervisor', 'project_managers', 'role:x' or 'person:id'. */
+const STEP_NAME: Record<string, string> = {
+  supervisor: 'Supervisor',
+  project_managers: 'Project manager',
+  'role:company_admin': 'Company admin',
+  'role:management': 'Management',
+  'role:supervisor': 'Any supervisor',
+  'role:project_manager': 'Any project manager',
+};
+
+/** Saves "who checks timesheets, step by step" as the company's own flow and puts it in use. */
+export async function saveSimpleTimesheetFlow(tx: Tx, ctx: ActionContext, input: { steps: string[] }) {
+  await needPortal(tx, ctx, 'timesheet', 'Timesheet');
+  const steps = input.steps.filter(Boolean);
+  if (!steps.length) throw new Error('Choose who checks at step 1');
+  if (steps.length > 4) throw new Error('Four steps at most');
+  const names = await tx
+    .select({ id: memberships.id, name: users.name })
+    .from(memberships)
+    .innerJoin(users, eq(users.id, memberships.userId))
+    .where(and(eq(memberships.companyId, ctx.companyId), eq(memberships.status, 'active')));
+  const cells = steps.map((v) => {
+    if (v === 'supervisor' || v === 'project_managers') return { type: v } as const;
+    if (v.startsWith('role:')) {
+      const role = v.slice(5);
+      if (role !== 'company_admin' && role !== 'management' && role !== 'supervisor' && role !== 'project_manager') throw new Error('Choose who checks at every step');
+      return { type: 'role', role } as const;
+    }
+    if (v.startsWith('person:')) return { type: 'person', membershipId: v.slice(7) } as const;
+    throw new Error('Choose who checks at every step');
+  });
+  const levels = steps.map((v, i) => ({
+    name: STEP_NAME[v] ?? names.find((n) => `person:${n.id}` === v)?.name ?? `Step ${i + 1}`,
+    overtimeAbove: null,
+    slaHours: 48,
+  }));
+  return tsAdmin.saveCustomWorkflow(tx, ctx, { name: 'Our approval flow', levels, rows: [{ membershipId: '*', cells }] });
 }

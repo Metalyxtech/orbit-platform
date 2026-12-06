@@ -24,6 +24,8 @@ import {
   workflowDefinitions,
   type Tx,
 } from '@orbit/db';
+import { companyPortalOn } from '@orbit/core/plan-portals';
+import { projectsFromSalesOrders, salesOrdersWithoutProject } from '@orbit/core/sales-projects';
 import { addDays, weekNumber, weekStartFor } from '../calc';
 import { timesheetManifest } from '../manifest';
 import type { WorkflowDefinition } from '@orbit/core/workflow';
@@ -128,6 +130,20 @@ export async function listProjects(tx: Tx, ctx: SessionContext) {
       pm: r.pmId ? (pms.get(r.pmId)?.name ?? '') : 'Company admin',
     };
   });
+}
+
+/** Won sales orders with no project yet; null when the company does not use Sales. */
+export async function salesOrdersToAdd(tx: Tx, ctx: SessionContext) {
+  assertRole(ctx, 'company_admin');
+  if (!(await companyPortalOn(tx, ctx.companyId, 'sales'))) return null;
+  return salesOrdersWithoutProject(tx, ctx.companyId);
+}
+
+/** Adds a project (with starting cost codes) for every won sales order that has none. */
+export async function addSalesOrderProjects(tx: Tx, ctx: ActionContext) {
+  assertRole(ctx, 'company_admin');
+  if (!(await companyPortalOn(tx, ctx.companyId, 'sales'))) throw new Error('Sales is not in your plan');
+  return { added: await projectsFromSalesOrders(tx, ctx) };
 }
 
 /** People who can manage a project: active project managers and company admins. */

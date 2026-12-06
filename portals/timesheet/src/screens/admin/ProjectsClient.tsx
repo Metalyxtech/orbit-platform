@@ -2,13 +2,13 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Button, DataTable, TopBar, useToast } from '@orbit/ui';
-import { importCsvAction, saveCostCodeAction, saveProjectAction } from '../../actions';
+import { addSalesOrderProjectsAction, importCsvAction, saveCostCodeAction, saveProjectAction } from '../../actions';
 import type { CsvPreviewRow } from '../../server/admin';
 import type { ProjectRow, Manager } from './types';
 
 // Projects and cost codes, with CSV import and per-row preview.
 
-export function ProjectsClient({ projects, managers }: { projects: ProjectRow[]; managers: Manager[] }) {
+export function ProjectsClient({ projects, managers, fromSales = null }: { projects: ProjectRow[]; managers: Manager[]; fromSales?: { number: string; title: string }[] | null }) {
   const [adding, setAdding] = useState(projects.length === 0);
   const [showClosed, setShowClosed] = useState(false);
   const shown = projects.filter((p) => showClosed || p.status === 'active');
@@ -29,6 +29,12 @@ export function ProjectsClient({ projects, managers }: { projects: ProjectRow[];
             workflow.
           </p>
         </div>
+        {fromSales && (
+          <p className="muted" style={{ fontSize: 12, margin: 0 }}>
+            Projects from Sales: each won sales order becomes a project here with the same number and title, and starts with your usual cost codes. Edit them like any other project.
+          </p>
+        )}
+        {fromSales && fromSales.length > 0 && <FromSales orders={fromSales} />}
         {adding && <ProjectForm managers={managers} onDone={() => setAdding(false)} />}
         {projects.length === 0 && !adding && <EmptyProjects />}
         {shown.map((p) => (
@@ -45,6 +51,33 @@ export function ProjectsClient({ projects, managers }: { projects: ProjectRow[];
         </details>
       </div>
     </>
+  );
+}
+
+/** Won sales orders from before projects came across automatically. */
+function FromSales({ orders }: { orders: { number: string; title: string }[] }) {
+  const toast = useToast();
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  async function add() {
+    setBusy(true);
+    const res = await addSalesOrderProjectsAction();
+    setBusy(false);
+    if (!res.ok) return toast(res.error, 'bad');
+    toast(`${res.data.added.length} projects added from Sales. Check their cost codes.`);
+    router.refresh();
+  }
+  const list = orders.slice(0, 5).map((o) => `${o.number} ${o.title}`).join(', ');
+  return (
+    <div className="o-banner info o-row" style={{ justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+      <span>
+        <strong>{orders.length} won sales {orders.length === 1 ? 'order has' : 'orders have'} no project yet:</strong> {list}
+        {orders.length > 5 ? ` and ${orders.length - 5} more` : ''}.
+      </span>
+      <Button size="small" variant="primary" disabled={busy} onClick={add}>
+        {busy ? 'Adding…' : orders.length === 1 ? 'Add it as a project' : `Add all ${orders.length} as projects`}
+      </Button>
+    </div>
   );
 }
 

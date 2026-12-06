@@ -7,6 +7,7 @@ import { addWorkerAction, findWorkersAction, giveLoginAction, linkWorkerAction, 
 import { computeTotals, round2 } from '../calc';
 import type { CrewSubmitResult, CrewView, CrewWorker, WorkerMatch } from '../server';
 import { CrewImport, type CrewImportRow } from './CrewImport';
+import { NoProjects } from './NoProjects';
 
 type Row = CrewWorker['row'];
 
@@ -509,6 +510,7 @@ export function CrewClient({ view }: { view: CrewView }) {
           </EmptyState>
         ) : (
           <>
+            {view.options.projects.length === 0 && <NoProjects admin={view.isAdmin} />}
             {view.canEdit && editable.length > 0 && (
               <div className="o-panel o-row ts-crew-tools">
                 <span className="muted">{picked.size ? `${picked.size} selected:` : 'Everyone:'}</span>

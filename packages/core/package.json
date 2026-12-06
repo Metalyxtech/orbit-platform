@@ -28,7 +28,8 @@
     "./stock-bridge": "./src/stock-bridge.ts",
     "./role-names": "./src/role-names.ts",
     "./plan-portals": "./src/plan-portals.ts",
-    "./plan-bundles": "./src/plan-bundles.ts"
+    "./plan-bundles": "./src/plan-bundles.ts",
+    "./sales-projects": "./src/sales-projects.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

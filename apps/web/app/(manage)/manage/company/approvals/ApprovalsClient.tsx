@@ -56,6 +56,15 @@ export function ApprovalsClient({ setup, size }: { setup: ApprovalSetup; size: S
             {tab === 'crew' && <ChainsTab key="crew" setup={setup} crew />}
             {tab === 'linked' && <LinkedTab setup={setup} open={setTab} />}
             {portal && <RoleTab key={portal.id} portal={portal} flows={setup.portalFlows[portal.id] ?? []} open={setTab} viewOnlyLabel={setup.viewOnlyLabel} />}
+            {/* The flow sets the roles in order; teams put people in them for each project. */}
+            <div className="o-panel o-row" style={{ justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', borderLeft: '3px solid var(--steel)' }}>
+              <span>
+                <strong>Next: teams.</strong> <span className="muted">Save the teams you work as (supervisors, crews, engineers, manager) and give each project its team in one click.</span>
+              </span>
+              <Link className="o-btn primary" href="/manage/teams">
+                <Icon name="team" size={14} /> Set up teams
+              </Link>
+            </div>
           </>
         )}
       </div>

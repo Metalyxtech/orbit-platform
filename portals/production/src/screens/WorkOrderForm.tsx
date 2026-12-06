@@ -38,6 +38,8 @@ export function WorkOrderForm({
   editId,
   number,
   returnedNote,
+  teamTrades = {},
+  myTrade = null,
 }: {
   trades: string[];
   salesOrders: { id: string; number: string; title: string; customer: string }[];
@@ -49,12 +51,20 @@ export function WorkOrderForm({
   editId?: string;
   number?: string;
   returnedNote?: string | null;
+  /** Production form of each project's team (project key = sales order or company project id). */
+  teamTrades?: Record<string, string>;
+  /** The form of the planner's own team: a new work order starts on it. */
+  myTrade?: string | null;
 }) {
   const { busy, run, router, toast } = useRun();
   const list = useMemo(() => (trades.length ? TRADES.filter((t) => trades.includes(t.id)) : TRADES), [trades]);
-  const [v, setV] = useState<WoFormValue>(
-    initial ?? { trade: '', title: '', customer: '', qty: '1', unit: 'nos', due: '', priority: 'normal', fields: {}, notes: '', materials: [], operations: [] },
-  );
+  const [v, setV] = useState<WoFormValue>(() => {
+    if (initial) return initial;
+    const blank: WoFormValue = { trade: '', title: '', customer: '', qty: '1', unit: 'nos', due: '', priority: 'normal', fields: {}, notes: '', materials: [], operations: [] };
+    // A new work order starts on the planner's team form (Team A fabrication, Team B rebar).
+    const mine = myTrade ? list.find((t) => t.id === myTrade) : undefined;
+    return mine ? { ...blank, trade: mine.id, ...fromTrade(mine) } : blank;
+  });
   const trade = v.trade ? tradeOf(v.trade) : null;
   // Drawings chosen here are uploaded right after the work order is saved.
   const [files, setFiles] = useState<File[]>([]);
@@ -67,6 +77,13 @@ export function WorkOrderForm({
   };
   const set = (patch: Partial<WoFormValue>) => setV((x) => ({ ...x, ...patch }));
   const pickTrade = (t: Trade) => set({ trade: t.id, ...fromTrade(t), materials: v.materials });
+  /** Picking a project whose team works to another form switches to it (the job fields stay). */
+  const teamForm = (key: string | undefined, patch: Partial<WoFormValue>) => {
+    const t = key ? list.find((x) => x.id === teamTrades[key]) : undefined;
+    if (!t || t.id === v.trade) return set(patch);
+    toast(`${t.name}: the form of this project's team.`);
+    set({ ...patch, trade: t.id, unit: t.unit, operations: t.operations.map((o) => ({ name: o.name })), fields: { ...(patch.fields ?? {}) }, materials: v.materials });
+  };
 
   const payload = () => ({
     trade: v.trade,
@@ -142,7 +159,7 @@ export function WorkOrderForm({
                     value={v.salesOrderId ?? ''}
                     onChange={(e) => {
                       const so = salesOrders.find((s) => s.id === e.target.value);
-                      set({ salesOrderId: so?.id, ...(so ? { title: v.title || so.title, customer: so.customer } : {}) });
+                      teamForm(so?.id, { salesOrderId: so?.id, ...(so ? { title: v.title || so.title, customer: so.customer } : {}) });
                     }}
                   >
                     <option value="">Not from a sales order</option>
@@ -157,7 +174,11 @@ export function WorkOrderForm({
               {projects.length > 0 && (
                 <label className="o-field" style={{ marginBottom: 10 }}>
                   Project
-                  <select className="o-select" value={v.fields._project ?? ''} onChange={(e) => set({ fields: { ...v.fields, _project: e.target.value } })}>
+                  <select
+                    className="o-select"
+                    value={v.fields._project ?? ''}
+                    onChange={(e) => teamForm(e.target.value, { fields: { ...(teamTrades[e.target.value] && teamTrades[e.target.value] !== v.trade ? {} : v.fields), _project: e.target.value } })}
+                  >
                     <option value="">No project</option>
                     {projects.map((p) => (
                       <option key={p.id} value={p.id}>

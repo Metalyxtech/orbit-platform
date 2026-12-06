@@ -15,3 +15,4 @@ export type { OrderRow, InvoiceRow } from './orders';
 export type { Dashboard } from './dashboard';
 export type { QueueItem } from './queue';
 export type { SalesPerson } from './admin';
+export { approvalFlows } from './approval-flows';

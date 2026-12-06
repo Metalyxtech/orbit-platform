@@ -1,29 +1,29 @@
 import type { ReactNode } from 'react';
 import type { SessionContext } from '@orbit/core';
-import type { PortalManifest } from '@orbit/core/portals';
+import type { ApprovalFlow, PortalManifest } from '@orbit/core/portals';
 import type { Tx } from '@orbit/db';
 import { custom1Manifest } from '@orbit/portal-custom-1/manifest';
 import { custom1Routes } from '@orbit/portal-custom-1/routes';
 import { procurementManifest } from '@orbit/portal-procurement/manifest';
 import { procurementRoutes } from '@orbit/portal-procurement/routes';
-import { requests as procRequests } from '@orbit/portal-procurement/server';
+import { approvalFlows as procFlows, requests as procRequests } from '@orbit/portal-procurement/server';
 import { productionManifest } from '@orbit/portal-production/manifest';
 import { productionRoutes } from '@orbit/portal-production/routes';
-import { queue as productionQueue } from '@orbit/portal-production/server';
+import { approvalFlows as productionFlows, queue as productionQueue } from '@orbit/portal-production/server';
 import { qualityManifest } from '@orbit/portal-quality/manifest';
 import { qualityRoutes } from '@orbit/portal-quality/routes';
-import { queue as qualityQueue } from '@orbit/portal-quality/server';
+import { approvalFlows as qualityFlows, queue as qualityQueue } from '@orbit/portal-quality/server';
 import { hrManifest } from '@orbit/portal-hr/manifest';
 import { hrRoutes } from '@orbit/portal-hr/routes';
-import { leave as hrLeave } from '@orbit/portal-hr/server';
+import { approvalFlows as hrFlows, leave as hrLeave } from '@orbit/portal-hr/server';
 import { salesManifest } from '@orbit/portal-sales/manifest';
 import './quality-bridge';
 import './accounting/bridge';
 import { salesRoutes } from '@orbit/portal-sales/routes';
-import { queue as salesQueue } from '@orbit/portal-sales/server';
+import { approvalFlows as salesFlows, queue as salesQueue } from '@orbit/portal-sales/server';
 import { timesheetManifest } from '@orbit/portal-timesheet/manifest';
 import { timesheetRoutes } from '@orbit/portal-timesheet/routes';
-import { approvals, roster } from '@orbit/portal-timesheet/server';
+import { approvalFlows as timesheetFlows, approvals, roster } from '@orbit/portal-timesheet/server';
 
 type Screen = (props: { searchParams: Record<string, string | string[] | undefined> }) => Promise<ReactNode>;
 
@@ -44,11 +44,14 @@ export interface PortalModule {
   queueCount?: (tx: Tx, ctx: SessionContext) => Promise<number>;
   /** The items behind that count, for the notification pop-up. */
   inboxItems?: (tx: Tx, ctx: SessionContext) => Promise<InboxItem[]>;
+  /** Who approves what in this portal (Company admin > Approval workflows). */
+  approvalFlows?: (tx: Tx, companyId: string) => Promise<ApprovalFlow[]>;
 }
 
 /** Portal registry: add new portals here (copy portals/_template). */
 export const portalModules: Record<string, PortalModule> = {
   timesheet: {
+    approvalFlows: timesheetFlows,
     manifest: timesheetManifest,
     routes: timesheetRoutes,
     queueCount: (tx, ctx) => (ctx.role === 'employee' ? Promise.resolve(0) : approvals.countMine(tx, ctx)),
@@ -75,6 +78,7 @@ export const portalModules: Record<string, PortalModule> = {
           ],
   },
   procurement: {
+    approvalFlows: procFlows,
     manifest: procurementManifest,
     routes: procurementRoutes,
     queueCount: (tx, ctx) => procRequests.countMyQueue(tx, ctx),
@@ -89,24 +93,28 @@ export const portalModules: Record<string, PortalModule> = {
       })),
   },
   sales: {
+    approvalFlows: salesFlows,
     manifest: salesManifest,
     routes: salesRoutes,
     queueCount: (tx, ctx) => salesQueue.countMyQueue(tx, ctx),
     inboxItems: async (tx, ctx) => (await salesQueue.myQueue(tx, ctx)).map((i) => ({ ...i, id: `sl:${i.id}`, portal: 'Sales' })),
   },
   production: {
+    approvalFlows: productionFlows,
     manifest: productionManifest,
     routes: productionRoutes,
     queueCount: (tx, ctx) => productionQueue.countMyQueue(tx, ctx),
     inboxItems: async (tx, ctx) => (await productionQueue.myQueue(tx, ctx)).map((i) => ({ ...i, id: `pd:${i.id}`, portal: 'Production' })),
   },
   quality: {
+    approvalFlows: qualityFlows,
     manifest: qualityManifest,
     routes: qualityRoutes,
     queueCount: (tx, ctx) => qualityQueue.countMyQueue(tx, ctx),
     inboxItems: async (tx, ctx) => (await qualityQueue.myQueue(tx, ctx)).map((i) => ({ ...i, id: `qa:${i.id}`, portal: 'Quality' })),
   },
   hr: {
+    approvalFlows: hrFlows,
     manifest: hrManifest,
     routes: hrRoutes,
     queueCount: (tx, ctx) => hrLeave.countQueue(tx, ctx),

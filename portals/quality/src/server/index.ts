@@ -7,3 +7,4 @@ export type { QcRow, QcDetail, QcFilter } from './inspections';
 export type { QcDashboard } from './dashboard';
 export type { QueueItem } from './queue';
 export type { QcPerson } from './admin';
+export { approvalFlows } from './approval-flows';

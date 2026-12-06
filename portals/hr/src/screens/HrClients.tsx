@@ -113,9 +113,11 @@ export function MyLeaveClient({ balances, mine, today }: { balances: Balance[]; 
 }
 
 /** Leave approvals: requests from the people I supervise (HR: everyone). */
-export function LeaveQueueClient({ rows }: { rows: LeaveRow[] }) {
+type QueueRow = LeaveRow & { step: 'final' | 'endorse'; signedOff: boolean };
+export function LeaveQueueClient({ rows }: { rows: QueueRow[] }) {
   const { busy, run } = useRun();
-  const [pick, setPick] = useState<{ r: LeaveRow; approve: boolean } | null>(null);
+  const [pick, setPick] = useState<{ r: QueueRow; approve: boolean } | null>(null);
+  const yes = (r: QueueRow) => (r.step === 'endorse' ? 'Sign off' : 'Approve');
   const [note, setNote] = useState('');
   return (
     <>
@@ -125,7 +127,17 @@ export function LeaveQueueClient({ rows }: { rows: LeaveRow[] }) {
           rowKey={(r) => r.id}
           empty={<EmptyState title="No leave requests waiting for you." />}
           columns={[
-            { key: 'p', header: 'Person', render: (r) => <strong>{r.name}</strong> },
+            {
+              key: 'p',
+              header: 'Person',
+              render: (r) => (
+                <div>
+                  <strong>{r.name}</strong>
+                  {r.signedOff && <div className="faint" style={{ fontSize: 11 }}>Signed off by supervisor · HR approves</div>}
+                  {r.step === 'endorse' && <div className="faint" style={{ fontSize: 11 }}>You sign off · HR approves next</div>}
+                </div>
+              ),
+            },
             { key: 't', header: 'Type', render: (r) => r.type },
             { key: 'd', header: 'Dates', render: (r) => span(r) },
             { key: 'n', header: 'Days', num: true, render: (r) => r.days },
@@ -136,7 +148,7 @@ export function LeaveQueueClient({ rows }: { rows: LeaveRow[] }) {
               render: (r) => (
                 <div className="o-row" style={{ gap: 6, justifyContent: 'flex-end' }}>
                   <Button size="small" variant="ok" disabled={busy} onClick={() => (setNote(''), setPick({ r, approve: true }))}>
-                    Approve
+                    {yes(r)}
                   </Button>
                   <Button size="small" disabled={busy} onClick={() => (setNote(''), setPick({ r, approve: false }))}>
                     Reject
@@ -149,14 +161,14 @@ export function LeaveQueueClient({ rows }: { rows: LeaveRow[] }) {
       </div>
       <ConfirmDialog
         open={!!pick}
-        title={pick ? `${pick.approve ? 'Approve' : 'Reject'} ${pick.r.days} days ${pick.r.type.toLowerCase()} for ${pick.r.name}?` : ''}
-        confirmLabel={pick?.approve ? 'Approve' : 'Reject'}
+        title={pick ? `${pick.approve ? yes(pick.r) : 'Reject'} ${pick.r.days} days ${pick.r.type.toLowerCase()} for ${pick.r.name}?` : ''}
+        confirmLabel={pick?.approve ? yes(pick.r) : 'Reject'}
         variant={pick?.approve ? 'ok' : 'danger'}
         onCancel={() => setPick(null)}
         onConfirm={() => {
           const p = pick;
           setPick(null);
-          if (p) void run(() => decideLeaveAction({ id: p.r.id, approve: p.approve, note: note || undefined }), p.approve ? 'Approved. It shows on their Timesheet week.' : 'Rejected.');
+          if (p) void run(() => decideLeaveAction({ id: p.r.id, approve: p.approve, note: note || undefined }), p.approve ? (p.r.step === 'endorse' ? 'Signed off. HR approves it next.' : 'Approved. It shows on their Timesheet week.') : 'Rejected.');
         }}
       >
         <p style={{ marginTop: 0 }}>

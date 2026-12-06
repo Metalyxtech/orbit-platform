@@ -12,9 +12,16 @@ import { peopleAndPortals } from './people';
 // still be changed by hand afterwards; the page then shows "Custom". Only the flows of the portals the
 // company uses are touched, through the same savers as the box editor.
 
-export type SizeId = 'small' | 'growing' | 'large';
+export type SizeId = 'owner' | 'small' | 'growing' | 'large';
 
 export const SIZES: { id: SizeId; name: string; who: string; detail: string; flows: Record<EditKey, string[]> }[] = [
+  {
+    id: 'owner',
+    name: 'Small team, no sign-offs',
+    who: 'Owner runs the work, nobody to check technical steps',
+    detail: 'No approval steps: material requests, orders, work orders, QC reports and quotations go straight on. The owner still sees everything and can stop any process with a comment.',
+    flows: { production: [], release: [], pr: [], po: [], qcfinal: [], quote: [] },
+  },
   {
     id: 'small',
     name: 'Small team',
@@ -73,7 +80,7 @@ export function currentSize(setup: ApprovalSetup): SizeId | null {
 /** Sets every flow the company uses to the chosen size; company admins take the approving roles nobody holds (a small team's: every role). */
 export async function applyCompanySize(tx: Tx, ctx: ActionContext, setup: ApprovalSetup, raw: { size: string }) {
   if (ctx.role !== 'company_admin') throw new Error('Only a company admin can change approval workflows');
-  const { size: id } = z.object({ size: z.enum(['small', 'growing', 'large']) }).parse(raw);
+  const { size: id } = z.object({ size: z.enum(['owner', 'small', 'growing', 'large']) }).parse(raw);
   const size = SIZES.find((s) => s.id === id)!;
   // One flow at a time: each flow is checked on its own rules (and the box limit is per flow).
   for (const [key, edit] of editable(setup)) await saveLinkedFlow(tx, ctx, { [key]: boxesFor(size, key, edit) });
@@ -86,8 +93,8 @@ export async function applyCompanySize(tx: Tx, ctx: ActionContext, setup: Approv
     const held = new Set(people.filter((p) => p.role !== 'company_admin' && p.access[portal.id] === 'on').map((p) => p.portalRole[portal.id]));
     // The roles that approve or act there now, and those the new boxes use.
     const used = new Set([...portal.roles.map((r) => r.id), ...mine.flatMap((p) => size.flows[p.edit!.key])]);
-    // A small team's owner does every job nobody holds (buying, store, inspection); bigger companies only approvals.
-    const gaps = coverableRoles(portal.id).filter((r) => (id === 'small' || used.has(r)) && !held.has(r));
+    // In a small team the owner does every job nobody holds (buying, store, inspection); bigger companies only approvals.
+    const gaps = coverableRoles(portal.id).filter((r) => (id === 'small' || id === 'owner' || used.has(r)) && !held.has(r));
     const covers = await adminCoversIn(tx, ctx, portal.id);
     for (const a of portal.admins)
       for (const role of gaps)

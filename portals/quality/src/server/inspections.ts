@@ -36,8 +36,15 @@ export async function submitReport(tx: Tx, ctx: ActionContext, raw: z.input<type
     .where(eq(qcInspections.id, r.id));
   await resetSteps(tx, ctx.companyId, FINAL, r.id);
   const first = finalApproversOf(await loadConfig(tx, ctx.companyId))[0];
+  if (!first) {
+    // No final approval is set (Approval workflows): the QC engineer's report is final.
+    await tx.update(qcInspections).set({ status: 'approved', approverId: ctx.membershipId, approvedAt: new Date(), updatedAt: new Date() }).where(eq(qcInspections.id, r.id));
+    await logEvent(tx, ctx, r.id, `Inspected: ${pass ? 'PASS' : 'FAIL'}${pass ? '' : ` (NCR: ${v.ncr})`}. Final: no separate approval is set.`, pass ? 'quality.report.pass' : 'quality.report.fail');
+    await applyQualityDecision(tx, ctx, { source: r.source as CoreSource, sourceId: r.sourceId, inspectionId: r.id, number: r.number, result: pass ? 'pass' : 'fail', ncr: pass ? null : v.ncr!, remarks: v.remarks || null, approverNote: null });
+    return { result: pass ? ('pass' as const) : ('fail' as const), final: true };
+  }
   await logEvent(tx, ctx, r.id, `Inspected: ${pass ? 'PASS' : 'FAIL'}${pass ? '' : ` (NCR: ${v.ncr})`}. Sent to the ${roleLabel(first)} for final approval.`, pass ? 'quality.report.pass' : 'quality.report.fail');
-  return { result: pass ? ('pass' as const) : ('fail' as const) };
+  return { result: pass ? ('pass' as const) : ('fail' as const), final: false };
 }
 
 /** Final-approval boxes are counted per report (@orbit/core/role-steps). */
@@ -56,7 +63,9 @@ export async function decide(tx: Tx, ctx: ActionContext, raw: { id: string; appr
   const v = z.object({ id: z.uuid(), approve: z.boolean(), note: z.string().trim().max(2000).optional() }).parse(raw);
   const r = await lockInspection(tx, ctx, v.id);
   if (r.status !== 'submitted') throw new Error('This report is not waiting for final approval');
-  const approvers = finalApproversOf(await loadConfig(tx, ctx.companyId));
+  const set = finalApproversOf(await loadConfig(tx, ctx.companyId));
+  // Reports already waiting when final approval was switched off stay with the QC manager.
+  const approvers = set.length ? set : (['manager'] as const);
   const turn = (turnOf(approvers, await stepOf(tx, FINAL, r.id)) ?? 'manager') as QcRole;
   requireRole(await myRole(tx, ctx), turn);
   if (!v.approve) {
@@ -66,7 +75,7 @@ export async function decide(tx: Tx, ctx: ActionContext, raw: { id: string; appr
     await logEvent(tx, ctx, r.id, `Sent back to the QC engineer: ${v.note}`, 'quality.report.return');
     return { status: 'pending' as const };
   }
-  const next = await signStep(tx, ctx, FINAL, r.id, approvers);
+  const next = await signStep(tx, ctx, FINAL, r.id, [...approvers]);
   if (next) {
     await logEvent(tx, ctx, r.id, `Approved by the ${roleLabel(turn)}; now with the ${roleLabel(next)} for final approval${v.note ? `. ${v.note}` : ''}`, 'quality.report.approve');
     return { status: 'submitted' as const };
@@ -160,6 +169,9 @@ export async function inspectionDetail(tx: Tx, ctx: SessionContext, id: string) 
     },
     /** Whose turn it is for final approval (submitted only). */
     turn: turn ? roleLabel(turn) : null,
+    /** Who gets the report when the QC engineer submits it; finalOnSubmit = no final approval is set. */
+    firstFinal: finals[0] ? roleLabel(finals[0]) : '',
+    finalOnSubmit: finals.length === 0,
     /** Who approves after the current box (null = the current box gives final approval). */
     next: after ? roleLabel(after) : null,
   };

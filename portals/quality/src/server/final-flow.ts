@@ -5,12 +5,11 @@ import { FINAL_APPROVER_ROLES, finalApproversOf, roleLabel, type FinalApprover }
 import { loadConfig, saveConfig } from './shared';
 
 // Who gives final approval of an inspection report, in order (Company admin > Approval workflows).
-// The QC engineer always inspects first; reports already waiting carry on.
+// The QC engineer always inspects first; reports already waiting carry on. No approvers = the QC
+// engineer's report is final (small companies).
 
-const input = z
-  .array(z.enum(FINAL_APPROVER_ROLES as [FinalApprover, ...FinalApprover[]]))
-  .min(1, 'An inspection report needs at least one final approver')
-  .max(6);
+const input = z.array(z.enum(FINAL_APPROVER_ROLES as [FinalApprover, ...FinalApprover[]])).max(6);
+const named = (roles: FinalApprover[]) => (roles.length ? roles.map(roleLabel).join(' → ') : 'none (the QC engineer’s report is final)');
 
 export async function setFinalApprovers(tx: Tx, ctx: ActionContext, raw: string[]) {
   if (ctx.role !== 'company_admin') throw new Error('Only a company admin can change quality settings');
@@ -24,7 +23,7 @@ export async function setFinalApprovers(tx: Tx, ctx: ActionContext, raw: string[
     action: 'quality.settings',
     entity: 'qc_settings',
     entityId: ctx.companyId,
-    data: { summary: [`Final approval: ${finalApproversOf(old).map(roleLabel).join(' → ')} → ${roles.map(roleLabel).join(' → ')}`] },
+    data: { summary: [`Final approval: ${named(finalApproversOf(old))} → ${named(roles)}`] },
     requestId: ctx.requestId,
   });
   return { ok: true as const };

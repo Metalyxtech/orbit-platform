@@ -20,7 +20,9 @@ async function build(tx: Tx, ctx: SessionContext): Promise<QueueItem[]> {
   // A quality admin gets only the inspections of the roles they cover (Quality settings).
   const covers: QcRole[] = me === 'admin' ? ((await qualityTeam(tx, ctx)).find((p) => p.membershipId === ctx.membershipId)?.covers ?? []) : [me];
   // Final approval: only the reports whose current box is one of my roles (the QC manager by default).
-  const approvers = finalApproversOf(await loadConfig(tx, ctx.companyId));
+  const set = finalApproversOf(await loadConfig(tx, ctx.companyId));
+  // No final approval set: reports already waiting from before stay with the QC manager.
+  const approvers = set.length ? set : (['manager'] as const);
   const steps = [...(covers.includes('inspector') ? ['pending'] : []), ...(approvers.some((r) => covers.includes(r)) ? ['submitted'] : [])];
   if (!steps.length) return [];
   const all = await tx.select().from(qcInspections).where(and(eq(qcInspections.companyId, ctx.companyId), inArray(qcInspections.status, steps)));

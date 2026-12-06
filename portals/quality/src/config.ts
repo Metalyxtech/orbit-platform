@@ -19,8 +19,9 @@ export interface QcConfig {
 }
 export type FinalApprover = 'inspector' | 'manager';
 export const FINAL_APPROVER_ROLES: FinalApprover[] = ['inspector', 'manager'];
-/** The company's final approvers in order (at least one: the QC manager by default). */
+/** The company's final approvers in order (the QC manager by default; an empty list = no final approval, the QC engineer's report is final). */
 export function finalApproversOf(cfg: Pick<QcConfig, 'finalApprovers'>): FinalApprover[] {
+  if (Array.isArray(cfg.finalApprovers) && cfg.finalApprovers.length === 0) return [];
   const list = (cfg.finalApprovers ?? []).filter((r) => FINAL_APPROVER_ROLES.includes(r));
   return list.length ? list : ['manager'];
 }

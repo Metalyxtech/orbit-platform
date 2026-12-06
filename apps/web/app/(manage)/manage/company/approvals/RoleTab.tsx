@@ -37,7 +37,7 @@ function RoleCard({ portal, role }: { portal: Portal; role: Portal['roles'][numb
       if (!res.ok) return toast(res.error ?? 'Could not save', 'bad');
       toast(`${a.name} (admin) now also works as ${role.label} in ${portal.name}.`);
       setPick('');
-      return router.refresh();
+      return;
     }
     const c = portal.candidates.find((x) => x.id === pick);
     if (!c) return;
@@ -62,7 +62,6 @@ function RoleCard({ portal, role }: { portal: Portal; role: Portal['roles'][numb
           const res = await setAdminCoverAction({ membershipId: p.id, portal: portal.id, role: role.id, on: false });
           if (!res.ok) return toast(res.error, 'bad');
           toast(`${p.name} no longer works as ${role.label}.`);
-          router.refresh();
         },
       });
     if (!portal.defaultRole) return toast(`Change ${p.name}’s role in People and portals`, 'bad');

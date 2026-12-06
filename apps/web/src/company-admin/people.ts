@@ -33,6 +33,14 @@ export type PortalAccess = 'on' | 'requested' | 'off';
 /** People in the company, each with their access to every portal the company has. */
 export async function peopleAndPortals(tx: Tx, ctx: SessionContext) {
   requireAdmin(ctx);
+  return readPeopleAndPortals(tx, ctx);
+}
+
+/**
+ * The same, without the company-admin check: for server code that shows company-wide facts to every
+ * member (Approval flows shows who approves). Never send its emails or statuses to a page as they are.
+ */
+export async function readPeopleAndPortals(tx: Tx, ctx: SessionContext) {
   // Portals in the paid plan get a column; portals switched on but outside the plan show locked.
   const byPlan = await companyPortalsByPlan(tx, ctx.companyId);
   const portals = byPlan.open.filter((p) => portalModules[p]);
@@ -78,7 +86,7 @@ export async function peopleAndPortals(tx: Tx, ctx: SessionContext) {
       .sort((a, b) => a.name.localeCompare(b.name)),
   };
 }
-export type PeopleData = Awaited<ReturnType<typeof peopleAndPortals>>;
+export type PeopleData = Awaited<ReturnType<typeof readPeopleAndPortals>>;
 
 const changeInput = z.object({ membershipId: z.uuid(), portal: z.string().min(1).max(40), action: z.enum(['grant', 'remove']) });
 

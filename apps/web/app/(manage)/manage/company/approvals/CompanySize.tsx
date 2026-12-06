@@ -1,5 +1,4 @@
 'use client';
-import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Button, Icon, useConfirm, useToast } from '@orbit/ui';
 import { applyCompanySizeAction } from './actions';
@@ -11,7 +10,6 @@ export type SizeProps = { current: string | null; sizes: { id: string; name: str
 
 export function CompanySize({ current, sizes }: SizeProps) {
   const toast = useToast();
-  const router = useRouter();
   const { confirm, dialog } = useConfirm();
   const [busy, setBusy] = useState('');
 
@@ -26,7 +24,6 @@ export function CompanySize({ current, sizes }: SizeProps) {
         setBusy('');
         if (!res.ok) return toast(res.error ?? 'Could not save', 'bad');
         toast(res.data.covered ? `Flows set. The company admin now also covers ${res.data.covered} ${res.data.covered === 1 ? 'role' : 'roles'} nobody held.` : 'Flows set for every portal.');
-        router.refresh();
       },
     });
   }

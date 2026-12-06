@@ -1,7 +1,6 @@
 'use client';
 import { FREE_VIEWERS } from '@/billing/plans';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Button, Icon, useToast } from '@orbit/ui';
 import type { ApprovalSetup } from '@/company-admin/approval-chains';
@@ -25,7 +24,8 @@ function Names({ names }: { names: string[] }) {
   );
 }
 
-function ViewOnly({ part, label }: { part: Part; label: string }) {
+function ViewOnly({ part, label, readOnly }: { part: Part; label: string; readOnly?: boolean }) {
+  if (!part.viewOnly.length && readOnly) return null;
   if (!part.viewOnly.length)
     return (
       <p className="o-lk-view">
@@ -41,13 +41,13 @@ function ViewOnly({ part, label }: { part: Part; label: string }) {
   );
 }
 
-export function FlowChain({ l, open, viewOnlyLabel }: { l: Linked; open: (portal: string) => void; viewOnlyLabel: string }) {
+/** One flow as boxes. `readOnly` (Home > Approval flows): no editor and no admin prompts. */
+export function FlowChain({ l, open, viewOnlyLabel, readOnly }: { l: Linked; open: (portal: string) => void; viewOnlyLabel: string; readOnly?: boolean }) {
   const toast = useToast();
-  const router = useRouter();
   const start = () => Object.fromEntries(l.parts.flatMap((p) => (p.edit ? [[p.edit.key, [...p.edit.roles]]] : []))) as Record<string, string[]>;
   const [draft, setDraft] = useState<Record<string, string[]> | null>(null);
   const [busy, setBusy] = useState(false);
-  const editable = l.parts.some((p) => p.edit);
+  const editable = !readOnly && l.parts.some((p) => p.edit);
   const total = draft ? Object.values(draft).reduce((n, r) => n + r.length, 0) : 0;
 
   async function save() {
@@ -65,7 +65,6 @@ export function FlowChain({ l, open, viewOnlyLabel }: { l: Linked; open: (portal
     if (!res.ok) return toast(res.error ?? 'Could not save', 'bad');
     toast('Flow saved. New requests follow it.');
     setDraft(null);
-    router.refresh();
   }
 
   let n = 0;
@@ -178,7 +177,7 @@ export function FlowChain({ l, open, viewOnlyLabel }: { l: Linked; open: (portal
                 </ul>
               )}
               {draft && !e && <p className="faint o-lk-off">Set in {part.portalName} settings.</p>}
-              <ViewOnly part={part} label={viewOnlyLabel} />
+              <ViewOnly part={part} label={viewOnlyLabel} readOnly={readOnly} />
             </li>
           );
         })}

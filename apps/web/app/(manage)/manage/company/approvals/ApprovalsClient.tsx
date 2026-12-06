@@ -53,7 +53,7 @@ export function ApprovalsClient({ setup }: { setup: ApprovalSetup }) {
             {tab === 'people' && <ChainsTab key="people" setup={setup} />}
             {tab === 'crew' && <ChainsTab key="crew" setup={setup} crew />}
             {tab === 'linked' && <LinkedTab setup={setup} open={setTab} />}
-            {portal && <RoleTab key={portal.id} portal={portal} />}
+            {portal && <RoleTab key={portal.id} portal={portal} flows={setup.portalFlows[portal.id] ?? []} open={setTab} viewOnlyLabel={setup.viewOnlyLabel} />}
           </>
         )}
       </div>

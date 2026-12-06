@@ -92,6 +92,15 @@ export interface SalesConfig {
   gmApproval: 'always' | 'over_limit';
   /** Company admins (sales admins) who also do another job, e.g. accounts: their task list follows these roles. */
   adminCovers: Record<string, SalesRole[]>;
+  /** Who approves a quotation, in order (Company admin > Approval workflows). Not set = the sales manager. */
+  quoteApprovers?: QuoteApprover[];
+}
+export type QuoteApprover = 'manager' | 'accounts' | 'estimator';
+export const QUOTE_APPROVER_ROLES: QuoteApprover[] = ['manager', 'accounts', 'estimator'];
+/** The company's quotation approvers in order (at least one: the sales manager by default). */
+export function quoteApproversOf(cfg: Pick<SalesConfig, 'quoteApprovers'>): QuoteApprover[] {
+  const list = (cfg.quoteApprovers ?? []).filter((r) => QUOTE_APPROVER_ROLES.includes(r));
+  return list.length ? list : ['manager'];
 }
 export const DEFAULT_CONFIG: SalesConfig = {
   managerDiscount: 10,

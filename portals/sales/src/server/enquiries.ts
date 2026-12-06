@@ -1,10 +1,27 @@
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { processThread } from '@orbit/core/holds';
+import { resetSteps, signStep, stepOf, turnOf } from '@orbit/core/role-steps';
 import { projectFromSalesOrder } from '@orbit/core/sales-projects';
 import type { ActionContext, SessionContext } from '@orbit/core';
 import { salesCustomers, salesEnquiries, salesEvents, salesLines, salesOrders, type Tx } from '@orbit/db';
-import { inApproval, needsGm, fmtMoney, LOST_REASONS, OPEN_STAGES, quoteTotals, SOURCES, stageLabel, suggestedRate, unitCost, type QuoteStatus, type Stage } from '../config';
+import {
+  inApproval,
+  needsGm,
+  fmtMoney,
+  quoteApproversOf,
+  roleLabel,
+  type QuoteApprover,
+  LOST_REASONS,
+  OPEN_STAGES,
+  quoteTotals,
+  SOURCES,
+  stageLabel,
+  suggestedRate,
+  unitCost,
+  type QuoteStatus,
+  type Stage,
+} from '../config';
 import { addCustomer, customerInput } from './customers';
 import { listDocs } from './doc-store';
 import { addDays, hasRole, loadConfig, lockEnquiry, logEvent, myRole, nextNumber, peopleById, requireRole, today } from './shared';
@@ -257,14 +274,22 @@ export async function askApproval(tx: Tx, ctx: ActionContext, raw: z.input<typeo
   if (!q.lines.length || q.lines.some((l) => l.qty > 0 && !(l.rate > 0))) throw new Error('Enter a rate for every line');
   const sent = await wasSent(tx, r.id, r.quoteNo);
   const what = sent ? `${r.quoteNo} Rev ${r.rev + 1} (revision)` : `${r.quoteNo} Rev ${r.rev}`;
-  // The sales manager is the approver: their own quotation is approved in the same step.
-  if (hasRole(me, 'manager')) {
+  // The sales manager alone approves by default: their own quotation is approved in the same step.
+  const approvers = quoteApproversOf(q.cfg);
+  if (hasRole(me, 'manager') && approvers.length === 1 && approvers[0] === 'manager') {
     await tx.update(salesEnquiries).set({ quoteStatus: 'approved', ...clearReturn, updatedAt: new Date() }).where(eq(salesEnquiries.id, r.id));
     await logEvent(tx, ctx, r.id, `Sales manager approved ${what} at ${r.discount}% discount, ${fmtMoney(q.cfg.currency, q.t.total)} incl. GST`, 'sales.quote.approve');
     return { gm: false, status: 'approved' as const };
   }
   await tx.update(salesEnquiries).set({ quoteStatus: 'pending', ...clearReturn, updatedAt: new Date() }).where(eq(salesEnquiries.id, r.id));
-  await logEvent(tx, ctx, r.id, `${what} with ${r.discount}% discount (${fmtMoney(q.cfg.currency, q.t.total)} incl. GST) sent to the sales manager for approval`, 'sales.quote.ask');
+  await resetSteps(tx, ctx.companyId, QUOTE, r.id);
+  await logEvent(
+    tx,
+    ctx,
+    r.id,
+    `${what} with ${r.discount}% discount (${fmtMoney(q.cfg.currency, q.t.total)} incl. GST) sent to the ${roleLabel(approvers[0]).toLowerCase()} for approval`,
+    'sales.quote.ask',
+  );
   return { gm: false, status: 'pending' as const };
 }
 
@@ -281,9 +306,18 @@ const decideInput = z.object({
 const RETURN_LABEL = { exec: 'the sales executive', estimator: 'the estimator', manager: 'the sales manager' } as const;
 const clearReturn = { returnedTo: null, returnedNote: null, returnedBy: null };
 
+/** Quotation approval boxes are counted per enquiry (@orbit/core/role-steps). */
+const QUOTE = 'sales_quote';
+
+/** Whose turn it is to approve a quotation in approval. */
+export async function quoteTurn(tx: Tx, companyId: string, enquiryId: string): Promise<QuoteApprover> {
+  return (turnOf(quoteApproversOf(await loadConfig(tx, companyId)), await stepOf(tx, QUOTE, enquiryId)) ?? 'manager') as QuoteApprover;
+}
+
 /**
- * Approval: the sales manager approves (optionally with a new discount) or sends back, with a
- * comment. Their approval is final; the GM only views, stops and comments. A send-back needs a comment.
+ * Approval: the approvers sign in order (the sales manager by default); the last one approves the
+ * quotation. The sales manager can change the discount. Any approver can send it back, with a
+ * comment. The GM only views, stops and comments.
  */
 export async function decideQuote(tx: Tx, ctx: ActionContext, raw: z.input<typeof decideInput>) {
   const v = decideInput.parse(raw);
@@ -291,11 +325,13 @@ export async function decideQuote(tx: Tx, ctx: ActionContext, raw: z.input<typeo
   const r = await lockEnquiry(tx, ctx, v.id);
   if (!inApproval(r.quoteStatus)) throw new Error('Nothing is waiting for approval on this quotation');
   if (!v.approve && !v.note) throw new Error('Add a comment to say why it goes back');
-  // Quotations still marked "with the GM" from before are approved by the sales manager now.
-  const step = 'manager' as const;
-  requireRole(me, 'manager');
-  const who = 'Sales manager';
+  // Quotations still marked "with the GM" from before are approved like any other.
+  const approvers = quoteApproversOf(await loadConfig(tx, ctx.companyId));
+  const step = (turnOf(approvers, await stepOf(tx, QUOTE, r.id)) ?? 'manager') as QuoteApprover;
+  requireRole(me, step);
+  const who = roleLabel(step);
   if (!v.approve) {
+    await resetSteps(tx, ctx.companyId, QUOTE, r.id);
     const to = v.sendTo ?? 'exec';
     if (to === 'manager') throw new Error('Send it back to the sales executive or the estimator');
     const note = v.note!.slice(0, 1000);
@@ -316,6 +352,21 @@ export async function decideQuote(tx: Tx, ctx: ActionContext, raw: z.input<typeo
   }
   const q = await quoteState(tx, { ...r, discount }, ctx.companyId);
   void q;
+  const following = await signStep(tx, ctx, QUOTE, r.id, approvers);
+  if (following) {
+    await tx
+      .update(salesEnquiries)
+      .set({ discount, ...clearReturn, updatedAt: new Date() })
+      .where(eq(salesEnquiries.id, r.id));
+    await logEvent(
+      tx,
+      ctx,
+      r.id,
+      `${who} approved ${r.quoteNo} at ${discount}% discount; now with the ${roleLabel(following).toLowerCase()}${v.note ? `. Comment: ${v.note.slice(0, 500)}` : ''}`,
+      'sales.quote.approve',
+    );
+    return { status: 'pending' as const };
+  }
   const next = 'approved' as const;
   await tx.update(salesEnquiries).set({ quoteStatus: next, discount, ...clearReturn, updatedAt: new Date() }).where(eq(salesEnquiries.id, r.id));
   const what = 'approved';
@@ -476,8 +527,15 @@ export async function enquiryDetail(tx: Tx, ctx: SessionContext, id: string) {
   const open = OPEN_STAGES.includes(e.stage as Stage);
   const projectOpen = !e.pricingDoneAt && ['enquiry', 'costing'].includes(e.stage);
   const control = await processThread(tx, ctx, 'sales_enquiry', id);
+  const approvers = quoteApproversOf(cfg);
+  const step = inApproval(e.quoteStatus) ? Math.min(await stepOf(tx, QUOTE, e.id), approvers.length - 1) : 0;
+  const turn = inApproval(e.quoteStatus) ? approvers[step] : null;
   return {
     control,
+    /** The quotation's approval boxes, in order, and which one is waiting (in approval only). */
+    quoteSteps: approvers.map(roleLabel),
+    quoteStep: step,
+    quoteTurn: turn ? roleLabel(turn) : null,
     me,
     cfg,
     // Markup reveals cost: only for those who see costs. The costing basis (notes) is for everyone.
@@ -516,7 +574,7 @@ export async function enquiryDetail(tx: Tx, ctx: SessionContext, id: string) {
       reopen: hasRole(me, 'manager') && ['quoted', 'negotiation'].includes(e.stage) && !inApproval(e.quoteStatus),
       askApproval: sales && !!e.pricingDoneAt && open && ['draft', 'rejected'].includes(e.quoteStatus),
       /** manager = step 1 (can change the discount), gm = final step. */
-      approve: (inApproval(e.quoteStatus) && hasRole(me, 'manager') ? 'manager' : null) as null | 'manager' | 'gm',
+      approve: (turn && hasRole(me, turn) ? (turn === 'manager' ? 'manager' : 'gm') : null) as null | 'manager' | 'gm',
       send: sales && !!e.pricingDoneAt && open && (e.quoteStatus === 'approved' || e.quoteStatus === 'sent'),
       negotiate: sales && e.stage === 'quoted' && e.quoteStatus === 'sent',
       won: sales && ['quoted', 'negotiation'].includes(e.stage) && e.quoteStatus === 'sent',

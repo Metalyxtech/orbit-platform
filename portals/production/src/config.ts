@@ -86,6 +86,18 @@ export interface ProdConfig {
   adminCovers?: Record<string, ProdRole[]>;
   /** Who approves buying on a material request, in order, before it goes to Purchase. Not set = engineer, then manager. */
   mrApprovers?: MrApprover[];
+  /** Who releases a work order, in order (each box signs; the last one releases it). Used while requireRelease is on. */
+  releaseApprovers?: ReleaseApprover[];
+}
+
+/** Who releases a work order, in order (Company admin > Approval workflows). Not set = the production manager. */
+export type ReleaseApprover = 'engineer' | 'manager';
+export const RELEASE_APPROVER_ROLES: ReleaseApprover[] = ['engineer', 'manager'];
+/** The company's release approvers in order; none when release is switched off. */
+export function releaseApproversOf(cfg: Pick<ProdConfig, 'requireRelease' | 'releaseApprovers'>): ReleaseApprover[] {
+  if (!cfg.requireRelease) return [];
+  const list = (cfg.releaseApprovers ?? []).filter((r) => RELEASE_APPROVER_ROLES.includes(r));
+  return list.length ? list : ['manager'];
 }
 
 /** Roles that can approve a material request (the status is the role while it waits on them). */

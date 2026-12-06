@@ -306,7 +306,7 @@ function TotalsPanel({ d, draft, setDraftDisc }: { d: EnquiryDetail; draft: Draf
           </Button>
         </div>
       )}
-      {e.pricingDoneAt && <ApprovalChain status={e.quoteStatus} gm={d.gm} />}
+      {e.pricingDoneAt && <ApprovalChain status={e.quoteStatus} steps={d.quoteSteps} at={d.quoteStep} />}
     </div>
   );
 }
@@ -333,12 +333,13 @@ function SentBack({ d }: { d: EnquiryDetail }) {
   );
 }
 
-/** Approval route for the quotation: sales manager, then (when needed) the GM's final approval. */
-function ApprovalChain({ status, gm }: { status: string; gm: boolean }) {
-  const steps = [
-    { label: 'Sales manager', state: status === 'pending' ? 'now' : ['pending_gm', 'approved', 'sent'].includes(status) ? 'done' : status === 'rejected' ? 'bad' : 'todo' },
-    ...(gm ? [{ label: 'GM (final)', state: status === 'pending_gm' ? 'now' : ['approved', 'sent'].includes(status) ? 'done' : 'todo' }] : []),
-  ];
+/** Approval route for the quotation: the company's approvers in order (the sales manager by default). */
+function ApprovalChain({ status, steps: labels, at }: { status: string; steps: string[]; at: number }) {
+  const waiting = status === 'pending' || status === 'pending_gm';
+  const steps = labels.map((label, i) => ({
+    label: i === labels.length - 1 && labels.length > 1 ? `${label} (final)` : label,
+    state: ['approved', 'sent'].includes(status) || (waiting && i < at) ? 'done' : waiting && i === at ? 'now' : status === 'rejected' && i === 0 ? 'bad' : 'todo',
+  }));
   const mark = (x: string) => (x === 'done' ? '✓' : x === 'now' ? '●' : x === 'bad' ? '✕' : '○');
   return (
     <div style={{ marginTop: 12, borderTop: '1px solid var(--line-2)', paddingTop: 10 }}>
@@ -379,7 +380,7 @@ function ActionsPanel({ d, draft }: { d: EnquiryDetail; draft: Draft }) {
       <div className="o-panel">
         <h2>Next step</h2>
         <p className="muted" style={{ fontSize: 13, margin: 0 }}>
-          {c.pricingDone ? 'Fill in the costing sheet, save it, then press Pricing done.' : e.stage === 'costing' ? 'With the estimator for costing.' : e.quoteStatus === 'pending' || e.quoteStatus === 'pending_gm' ? 'Waiting for the sales manager to approve.' : OPEN_STAGES.includes(e.stage as Stage) ? 'Nothing for you here right now.' : `This enquiry is ${stageLabel(e.stage).toLowerCase()}.`}
+          {c.pricingDone ? 'Fill in the costing sheet, save it, then press Pricing done.' : e.stage === 'costing' ? 'With the estimator for costing.' : e.quoteStatus === 'pending' || e.quoteStatus === 'pending_gm' ? `Waiting for the ${(d.quoteTurn ?? 'sales manager').toLowerCase()} to approve.` : OPEN_STAGES.includes(e.stage as Stage) ? 'Nothing for you here right now.' : `This enquiry is ${stageLabel(e.stage).toLowerCase()}.`}
         </p>
       </div>
     );
@@ -396,11 +397,9 @@ function ActionsPanel({ d, draft }: { d: EnquiryDetail; draft: Draft }) {
         {c.approve && (
           <>
             <p className="muted" style={{ fontSize: 12, margin: 0 }}>
-              {c.approve === 'manager'
-                ? d.gm
-                  ? 'Step 1 of 2: review the rates and discount. After you approve, it goes to the GM for final approval.'
-                  : 'Review the rates and discount, then approve.'
-                : 'Final approval: the sales manager has approved this quotation.'}
+              {d.quoteSteps.length > 1
+                ? `Step ${d.quoteStep + 1} of ${d.quoteSteps.length} (${d.quoteTurn}). ${d.quoteStep + 1 < d.quoteSteps.length ? `After you approve, it goes to the ${d.quoteSteps[d.quoteStep + 1].toLowerCase()}.` : 'Your approval is final.'}${c.approve === 'manager' ? ' You can change the discount.' : ''}`
+                : 'Review the rates and discount, then approve.'}
             </p>
             {c.approve === 'manager' && (
               <label className="o-field">
@@ -419,11 +418,11 @@ function ActionsPanel({ d, draft }: { d: EnquiryDetail; draft: Draft }) {
                 onClick={() =>
                   run(
                     () => decideQuoteAction({ id: e.id, approve: true, note, ...(c.approve === 'manager' ? { discount: Math.max(0, Math.min(50, Number(newDisc) || 0)) } : {}) }),
-                    c.approve === 'manager' && d.gm ? 'Approved. Sent to the GM for final approval.' : 'Approved.',
+                    d.quoteStep + 1 < d.quoteSteps.length ? `Approved. Sent to the ${d.quoteSteps[d.quoteStep + 1].toLowerCase()}.` : 'Approved.',
                   )
                 }
               >
-                {c.approve === 'gm' ? 'Give final approval' : 'Approve'}
+                {d.quoteSteps.length > 1 && d.quoteStep + 1 === d.quoteSteps.length ? 'Give final approval' : 'Approve'}
               </Button>
             </div>
             <div className="o-stack" style={{ gap: 6, borderTop: '1px solid var(--line-2)', paddingTop: 10 }}>
@@ -435,7 +434,6 @@ function ActionsPanel({ d, draft }: { d: EnquiryDetail; draft: Draft }) {
                 <select className="o-select" value={sendTo} onChange={(x) => setSendTo(x.target.value as typeof sendTo)}>
                   <option value="exec">Sales executive: rates, discount or terms</option>
                   <option value="estimator">Estimator: costing or scope</option>
-                  {c.approve === 'gm' && <option value="manager">Sales manager: review again</option>}
                 </select>
               </label>
               <Button

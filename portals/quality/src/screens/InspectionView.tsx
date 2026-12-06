@@ -41,7 +41,7 @@ export function InspectionView({ d }: { d: QcDetail }) {
 
         <ol className="p-track" aria-label="Stages">
           <li className={i.status === 'pending' ? 'now' : 'done'}>QC engineer inspects</li>
-          <li className={i.status === 'submitted' ? 'now' : i.status === 'approved' ? 'done' : ''}>QC manager approves</li>
+          <li className={i.status === 'submitted' ? 'now' : i.status === 'approved' ? 'done' : ''}>{d.turn ? `${d.turn} approves` : 'Final approval'}</li>
           <li className={i.status === 'approved' ? 'done' : ''}>{i.source === 'direct' ? 'Final report' : `Final report to ${SOURCE_PORTAL[i.source]}`}</li>
         </ol>
 
@@ -148,7 +148,7 @@ function NextStep({ d }: { d: QcDetail }) {
   const i = d.insp;
   const text: Record<string, string> = {
     pending: 'Waiting for the QC engineer to inspect.',
-    submitted: 'Inspected. Waiting for the QC manager’s final approval.',
+    submitted: `Inspected. Waiting for the ${d.turn ?? 'QC manager'}’s final approval.`,
     approved: i.source === 'direct' ? 'Final. The report is ready to print.' : `Final. ${SOURCE_PORTAL[i.source]} has the result.`,
     cancelled: 'Cancelled.',
   };
@@ -301,7 +301,7 @@ function Report({ d }: { d: QcDetail }) {
           </strong>
         </div>
         <div>
-          <span>Final approval (QC manager)</span>
+          <span>Final approval{d.turn ? ` (${d.turn})` : ''}</span>
           <strong>{i.status === 'approved' ? `${i.approver} · ${fmtDateTime(i.approvedAt)}` : 'Waiting'}</strong>
         </div>
         {i.approverNote && (
@@ -331,7 +331,7 @@ function ApprovePanel({ d }: { d: QcDetail }) {
         <textarea className="o-textarea" value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)} />
       </label>
       <div className="o-row" style={{ marginTop: 10 }}>
-        <Button variant="ok" disabled={busy} onClick={() => run(() => decideAction({ id: i.id, approve: true, note }), 'Final approval given.')}>
+        <Button variant="ok" disabled={busy} onClick={() => run(() => decideAction({ id: i.id, approve: true, note }), d.next ? `Approved. Sent to the ${d.next}.` : 'Final approval given.')}>
           Approve report
         </Button>
         <Button variant="danger" disabled={busy || !note.trim()} onClick={() => run(() => decideAction({ id: i.id, approve: false, note }), 'Sent back to the QC engineer.')}>

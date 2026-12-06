@@ -12,6 +12,7 @@
     "generate": "drizzle-kit generate",
     "migrate": "tsx scripts/migrate.ts",
     "seed": "tsx scripts/seed.ts",
+    "demo-delete": "tsx scripts/demo-delete.ts",
     "roles": "tsx scripts/create-roles.ts",
     "check-rls": "tsx scripts/check-rls.ts",
     "loadtest": "tsx scripts/loadtest.ts"

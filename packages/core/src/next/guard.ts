@@ -10,6 +10,7 @@ import type { ActionContext, SessionContext } from '../session';
 import { WorkflowConflictError } from '../workflow/types';
 import { COMPANY_COOKIE, devAuthEnabled, readIdentity } from './auth';
 import { getDb } from './db';
+import { isDemoCompany, isDemoIdentity } from './demo';
 
 const NO_COMPANY = '00000000-0000-0000-0000-000000000000';
 
@@ -30,7 +31,9 @@ export const getSession = cache(async (): Promise<SessionState> => {
     .select()
     .from(users)
     .where(devAuthEnabled() ? eq(users.email, identity.email) : eq(users.workosUserId, identity.workosUserId));
-  if (!user && !devAuthEnabled()) {
+  // A demo account only ever opens the demo company (and is never Super Admin, never created here).
+  const demo = isDemoIdentity(identity.workosUserId);
+  if (!user && !devAuthEnabled() && !demo) {
     // First sign-in. An admin may have pre-created the user by email (invite / seed).
     [user] = await db
       .insert(users)
@@ -45,6 +48,7 @@ export const getSession = cache(async (): Promise<SessionState> => {
       .returning();
   }
   if (!user) return { state: 'signed_out' };
+  if (demo) user = { ...user, isSuperAdmin: false };
 
   // RLS lets a user see their own memberships in any company (app.user_id).
   const all = await withTenant(db, { companyId: NO_COMPANY, userId: user.id }, (tx) =>
@@ -55,8 +59,10 @@ export const getSession = cache(async (): Promise<SessionState> => {
       .where(eq(memberships.userId, user.id)),
   );
   // A removed membership is history only: the person counts as having no company there.
-  const rows = all.filter((r) => r.m.status !== 'removed');
+  const rows = all.filter((r) => r.m.status !== 'removed' && (!demo || isDemoCompany(r.c.slug)));
   const active = rows.filter((r) => r.m.status === 'active' && r.c.status === 'active');
+  // A demo account outside an open demo company cannot register or join anything.
+  if (demo && active.length === 0) return { state: 'signed_out' };
   if (active.length === 0) {
     const pending = rows.find((r) => r.m.status === 'pending' || r.c.status === 'pending');
     // A disabled membership or a suspended company must not fall through to "register a new company".

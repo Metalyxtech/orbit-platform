@@ -15,6 +15,7 @@
     "db:generate": "pnpm --filter @orbit/db generate",
     "db:migrate": "pnpm --filter @orbit/db migrate",
     "db:seed": "pnpm --filter @orbit/db seed",
+    "db:demo-delete": "pnpm --filter @orbit/db demo-delete",
     "cdk": "pnpm --filter @orbit/infra cdk"
   },
   "devDependencies": {

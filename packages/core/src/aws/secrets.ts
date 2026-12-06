@@ -18,7 +18,9 @@ export type SecretName =
   | 'quickbooksClientId'
   | 'quickbooksClientSecret'
   | 'xeroClientId'
-  | 'xeroClientSecret';
+  | 'xeroClientSecret'
+  // Demo space: the passcode that opens /demo (optional; no passcode, no demo sign-in).
+  | 'demoPasscode';
 
 const TTL_MS = 5 * 60 * 1000;
 const ALL: SecretName[] = [
@@ -37,6 +39,7 @@ const ALL: SecretName[] = [
   'quickbooksClientSecret',
   'xeroClientId',
   'xeroClientSecret',
+  'demoPasscode',
 ];
 
 let cache: { at: number; values: Partial<Record<SecretName, string>> } | undefined;

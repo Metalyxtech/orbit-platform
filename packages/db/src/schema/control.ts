@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { index, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { index, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { companies, memberships } from './platform';
 
 // GM process control (migration 0028): holds and comments on any process in any portal.
@@ -49,4 +49,22 @@ export const processComments = pgTable(
     createdAt: at('created_at'),
   },
   (t) => [index('process_comments_entity').on(t.companyId, t.entity, t.entityId, t.createdAt)],
+);
+
+/**
+ * Where a record stands in its approval boxes (migration 0046): step = how many boxes have signed.
+ * Shared by every portal whose single approval stage has an ordered list of approving roles
+ * (Company admin > Approval workflows). No row = nobody has signed yet.
+ */
+export const approvalSteps = pgTable(
+  'approval_steps',
+  {
+    companyId: companyId(),
+    entity: text('entity').notNull(),
+    entityId: uuid('entity_id').notNull(),
+    step: integer('step').notNull().default(0),
+    signed: jsonb('signed').$type<{ role: string; by: string; at: string }[]>().notNull().default([]),
+    updatedAt: at('updated_at'),
+  },
+  (t) => [primaryKey({ columns: [t.entity, t.entityId] }), index('approval_steps_company').on(t.companyId)],
 );

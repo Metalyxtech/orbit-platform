@@ -338,7 +338,7 @@ function NextStep({ d }: { d: WoDetail }) {
   const finalRework = c.reworkDone;
   const waitingFor: Record<string, string> = {
     draft: 'The production engineer is planning it.',
-    pending_release: 'Waiting for the production manager to release it.',
+    pending_release: `Waiting for the ${(d.releaseTurn ?? 'production manager').toLowerCase()} to release it.`,
     released: 'Released. The store issues materials; the supervisor reports output.',
     in_progress: w.returnedNote ? 'QC failed it. The floor is correcting it.' : 'In production on the shop floor.',
     final_qc: 'All operations done. With QC in the Quality portal.',
@@ -365,7 +365,7 @@ function NextStep({ d }: { d: WoDetail }) {
               <textarea className="o-textarea" value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} />
             </label>
             <div className="o-row">
-              <Button variant="ok" disabled={busy} onClick={() => run(() => decideReleaseAction({ id: w.id, release: true, note }), 'Released to the shop floor.')}>
+              <Button variant="ok" disabled={busy} onClick={() => run(() => decideReleaseAction({ id: w.id, release: true, note }), d.releaseNext ? `Approved. Sent to the ${d.releaseNext.toLowerCase()}.` : 'Released to the shop floor.')}>
                 Release
               </Button>
               <Button variant="danger" disabled={busy || !note.trim()} onClick={() => run(() => decideReleaseAction({ id: w.id, release: false, note }), 'Sent back to the engineer.')}>

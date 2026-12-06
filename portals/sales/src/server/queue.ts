@@ -1,7 +1,8 @@
 import { and, eq, inArray, isNotNull, isNull, lte, or } from 'drizzle-orm';
 import type { SessionContext } from '@orbit/core';
 import { salesCustomers, salesEnquiries, salesInvoices, salesLines, salesOrders, type Tx } from '@orbit/db';
-import { DEFAULT_ADMIN_COVERS, fmtShort, OPEN_STAGES, quoteTotals, type SalesRole } from '../config';
+import { DEFAULT_ADMIN_COVERS, fmtShort, OPEN_STAGES, quoteApproversOf, quoteTotals, type SalesRole } from '../config';
+import { stepsOf, turnOf } from '@orbit/core/role-steps';
 import { loadConfig, myRole, notReady, today } from './shared';
 import { hiddenIds, visibleItems } from './scope';
 
@@ -77,10 +78,16 @@ async function build(tx: Tx, ctx: SessionContext): Promise<QueueItem[]> {
       }
     }
   }
-  // Approval: the sales manager (final). Quotations left "with the GM" from before are theirs too.
-  if (acts('manager')) {
-    const steps = ['pending', 'pending_gm'];
-    const waiting = await enq(inArray(salesEnquiries.quoteStatus, steps));
+  // Approval: whoever's box it is (the sales manager by default). Quotations left "with the GM" from before count as in approval.
+  const approvers = quoteApproversOf(cfg);
+  if (approvers.some((r) => acts(r))) {
+    const inApprovalRows = await enq(inArray(salesEnquiries.quoteStatus, ['pending', 'pending_gm']));
+    const signed = await stepsOf(
+      tx,
+      'sales_quote',
+      inApprovalRows.map((p) => p.e.id),
+    );
+    const waiting = inApprovalRows.filter((p) => acts((turnOf(approvers, signed.get(p.e.id) ?? 0) ?? 'manager') as SalesRole));
     if (waiting.length) {
       const lines = await tx.select().from(salesLines).where(inArray(salesLines.enquiryId, waiting.map((p) => p.e.id)));
       for (const { e, customer } of waiting) {
@@ -93,6 +100,8 @@ async function build(tx: Tx, ctx: SessionContext): Promise<QueueItem[]> {
         items.push({ id: `sp:${e.id}:${e.quoteStatus}`, title: `${gmStep ? 'Final approval' : 'Approve'} ${e.quoteNo}`, detail: `${customer} · ${e.discount}% discount · ${fmtShort(cfg.currency, t.net)}${gmStep ? ' · sales manager approved' : ''}`, href: enquiryHref(e.id), urgent: true });
       }
     }
+  }
+  {
     if (acts('manager')) {
       const awaiting = await tx.select({ id: salesOrders.id, number: salesOrders.number, title: salesOrders.title }).from(salesOrders).where(and(eq(salesOrders.companyId, ctx.companyId), eq(salesOrders.status, 'awaiting')));
       for (const o of awaiting) items.push({ id: `so:${o.id}`, title: `Confirm ${o.number}`, detail: o.title, href: '/sales/orders' });

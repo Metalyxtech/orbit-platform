@@ -89,34 +89,40 @@ export async function approvalSetup(tx: Tx, ctx: SessionContext) {
     for (const f of flows) flowById.set(f.id, { portal: portal.id, portalName: portal.name, flow: f, roles: portal.roles! });
   }
 
-  // Linked flows: each step with the people who hold the role, across portals that are switched on.
+  // Each flow as a part: its steps with the people who hold the role, the box editor where the
+  // portal lets the steps be set, and who views it (GM, owner, CEO: they stop and comment, never approve).
   const holders = (ref: ApproverRef) => (ref.kind === 'portal_role' ? active.filter((p) => p.access[ref.portal] === 'on' && p.portalRole[ref.portal] === ref.role).map((p) => p.name) : []);
-  const linked = LINKED.map((l) => {
-    const parts = l.flows.flatMap((id) => {
-      const f = flowById.get(id);
-      if (!f) return [];
-      const steps: LinkedStep[] = f.flow.steps.map((label, i) => {
-        const refs = f.flow.who?.[i] ?? [];
-        const tab = refs.find((r) => r.kind === 'portal_role');
-        return { portal: f.portal, portalName: f.portalName, flow: f.flow.name, label, names: refs.flatMap(holders), roleTab: tab && tab.kind === 'portal_role' ? tab.portal : null };
-      });
-      const inPortal = (role: string) => holders({ kind: 'portal_role', portal: f.portal, role });
-      return [
-        {
-          portal: f.portal,
-          portalName: f.portalName,
-          flow: f.flow.name,
-          steps,
-          off: steps.length === 0 ? (f.flow.note ?? 'Switched off') : null,
-          edit: editPart(f.flow.id, f.flow.who ?? [], f.roles, inPortal),
-          // The GM sees everything in the portal and can stop a request and comment; they do not approve.
-          viewOnly: f.roles.some((r) => r.id === 'gm') ? inPortal('gm') : [],
-        },
-      ];
+  const viewers = active.filter((p) => p.role === 'management').map((p) => p.name);
+  const partOf = (id: string) => {
+    const f = flowById.get(id);
+    if (!f) return null;
+    const steps: LinkedStep[] = f.flow.steps.map((label, i) => {
+      const refs = f.flow.who?.[i] ?? [];
+      const tab = refs.find((r) => r.kind === 'portal_role');
+      return { portal: f.portal, portalName: f.portalName, flow: f.flow.name, label, names: refs.flatMap(holders), roleTab: tab && tab.kind === 'portal_role' ? tab.portal : null };
     });
-    return { id: l.id, name: l.name, start: l.start, end: l.end, parts };
-  }).filter((l) => new Set(l.parts.map((p) => p.portal)).size > 1);
-  return { people, chains: chains.chains, conditional: chains.conditional, approvers, roleNames: data.roleNames, timesheet: ts, leave, roleBased, linked };
+    const inPortal = (role: string) => holders({ kind: 'portal_role', portal: f.portal, role });
+    return {
+      portal: f.portal,
+      portalName: f.portalName,
+      flow: f.flow.name,
+      steps,
+      off: steps.length === 0 ? (f.flow.note ?? 'Switched off') : null,
+      edit: editPart(f.flow.id, f.flow.who ?? [], f.roles, inPortal),
+      viewOnly: [...new Set([...viewers, ...(f.roles.some((r) => r.id === 'gm') ? inPortal('gm') : [])])],
+    };
+  };
+  const linked = LINKED.map((l) => ({ id: l.id, name: l.name, start: l.start, end: l.end, parts: l.flows.flatMap((id) => partOf(id) ?? []) })).filter(
+    (l) => new Set(l.parts.map((p) => p.portal)).size > 1,
+  );
+  // Each portal's own flows, one card per flow (for the portal's tab).
+  const portalFlows: Record<string, typeof linked> = {};
+  for (const [id, f] of flowById) {
+    const part = partOf(id)!;
+    (portalFlows[f.portal] ??= []).push({ id, name: f.flow.name, start: f.flow.start ?? '', end: f.flow.note ?? 'Approved', parts: [part] });
+  }
+  const viewOnlyLabel = data.roleNames.management ?? 'GM';
+  return { people, chains: chains.chains, conditional: chains.conditional, approvers, roleNames: data.roleNames, timesheet: ts, leave, roleBased, linked, portalFlows, viewOnlyLabel };
 }
 export type ApprovalSetup = Awaited<ReturnType<typeof approvalSetup>>;
 

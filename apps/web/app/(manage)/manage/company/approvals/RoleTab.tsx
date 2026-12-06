@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Button, useConfirm, useToast } from '@orbit/ui';
 import type { ApprovalSetup } from '@/company-admin/approval-chains';
 import { changePersonPortalAction, setPersonPortalRoleAction } from '../actions';
+import { FlowChain, type Linked } from './FlowChain';
 
 // A portal that approves by role (Purchase, Sales, Production, Quality): who holds each approving
 // role. Add a person (they get the portal too), or take one off. A manager working in two portals
@@ -86,12 +87,21 @@ function RoleCard({ portal, role }: { portal: Portal; role: Portal['roles'][numb
   );
 }
 
-export function RoleTab({ portal }: { portal: Portal }) {
+export function RoleTab({ portal, flows, open, viewOnlyLabel }: { portal: Portal; flows: Linked[]; open: (portal: string) => void; viewOnlyLabel: string }) {
   return (
     <div className="o-rt">
       <p className="muted" style={{ margin: 0 }}>
         In {portal.name}, requests go to the people in these roles. Add or take off people here. Someone who manages two portals is added in both.
       </p>
+      {flows.length > 0 && (
+        <>
+          <h2 className="o-rt-title">Approval flow</h2>
+          {flows.map((l) => (
+            <FlowChain key={l.id} l={l} open={open} viewOnlyLabel={viewOnlyLabel} />
+          ))}
+          <h2 className="o-rt-title">Who holds each role</h2>
+        </>
+      )}
       {portal.roles.length === 0 ? (
         <p className="faint">{portal.name} has no approval step switched on.</p>
       ) : (

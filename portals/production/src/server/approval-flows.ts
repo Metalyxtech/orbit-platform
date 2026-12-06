@@ -1,6 +1,6 @@
 import type { ApprovalFlow, ApproverRef } from '@orbit/core/portals';
 import type { Tx } from '@orbit/db';
-import { mrApproversOf, roleLabel } from '../config';
+import { mrApproversOf, releaseApproversOf, roleLabel } from '../config';
 import { loadConfig } from './shared';
 
 const role = (portal: string, r: string): ApproverRef => ({ kind: 'portal_role', portal, role: r });
@@ -14,8 +14,8 @@ export async function approvalFlows(tx: Tx, companyId: string): Promise<Approval
       id: 'production.release',
       name: 'Work order release',
       start: 'Production engineer plans the work order',
-      steps: cfg.requireRelease ? ['Production manager'] : [],
-      who: cfg.requireRelease ? [[role('production', 'manager')]] : [],
+      steps: releaseApproversOf(cfg).map(roleLabel),
+      who: releaseApproversOf(cfg).map((r) => [role('production', r)]),
       note: cfg.requireRelease ? 'The floor starts once the manager releases it.' : 'Work orders go straight to the shop floor.',
       edit,
     },

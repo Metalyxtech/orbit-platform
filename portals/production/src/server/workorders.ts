@@ -3,8 +3,9 @@ import { z } from 'zod';
 import type { ActionContext, SessionContext } from '@orbit/core';
 import { latestInspection, qualityOn } from '@orbit/core/quality';
 import { processThread } from '@orbit/core/holds';
+import { resetSteps, signStep, stepOf, turnOf } from '@orbit/core/role-steps';
 import { prodEvents, prodMaterials, prodOperations, prodReports, prodWorkOrders, salesCustomers, salesOrders, type Tx } from '@orbit/db';
-import { OPEN_STATUSES, WO_STATUS, type OpStatus, type ProdRole, type WoStatus } from '../config';
+import { OPEN_STATUSES, releaseApproversOf, roleLabel, WO_STATUS, type OpStatus, type ProdRole, type WoStatus } from '../config';
 import { TRADES, tradeOf } from '../trades';
 import { customerDocuments, listDrawings } from './drawings';
 import { syncSalesOrder } from './sales-link';
@@ -89,9 +90,11 @@ export async function submitForRelease(tx: Tx, ctx: ActionContext, raw: { id: st
   if (!ops.length) throw new Error('Add at least one operation');
   assertForm(r.trade, (r.fields ?? {}) as Record<string, string>);
   const cfg = await loadConfig(tx, ctx.companyId);
-  if (cfg.requireRelease) {
+  const approvers = releaseApproversOf(cfg);
+  if (approvers.length) {
     await tx.update(prodWorkOrders).set({ status: 'pending_release', returnedNote: null, updatedAt: new Date() }).where(eq(prodWorkOrders.id, r.id));
-    await logEvent(tx, ctx, r.id, 'Sent to the production manager for release', 'production.wo.submit');
+    await resetSteps(tx, ctx.companyId, RELEASE, r.id);
+    await logEvent(tx, ctx, r.id, `Sent to the ${roleLabel(approvers[0]).toLowerCase()} for release`, 'production.wo.submit');
   } else {
     await tx.update(prodWorkOrders).set({ status: 'released', returnedNote: null, releasedBy: ctx.membershipId, releasedAt: new Date(), updatedAt: new Date() }).where(eq(prodWorkOrders.id, r.id));
     await logEvent(tx, ctx, r.id, 'Released to the shop floor', 'production.wo.release');
@@ -100,19 +103,50 @@ export async function submitForRelease(tx: Tx, ctx: ActionContext, raw: { id: st
   return { ok: true as const };
 }
 
-/** The production manager releases the work order to the floor, or sends the plan back with a reason. */
+/** Release boxes are counted per work order (@orbit/core/role-steps). */
+const RELEASE = 'work_order_release';
+
+/** Whose turn it is to release (null when release is off). */
+export async function releaseTurn(tx: Tx, companyId: string, woId: string) {
+  return turnOf(releaseApproversOf(await loadConfig(tx, companyId)), await stepOf(tx, RELEASE, woId)) as ProdRole | null;
+}
+/** Who releases after the current box (null = the current box releases it to the floor). */
+async function releaseAfter(tx: Tx, companyId: string, woId: string) {
+  const list = releaseApproversOf(await loadConfig(tx, companyId));
+  const step = Math.min(await stepOf(tx, RELEASE, woId), Math.max(list.length - 1, 0));
+  return list[step + 1] ?? null;
+}
+
+/**
+ * The release approvers sign in order (the production manager by default); the last one releases
+ * the work order to the floor. Any of them can send the plan back with a reason.
+ */
 export async function decideRelease(tx: Tx, ctx: ActionContext, raw: { id: string; release: boolean; note?: string }) {
   const v = z.object({ id: z.uuid(), release: z.boolean(), note: z.string().trim().max(1000).optional() }).parse(raw);
-  requireRole(await myRole(tx, ctx), 'manager');
   const r = await lockWo(tx, ctx, v.id);
   if (r.status !== 'pending_release') throw new Error('This work order is not waiting for release');
+  const approvers = releaseApproversOf(await loadConfig(tx, ctx.companyId));
+  const turn = (turnOf(approvers, await stepOf(tx, RELEASE, r.id)) ?? 'manager') as ProdRole;
+  requireRole(await myRole(tx, ctx), turn);
   if (!v.release && !v.note) throw new Error('Say what the engineer should change');
+  const next = v.release && approvers.length ? await signStep(tx, ctx, RELEASE, r.id, approvers) : null;
+  if (next) {
+    await logEvent(
+      tx,
+      ctx,
+      r.id,
+      `Approved by the ${roleLabel(turn).toLowerCase()}; now with the ${roleLabel(next).toLowerCase()} for release${v.note ? `. Note: ${v.note}` : ''}`,
+      'production.wo.approve',
+    );
+    return { ok: true as const };
+  }
   if (v.release) {
     await tx.update(prodWorkOrders).set({ status: 'released', releasedBy: ctx.membershipId, releasedAt: new Date(), updatedAt: new Date() }).where(eq(prodWorkOrders.id, r.id));
     await logEvent(tx, ctx, r.id, `Released to the shop floor${v.note ? `. Note: ${v.note}` : ''}`, 'production.wo.release');
     await syncSalesOrder(tx, ctx, r.salesOrderId);
   } else {
     await tx.update(prodWorkOrders).set({ status: 'draft', returnedNote: v.note, updatedAt: new Date() }).where(eq(prodWorkOrders.id, r.id));
+    await resetSteps(tx, ctx.companyId, RELEASE, r.id);
     await logEvent(tx, ctx, r.id, `Sent back to the engineer: ${v.note}`, 'production.wo.return');
   }
   return { ok: true as const };
@@ -196,6 +230,7 @@ export async function workOrderDetail(tx: Tx, ctx: SessionContext, id: string) {
   if (wo.salesOrderId) salesOrder = (await salesOrderNumber(tx, ctx.companyId, wo.salesOrderId)) ?? null;
   const status = wo.status as WoStatus;
   const floor = status === 'released' || status === 'in_progress';
+  const turn = status === 'pending_release' ? ((await releaseTurn(tx, ctx.companyId, wo.id)) ?? 'manager') : null;
   const opName = new Map(ops.map((o) => [o.id, o.name]));
   /** Material requests with lines and the purchase behind each (empty before migration 0027). */
   const supply = await tx.transaction((sp) => supplyForWo(sp, ctx, wo.id)).catch((): WoSupply[] => []);
@@ -209,7 +244,10 @@ export async function workOrderDetail(tx: Tx, ctx: SessionContext, id: string) {
     materials: mats,
     supply,
     purchaseUsed,
-    summary: summarise(wo, status, ops, mats, supply, reports),
+    summary: summarise(wo, status, ops, mats, supply, reports, turn),
+    /** Whose turn it is to release (pending_release only). */
+    releaseTurn: turn ? roleLabel(turn) : null,
+    releaseNext: turn ? ((n) => (n ? roleLabel(n) : null))(await releaseAfter(tx, ctx.companyId, wo.id)) : null,
     /** Finished work goes to QC only when the company has the Quality portal. */
     qcOn: await qualityOn(tx, ctx.companyId),
     /** GM hold and comments. */
@@ -226,7 +264,7 @@ export async function workOrderDetail(tx: Tx, ctx: SessionContext, id: string) {
       drawings: !['dispatched', 'cancelled'].includes(status) && hasRole(me, 'engineer', 'manager'),
       edit: status === 'draft' && hasRole(me, 'engineer', 'manager'),
       submit: status === 'draft' && hasRole(me, 'engineer', 'manager'),
-      release: status === 'pending_release' && hasRole(me, 'manager'),
+      release: !!turn && hasRole(me, turn),
       cancel: !['dispatched', 'cancelled'].includes(status) && hasRole(me, 'manager'),
       issue: ['released', 'in_progress', 'final_qc'].includes(status) && mats.length > 0 && hasRole(me, 'store', 'manager'),
       report: floor && hasRole(me, 'supervisor', 'manager'),
@@ -246,6 +284,7 @@ function summarise(
   mats: { qty: number; issuedQty: number }[],
   supply: WoSupply[],
   reports: { hours: number; day: string }[],
+  turn: ProdRole | null = null,
 ) {
   const progress = ops.length ? Math.round((ops.reduce((n, o) => n + Math.min(1, wo.qty ? o.doneQty / wo.qty : 0), 0) / ops.length) * 100) : 0;
   const planned = mats.reduce((n, m) => n + m.qty, 0);
@@ -254,7 +293,7 @@ function summarise(
   const daysLeft = wo.due ? Math.round((Date.parse(wo.due) - Date.parse(today())) / 864e5) : null;
   const waiting: string[] = [];
   if (status === 'draft') waiting.push('The production engineer is still planning it.');
-  if (status === 'pending_release') waiting.push('Waiting for the production manager to release it.');
+  if (status === 'pending_release') waiting.push(`Waiting for the ${roleLabel(turn ?? 'manager').toLowerCase()} to release it.`);
   if (status === 'final_qc') waiting.push('With QC in the Quality portal.');
   if (status === 'completed') waiting.push('Waiting for the store to dispatch.');
   for (const m of open) {

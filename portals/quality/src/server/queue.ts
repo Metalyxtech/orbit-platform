@@ -1,9 +1,10 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import type { SessionContext } from '@orbit/core';
 import { qcInspections, type Tx } from '@orbit/db';
-import { SOURCE_KIND, type QcRole, type QcSource } from '../config';
+import { finalApproversOf, SOURCE_KIND, type QcRole, type QcSource } from '../config';
+import { stepsOf, turnOf } from '@orbit/core/role-steps';
 import { qualityTeam } from './admin';
-import { myRole, notReady } from './shared';
+import { loadConfig, myRole, notReady } from './shared';
 import { hiddenIds, visibleItems } from './scope';
 
 export interface QueueItem {
@@ -18,9 +19,13 @@ async function build(tx: Tx, ctx: SessionContext): Promise<QueueItem[]> {
   const me = await myRole(tx, ctx);
   // A quality admin gets only the inspections of the roles they cover (Quality settings).
   const covers: QcRole[] = me === 'admin' ? ((await qualityTeam(tx, ctx)).find((p) => p.membershipId === ctx.membershipId)?.covers ?? []) : [me];
-  const steps = [...(covers.includes('inspector') ? ['pending'] : []), ...(covers.includes('manager') ? ['submitted'] : [])];
+  // Final approval: only the reports whose current box is one of my roles (the QC manager by default).
+  const approvers = finalApproversOf(await loadConfig(tx, ctx.companyId));
+  const steps = [...(covers.includes('inspector') ? ['pending'] : []), ...(approvers.some((r) => covers.includes(r)) ? ['submitted'] : [])];
   if (!steps.length) return [];
-  const rows = await tx.select().from(qcInspections).where(and(eq(qcInspections.companyId, ctx.companyId), inArray(qcInspections.status, steps)));
+  const all = await tx.select().from(qcInspections).where(and(eq(qcInspections.companyId, ctx.companyId), inArray(qcInspections.status, steps)));
+  const signed = await stepsOf(tx, 'qc_final', all.filter((r) => r.status === 'submitted').map((r) => r.id));
+  const rows = all.filter((r) => r.status !== 'submitted' || covers.includes((turnOf(approvers, signed.get(r.id) ?? 0) ?? 'manager') as QcRole));
   return rows
     .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
     .map((r) => {

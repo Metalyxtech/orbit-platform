@@ -23,4 +23,4 @@ export type { ReceiptRow } from './receipts';
 export { companyTrades, setCompanyTrades } from './trades';
 export * as opening from './opening';
 export { approvalFlows } from './approval-flows';
-export { setMrApprovers } from './mr-flow';
+export { setMrApprovers, setReleaseApprovers } from './mr-flow';

@@ -1,9 +1,10 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import type { SessionContext } from '@orbit/core';
 import { prodMaterials, prodMatRequests, prodOperations, prodWorkOrders, type Tx } from '@orbit/db';
-import { OPEN_STATUSES, type ProdRole } from '../config';
+import { OPEN_STATUSES, releaseApproversOf, type ProdRole } from '../config';
 import { productionTeam } from './admin';
-import { myRole, notReady, today } from './shared';
+import { stepsOf, turnOf } from '@orbit/core/role-steps';
+import { loadConfig, myRole, notReady, today } from './shared';
 import { hiddenIds, visibleItems } from './scope';
 
 // What is waiting for the signed-in person, by production role (menu badge and notifications).
@@ -42,8 +43,12 @@ async function build(tx: Tx, ctx: SessionContext): Promise<QueueItem[]> {
     for (const w of wos.filter((x) => x.status === 'draft' && (x.returnedNote || x.createdBy === ctx.membershipId)))
       items.push({ id: `pd:${w.id}`, title: w.returnedNote ? `${w.number} sent back: change the plan` : `Finish planning ${w.number}`, detail: w.returnedNote ?? w.title, href: woHref(w.id), urgent: !!w.returnedNote });
   }
-  if (acts('manager')) {
-    for (const w of wos.filter((x) => x.status === 'pending_release')) items.push({ id: `pr:${w.id}`, title: `Release ${w.number}`, detail: `${w.title} · ${w.qty} ${w.unit}${w.due ? ` · due ${w.due}` : ''}`, href: woHref(w.id), urgent: urgent(w) });
+  // Release: whoever's box it is (the production manager by default).
+  const pending = wos.filter((x) => x.status === 'pending_release');
+  if (pending.length) {
+    const approvers = releaseApproversOf(await loadConfig(tx, ctx.companyId));
+    const steps = await stepsOf(tx, 'work_order_release', pending.map((w) => w.id));
+    for (const w of pending.filter((x) => acts((turnOf(approvers, steps.get(x.id) ?? 0) ?? 'manager') as ProdRole))) items.push({ id: `pr:${w.id}`, title: `Release ${w.number}`, detail: `${w.title} · ${w.qty} ${w.unit}${w.due ? ` · due ${w.due}` : ''}`, href: woHref(w.id), urgent: urgent(w) });
   }
   if (acts('supervisor')) {
     for (const w of wos.filter((x) => x.status === 'released' || x.status === 'in_progress')) {

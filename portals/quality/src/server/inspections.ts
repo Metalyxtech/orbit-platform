@@ -4,8 +4,9 @@ import type { ActionContext, SessionContext } from '@orbit/core';
 import { applyQualityDecision, requestInspection, type QcSource as CoreSource } from '@orbit/core/quality';
 import { companyPortals, prodReceipts, qcEvents, qcInspections, type Tx } from '@orbit/db';
 import { processThread } from '@orbit/core/holds';
-import { QC_STATUS, SOURCE_IDS, SOURCE_NEEDS, type Finding, type QcSource, type QcStatus } from '../config';
-import { hasRole, lockInspection, logEvent, myRole, peopleById, requireRole } from './shared';
+import { resetSteps, signStep, stepOf, turnOf } from '@orbit/core/role-steps';
+import { finalApproversOf, QC_STATUS, roleLabel, SOURCE_IDS, SOURCE_NEEDS, type Finding, type QcRole, type QcSource, type QcStatus } from '../config';
+import { hasRole, loadConfig, lockInspection, logEvent, myRole, peopleById, requireRole } from './shared';
 import { hiddenIds } from './scope';
 
 // Inspections: the QC engineer inspects (checklist, readings, remarks, pass or fail with an NCR)
@@ -33,24 +34,42 @@ export async function submitReport(tx: Tx, ctx: ActionContext, raw: z.input<type
     .update(qcInspections)
     .set({ status: 'submitted', result: pass ? 'pass' : 'fail', findings, remarks: v.remarks || null, ncr: pass ? null : v.ncr!, inspectorId: ctx.membershipId, inspectedAt: new Date(), returnNote: null, updatedAt: new Date() })
     .where(eq(qcInspections.id, r.id));
-  await logEvent(tx, ctx, r.id, `Inspected: ${pass ? 'PASS' : 'FAIL'}${pass ? '' : ` (NCR: ${v.ncr})`}. Sent to the QC manager for final approval.`, pass ? 'quality.report.pass' : 'quality.report.fail');
+  await resetSteps(tx, ctx.companyId, FINAL, r.id);
+  const first = finalApproversOf(await loadConfig(tx, ctx.companyId))[0];
+  await logEvent(tx, ctx, r.id, `Inspected: ${pass ? 'PASS' : 'FAIL'}${pass ? '' : ` (NCR: ${v.ncr})`}. Sent to the ${roleLabel(first)} for final approval.`, pass ? 'quality.report.pass' : 'quality.report.fail');
   return { result: pass ? ('pass' as const) : ('fail' as const) };
 }
 
+/** Final-approval boxes are counted per report (@orbit/core/role-steps). */
+const FINAL = 'qc_final';
+
+/** Whose turn it is for final approval of a submitted report. */
+export async function finalTurn(tx: Tx, companyId: string, id: string): Promise<QcRole> {
+  return (turnOf(finalApproversOf(await loadConfig(tx, companyId)), await stepOf(tx, FINAL, id)) ?? 'manager') as QcRole;
+}
+
 /**
- * The QC manager approves the report (final: the source portal gets the result) or sends it back
+ * The final approvers (the QC manager by default) sign in order; the last one approves the report (final: the source portal gets the result) or sends it back
  * to the QC engineer with a note.
  */
 export async function decide(tx: Tx, ctx: ActionContext, raw: { id: string; approve: boolean; note?: string }) {
   const v = z.object({ id: z.uuid(), approve: z.boolean(), note: z.string().trim().max(2000).optional() }).parse(raw);
-  requireRole(await myRole(tx, ctx), 'manager');
   const r = await lockInspection(tx, ctx, v.id);
   if (r.status !== 'submitted') throw new Error('This report is not waiting for final approval');
+  const approvers = finalApproversOf(await loadConfig(tx, ctx.companyId));
+  const turn = (turnOf(approvers, await stepOf(tx, FINAL, r.id)) ?? 'manager') as QcRole;
+  requireRole(await myRole(tx, ctx), turn);
   if (!v.approve) {
     if (!v.note) throw new Error('Say what the QC engineer should check again');
+    await resetSteps(tx, ctx.companyId, FINAL, r.id);
     await tx.update(qcInspections).set({ status: 'pending', returnNote: v.note, updatedAt: new Date() }).where(eq(qcInspections.id, r.id));
     await logEvent(tx, ctx, r.id, `Sent back to the QC engineer: ${v.note}`, 'quality.report.return');
     return { status: 'pending' as const };
+  }
+  const next = await signStep(tx, ctx, FINAL, r.id, approvers);
+  if (next) {
+    await logEvent(tx, ctx, r.id, `Approved by the ${roleLabel(turn)}; now with the ${roleLabel(next)} for final approval${v.note ? `. ${v.note}` : ''}`, 'quality.report.approve');
+    return { status: 'submitted' as const };
   }
   await tx.update(qcInspections).set({ status: 'approved', approverId: ctx.membershipId, approvedAt: new Date(), approverNote: v.note || null, updatedAt: new Date() }).where(eq(qcInspections.id, r.id));
   await logEvent(tx, ctx, r.id, `Final approval: ${r.result === 'pass' ? 'PASS' : 'FAIL'}${v.note ? `. ${v.note}` : ''}`, 'quality.report.approve');
@@ -111,6 +130,9 @@ export async function inspectionDetail(tx: Tx, ctx: SessionContext, id: string) 
   const name = (x: string | null) => (x ? (people.get(x) ?? '') : '');
   const status = r.status as QcStatus;
   const control = await processThread(tx, ctx, 'qc_inspection', r.id);
+  const turn = status === 'submitted' ? await finalTurn(tx, ctx.companyId, r.id) : null;
+  const finals = finalApproversOf(await loadConfig(tx, ctx.companyId));
+  const after = turn ? finals[Math.min(await stepOf(tx, FINAL, r.id), finals.length - 1) + 1] : undefined;
   return {
     control,
     me,
@@ -134,8 +156,12 @@ export async function inspectionDetail(tx: Tx, ctx: SessionContext, id: string) 
     events: events.map((e) => ({ id: e.id, text: e.text, by: name(e.byId), at: e.createdAt.toISOString() })),
     can: {
       inspect: status === 'pending' && hasRole(me, 'inspector'),
-      approve: status === 'submitted' && hasRole(me, 'manager'),
+      approve: !!turn && hasRole(me, turn),
     },
+    /** Whose turn it is for final approval (submitted only). */
+    turn: turn ? roleLabel(turn) : null,
+    /** Who approves after the current box (null = the current box gives final approval). */
+    next: after ? roleLabel(after) : null,
   };
 }
 export type QcDetail = NonNullable<Awaited<ReturnType<typeof inspectionDetail>>>;

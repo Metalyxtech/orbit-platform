@@ -2158,3 +2158,4 @@ tr.o-ch-dirty td { background: #fffbeb; }
   .o-lk-select { min-width: 0; max-width: none; width: 100%; }
   .o-lk-step.edit > span { flex: 1; }
 }
+.o-rt-title { margin: 6px 0 0; font-size: 15px; }

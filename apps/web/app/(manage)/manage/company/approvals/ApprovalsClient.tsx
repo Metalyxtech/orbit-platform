@@ -5,11 +5,12 @@ import { useState } from 'react';
 import { Button, EmptyState, Icon, type IconName, useToast } from '@orbit/ui';
 import type { ApprovalFlow } from '@orbit/core/portals';
 import type { ApprovalPortal } from '@/company-admin/approvals';
-import type { StepWho } from '@/company-admin/approval-people';
+import type { Approver, StepWho } from '@/company-admin/approval-people';
 import { setLeaveRouteAction, setTimesheetWorkflowAction } from './actions';
 import { FlowDiagram } from './FlowDiagram';
+import { SimpleFlowBuilder } from './SimpleFlowBuilder';
 
-type TsChoice = { currentId: string; options: { id: string; name: string; description: string | null; steps: string[]; custom: boolean }[] } | null;
+type TsChoice = { currentId: string; simple: string[] | null; options: { id: string; name: string; description: string | null; steps: string[]; custom: boolean }[] } | null;
 type HrChoice = { route: string; routes: { id: string; name: string; steps: string[]; detail: string }[] } | null;
 
 const ICON: Record<string, IconName> = { timesheet: 'calendar', procurement: 'cart', sales: 'trend', production: 'wrench', quality: 'badge', hr: 'team' };
@@ -135,12 +136,14 @@ export function ApprovalsClient({
   hr,
   noSupervisor,
   who,
+  people,
 }: {
   portals: ApprovalPortal[];
   timesheet: TsChoice;
   hr: HrChoice;
   noSupervisor: number;
   who: Record<string, StepWho[]>;
+  people: Approver[];
 }) {
   const routes = portals.reduce((n, p) => n + p.flows.length, 0);
   const steps = portals.reduce((n, p) => n + p.flows.filter((f) => f.steps.length).length, 0);
@@ -154,7 +157,8 @@ export function ApprovalsClient({
           <div>
             <h1>Approval workflows</h1>
             <p className="muted" style={{ margin: '4px 0 0' }}>
-              Read each row left to right: who starts it, who checks it next, and when it is done. Names are the people doing each step today. Changes apply to new requests; anything already waiting keeps its route.
+              Read each row left to right: who starts it, who checks it next, and when it is done. Names are the people doing each step today. Changes apply to new requests; anything already waiting
+              keeps its route.
             </p>
           </div>
         </div>
@@ -210,9 +214,10 @@ export function ApprovalsClient({
                 <FlowRow key={f.id} f={f} who={who[f.id]} />
               ))}
             </div>
+            {p.id === 'timesheet' && timesheet && <SimpleFlowBuilder people={people} current={timesheet.simple} />}
             {p.id === 'timesheet' && timesheet && (
               <Chooser
-                title="Change who approves timesheets"
+                title="Or pick a ready-made flow"
                 items={timesheet.options}
                 current={timesheet.currentId}
                 detail={(o) => o.description}

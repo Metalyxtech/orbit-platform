@@ -9,7 +9,7 @@ import type { PeopleData } from './people';
 /** `access` is false when choosing them also gives them that portal. */
 export type Person = { id: string; name: string; access: boolean };
 /** Who does one step. `pick` is set when nobody does it yet and the admin can choose someone. */
-export type StepWho = { names: string[]; more: number; hint?: string; pick?: { portal: string; role: string; roleName: string; candidates: Person[] } };
+export type StepWho = { names: string[]; more: number; hint?: string; link?: { href: string; label: string }; pick?: { portal: string; role: string; roleName: string; candidates: Person[] } };
 
 const SHOW = 3;
 
@@ -32,12 +32,12 @@ export async function resolveApprovers(tx: Tx, companyId: string, data: PeopleDa
   const named = (list: string[]) => list.map((id) => byId.get(id)?.name).filter((n): n is string => !!n);
   const roleName = (portal: string, role: string) => data.portals.find((p) => p.id === portal)?.roles?.find((r) => r.id === role)?.label ?? role;
 
-  const one = (ref: ApproverRef): { names: string[]; hint?: string } => {
+  const one = (ref: ApproverRef): { names: string[]; hint?: string; link?: StepWho['link'] } => {
     switch (ref.kind) {
       case 'supervisor':
-        return { names: named(bosses), hint: 'Each worker’s own boss' };
+        return { names: named(bosses), hint: 'Each worker’s own boss', link: { href: '/timesheet/admin/users', label: 'Set each worker’s boss' } };
       case 'project_managers':
-        return { names: named(pms), hint: 'The manager of that project' };
+        return { names: named(pms), hint: 'The manager of that project', link: { href: '/timesheet/admin/projects', label: 'Set project managers' } };
       case 'company_role':
         return { names: active.filter((p) => p.role === ref.role).map((p) => p.name) };
       case 'portal_role':
@@ -55,7 +55,8 @@ export async function resolveApprovers(tx: Tx, companyId: string, data: PeopleDa
     const parts = refs.map(one);
     const all = [...new Set(parts.flatMap((p) => p.names))];
     const hint = parts.find((p) => p.hint)?.hint;
-    const out: StepWho = { names: all.slice(0, SHOW), more: Math.max(0, all.length - SHOW), hint };
+    const link = parts.find((p) => p.link)?.link;
+    const out: StepWho = { names: all.slice(0, SHOW), more: Math.max(0, all.length - SHOW), hint, ...(link ? { link } : {}) };
     const fix = refs.find((r): r is Extract<ApproverRef, { kind: 'portal_role' }> => r.kind === 'portal_role');
     if (!all.length && fix && fix.role !== 'admin') {
       const candidates = active
@@ -68,4 +69,12 @@ export async function resolveApprovers(tx: Tx, companyId: string, data: PeopleDa
   };
 
   return Object.fromEntries(flows.map((f) => [f.id, (f.who ?? []).map(step)])) as Record<string, StepWho[]>;
+}
+
+/** Someone who can be chosen to check a step, grouped by what they do. */
+export type Approver = { id: string; name: string; role: string; title: string | null };
+
+/** Everyone active, for the "who checks" dropdowns. */
+export function approverList(data: PeopleData): Approver[] {
+  return data.people.filter((p) => p.status === 'active').map((p) => ({ id: p.membershipId, name: p.name, role: p.role, title: p.title }));
 }

@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { ActionContext, SessionContext } from '@orbit/core';
-import type { ApproverRef } from '@orbit/core/portals';
+import type { ApprovalFlow, ApproverRef } from '@orbit/core/portals';
 import { companyPortalOn } from '@orbit/core/plan-portals';
 import { isNoLogin } from '@orbit/core/no-login';
 import { memberships, type Tx } from '@orbit/db';
@@ -17,6 +17,26 @@ import { peopleAndPortals } from './people';
 //  - Every other portal approves by role: who holds the approving roles there.
 
 const APPROVER_ROLES = ['supervisor', 'project_manager', 'management', 'company_admin'];
+
+// Work that moves from one portal to the next carries on into the next portal's approvals. The app
+// knows which portals hand over to which (see quality-bridge.ts); each portal describes its own steps.
+const LINKED: { id: string; name: string; start: string; end: string; flows: string[] }[] = [
+  {
+    id: 'material',
+    name: 'Material for production',
+    start: 'Shop-floor supervisor asks for material on a work order',
+    end: 'Goods reach the production store and go to the work order',
+    flows: ['production.mr', 'procurement.pr', 'procurement.po', 'quality.inspection'],
+  },
+  {
+    id: 'order',
+    name: 'Customer order to dispatch',
+    start: 'Sales executive prepares the quotation',
+    end: 'Dispatched to the customer',
+    flows: ['sales.quote', 'sales.order', 'production.release', 'production.final_qc'],
+  },
+];
+export type LinkedStep = { portal: string; portalName: string; flow: string; label: string; names: string[]; roleTab: string | null };
 
 function requireAdmin(ctx: Pick<SessionContext, 'role'>) {
   if (ctx.role !== 'company_admin') throw new Error('Only a company admin can change approval workflows');
@@ -47,6 +67,7 @@ export async function approvalSetup(tx: Tx, ctx: SessionContext) {
     defaultRole: string | null;
     candidates: { id: string; name: string; on: boolean }[];
   }[] = [];
+  const flowById = new Map<string, { portal: string; portalName: string; flow: ApprovalFlow }>();
   for (const portal of data.portals.filter((p) => p.roles && p.id !== 'hr')) {
     const mod = portalModules[portal.id];
     const flows = mod.approvalFlows ? await tx.transaction((sp) => mod.approvalFlows!(sp, ctx.companyId)).catch(() => []) : [];
@@ -64,8 +85,25 @@ export async function approvalSetup(tx: Tx, ctx: SessionContext) {
       defaultRole: portal.roles!.find((r) => !ids.includes(r.id) && r.id !== 'admin' && r.id !== 'gm')?.id ?? null,
       candidates: active.filter((p) => p.role !== 'company_admin').map((p) => ({ id: p.membershipId, name: p.name, on: p.access[portal.id] === 'on' })),
     });
+    for (const f of flows) flowById.set(f.id, { portal: portal.id, portalName: portal.name, flow: f });
   }
-  return { people, chains: chains.chains, conditional: chains.conditional, approvers, roleNames: data.roleNames, timesheet: ts, leave, roleBased };
+
+  // Linked flows: each step with the people who hold the role, across portals that are switched on.
+  const holders = (ref: ApproverRef) => (ref.kind === 'portal_role' ? active.filter((p) => p.access[ref.portal] === 'on' && p.portalRole[ref.portal] === ref.role).map((p) => p.name) : []);
+  const linked = LINKED.map((l) => {
+    const parts = l.flows.flatMap((id) => {
+      const f = flowById.get(id);
+      if (!f) return [];
+      const steps: LinkedStep[] = f.flow.steps.map((label, i) => {
+        const refs = f.flow.who?.[i] ?? [];
+        const tab = refs.find((r) => r.kind === 'portal_role');
+        return { portal: f.portal, portalName: f.portalName, flow: f.flow.name, label, names: refs.flatMap(holders), roleTab: tab && tab.kind === 'portal_role' ? tab.portal : null };
+      });
+      return [{ portal: f.portal, portalName: f.portalName, flow: f.flow.name, steps, off: steps.length === 0 ? (f.flow.note ?? 'Switched off') : null }];
+    });
+    return { id: l.id, name: l.name, start: l.start, end: l.end, parts };
+  }).filter((l) => new Set(l.parts.map((p) => p.portal)).size > 1);
+  return { people, chains: chains.chains, conditional: chains.conditional, approvers, roleNames: data.roleNames, timesheet: ts, leave, roleBased, linked };
 }
 export type ApprovalSetup = Awaited<ReturnType<typeof approvalSetup>>;
 

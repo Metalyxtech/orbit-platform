@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { EmptyState, Icon, type IconName } from '@orbit/ui';
 import type { ApprovalSetup } from '@/company-admin/approval-chains';
 import { ChainsTab } from './ChainsTab';
+import { LinkedTab } from './LinkedTab';
 import { RoleTab } from './RoleTab';
 
 // Company admin > Approval workflows: who approves whom, simply.
@@ -15,6 +16,8 @@ const ICON: Record<string, IconName> = { procurement: 'cart', sales: 'trend', pr
 export function ApprovalsClient({ setup }: { setup: ApprovalSetup }) {
   const tabs = [
     ...(setup.timesheet ? [{ id: 'people', label: 'Timesheet and leave', icon: 'calendar' as IconName }] : []),
+    ...(setup.timesheet && setup.people.some((p) => p.crew) ? [{ id: 'crew', label: 'Crew', icon: 'team' as IconName }] : []),
+    ...(setup.linked.length ? [{ id: 'linked', label: 'Across portals', icon: 'right' as IconName }] : []),
     ...setup.roleBased.map((p) => ({ id: p.id, label: p.name, icon: ICON[p.id] ?? ('grid' as IconName) })),
   ];
   const [tab, setTab] = useState(tabs[0]?.id ?? '');
@@ -47,7 +50,9 @@ export function ApprovalsClient({ setup }: { setup: ApprovalSetup }) {
                 </button>
               ))}
             </nav>
-            {tab === 'people' && <ChainsTab setup={setup} />}
+            {tab === 'people' && <ChainsTab key="people" setup={setup} />}
+            {tab === 'crew' && <ChainsTab key="crew" setup={setup} crew />}
+            {tab === 'linked' && <LinkedTab setup={setup} open={setTab} />}
             {portal && <RoleTab key={portal.id} portal={portal} />}
           </>
         )}

@@ -24,6 +24,8 @@ import {
   workflowDefinitions,
   type Tx,
 } from '@orbit/db';
+import { companyPortalOn } from '@orbit/core/plan-portals';
+import { projectsFromSalesOrders, salesOrdersWithoutProject } from '@orbit/core/sales-projects';
 import { addDays, weekNumber, weekStartFor } from '../calc';
 import { timesheetManifest } from '../manifest';
 import type { WorkflowDefinition } from '@orbit/core/workflow';
@@ -130,6 +132,20 @@ export async function listProjects(tx: Tx, ctx: SessionContext) {
   });
 }
 
+/** Won sales orders with no project yet; null when the company does not use Sales. */
+export async function salesOrdersToAdd(tx: Tx, ctx: SessionContext) {
+  assertRole(ctx, 'company_admin');
+  if (!(await companyPortalOn(tx, ctx.companyId, 'sales'))) return null;
+  return salesOrdersWithoutProject(tx, ctx.companyId);
+}
+
+/** Adds a project (with starting cost codes) for every won sales order that has none. */
+export async function addSalesOrderProjects(tx: Tx, ctx: ActionContext) {
+  assertRole(ctx, 'company_admin');
+  if (!(await companyPortalOn(tx, ctx.companyId, 'sales'))) throw new Error('Sales is not in your plan');
+  return { added: await projectsFromSalesOrders(tx, ctx) };
+}
+
 /** People who can manage a project: active project managers and company admins. */
 export async function listManagers(tx: Tx, ctx: SessionContext) {
   assertRole(ctx, 'company_admin');
@@ -224,6 +240,30 @@ export async function saveCostCode(tx: Tx, ctx: ActionContext, raw: z.input<type
     requestId: ctx.requestId,
   });
   return { id: row.id };
+}
+
+/**
+ * The Add project / Edit project form: the project and its cost codes saved together (all or
+ * nothing). Codes with an id are edited, the rest added; codes left out are not touched.
+ */
+export async function saveProjectWithCodes(
+  tx: Tx,
+  ctx: ActionContext,
+  input: { project: z.input<typeof projectInput>; codes: { id?: string; code: string; name: string }[] },
+) {
+  assertRole(ctx, 'company_admin');
+  const codes = input.codes.map((c) => ({ ...c, code: c.code.trim(), name: c.name.trim() })).filter((c) => c.id || c.code || c.name);
+  const half = codes.find((c) => !c.code || c.name.length < 2);
+  if (half) throw new Error(half.code ? `Give cost code ${half.code} a description` : `Give "${half.name}" a cost code`);
+  const seen = new Set<string>();
+  for (const c of codes) {
+    const k = c.code.toLowerCase();
+    if (seen.has(k)) throw new Error(`Cost code ${c.code} is listed twice`);
+    seen.add(k);
+  }
+  const { id } = await saveProject(tx, ctx, input.project);
+  for (const c of codes) await saveCostCode(tx, ctx, { id: c.id, projectId: id, code: c.code, name: c.name });
+  return { id, codes: codes.length };
 }
 
 const customKey = (companyId: string) => `timesheet.custom.${companyId}`;

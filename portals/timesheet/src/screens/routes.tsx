@@ -23,7 +23,7 @@ const MyWeek: Screen = async ({ searchParams }) => {
     ctx,
   }));
   const key = `${formId}:${view.weekStart}:${view.timesheet.status}:${view.timesheet.revision}:${view.rows.length}`;
-  return <MyWeekClient key={key} view={view} formId={formId} draftKey={`orbit-ts:${ctx.membershipId}:${view.weekStart}`} />;
+  return <MyWeekClient key={key} view={view} formId={formId} admin={ctx.role === 'company_admin'} draftKey={`orbit-ts:${ctx.membershipId}:${view.weekStart}`} />;
 };
 
 const History: Screen = async ({ searchParams }) => {
@@ -434,8 +434,8 @@ const Users: Screen = async () => {
 };
 
 const Projects: Screen = async () => {
-  const data = await query(async (tx, ctx) => ({ projects: await admin.listProjects(tx, ctx), managers: await admin.listManagers(tx, ctx) }));
-  return <ProjectsClient projects={data.projects} managers={data.managers} />;
+  const data = await query(async (tx, ctx) => ({ projects: await admin.listProjects(tx, ctx), managers: await admin.listManagers(tx, ctx), fromSales: await admin.salesOrdersToAdd(tx, ctx) }));
+  return <ProjectsClient projects={data.projects} managers={data.managers} fromSales={data.fromSales} />;
 };
 
 const Workflow: Screen = async () => {

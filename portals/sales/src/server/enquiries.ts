@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { processThread } from '@orbit/core/holds';
+import { projectFromSalesOrder } from '@orbit/core/sales-projects';
 import type { ActionContext, SessionContext } from '@orbit/core';
 import { salesCustomers, salesEnquiries, salesEvents, salesLines, salesOrders, type Tx } from '@orbit/db';
 import { inApproval, needsGm, fmtMoney, LOST_REASONS, OPEN_STAGES, quoteTotals, SOURCES, stageLabel, suggestedRate, unitCost, type QuoteStatus, type Stage } from '../config';
@@ -370,6 +371,8 @@ export async function markWon(tx: Tx, ctx: ActionContext, raw: { id: string; adv
   const number = await nextNumber(tx, ctx.companyId, 'so');
   const advance = Math.max(0, Math.min(100, Math.round(raw.advancePct ?? q.cfg.defaultAdvance)));
   await tx.insert(salesOrders).values({ companyId: ctx.companyId, number, enquiryId: r.id, customerId: r.customerId, title: r.title, value: Math.round(q.t.net * 100) / 100, advancePct: advance, ownerId: r.ownerId });
+  // The order is also the project Timesheet and Purchase book to (same number and title).
+  await projectFromSalesOrder(tx, ctx, { number, title: r.title });
   await tx.update(salesEnquiries).set({ stage: 'won', probability: 100, followUp: null, updatedAt: new Date() }).where(eq(salesEnquiries.id, r.id));
   await logEvent(tx, ctx, r.id, `Won: sales order ${number} for ${fmtMoney(q.cfg.currency, q.t.net)} (before GST)`, 'sales.enquiry.won');
   return { order: number };

@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import { ApprovalRoute, Button, ConfirmDialog, StatusChip, TopBar } from '@orbit/ui';
 import { addDays } from '../../calc';
 import type { TsKey } from '../../i18n';
@@ -9,6 +9,9 @@ import type { SaveState, WeekEditor } from './useWeekEditor';
 
 const SAVED: Record<SaveState, TsKey | null> = { idle: null, saving: 'saving', saved: 'saved', offline: 'offline', error: 'serverError' };
 const STATUS_KEY: Record<string, TsKey> = { draft: 'statusDraft', in_approval: 'statusInApproval', returned: 'statusReturned', locked: 'statusLocked' };
+
+/** A notice My week shows at the top of the page, whichever form the person uses (e.g. no projects yet). */
+export const WeekNotice = createContext<ReactNode>(null);
 
 /**
  * The part of My week every form shares: week switcher, banners, totals, who will approve,
@@ -22,6 +25,7 @@ export function WeekFrame({ e, actions, children }: { e: WeekEditor; actions?: R
   const savedText = (s: SaveState) => (SAVED[s] ? t(SAVED[s]!) : '');
   const weekLabel = t('week', { n: view.weekNumber });
   const status = view.timesheet.status;
+  const notice = useContext(WeekNotice);
   return (
     <>
       <TopBar crumbs={[t('timesheet'), t('myWeek')]}>
@@ -40,6 +44,7 @@ export function WeekFrame({ e, actions, children }: { e: WeekEditor; actions?: R
       </TopBar>
 
       <div className="o-page">
+        {notice}
         {status === 'returned' && view.timesheet.returnComment && (
           <div className="o-banner">{t('returnedBanner', { by: view.timesheet.returnedBy ?? '-', comment: view.timesheet.returnComment })}</div>
         )}

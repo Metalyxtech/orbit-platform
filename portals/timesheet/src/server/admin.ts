@@ -242,6 +242,30 @@ export async function saveCostCode(tx: Tx, ctx: ActionContext, raw: z.input<type
   return { id: row.id };
 }
 
+/**
+ * The Add project / Edit project form: the project and its cost codes saved together (all or
+ * nothing). Codes with an id are edited, the rest added; codes left out are not touched.
+ */
+export async function saveProjectWithCodes(
+  tx: Tx,
+  ctx: ActionContext,
+  input: { project: z.input<typeof projectInput>; codes: { id?: string; code: string; name: string }[] },
+) {
+  assertRole(ctx, 'company_admin');
+  const codes = input.codes.map((c) => ({ ...c, code: c.code.trim(), name: c.name.trim() })).filter((c) => c.id || c.code || c.name);
+  const half = codes.find((c) => !c.code || c.name.length < 2);
+  if (half) throw new Error(half.code ? `Give cost code ${half.code} a description` : `Give "${half.name}" a cost code`);
+  const seen = new Set<string>();
+  for (const c of codes) {
+    const k = c.code.toLowerCase();
+    if (seen.has(k)) throw new Error(`Cost code ${c.code} is listed twice`);
+    seen.add(k);
+  }
+  const { id } = await saveProject(tx, ctx, input.project);
+  for (const c of codes) await saveCostCode(tx, ctx, { id: c.id, projectId: id, code: c.code, name: c.name });
+  return { id, codes: codes.length };
+}
+
 const customKey = (companyId: string) => `timesheet.custom.${companyId}`;
 
 const cellInput = z

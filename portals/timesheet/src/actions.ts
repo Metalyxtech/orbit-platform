@@ -59,6 +59,9 @@ export async function saveProjectAction(input: Parameters<typeof admin.saveProje
 export async function addSalesOrderProjectsAction() {
   return runPortalAction(PORTAL, (tx, ctx) => admin.addSalesOrderProjects(tx, ctx));
 }
+export async function saveProjectWithCodesAction(input: Parameters<typeof admin.saveProjectWithCodes>[2]) {
+  return runPortalAction(PORTAL, (tx, ctx) => admin.saveProjectWithCodes(tx, ctx, input));
+}
 export async function saveCostCodeAction(input: Parameters<typeof admin.saveCostCode>[2]) {
   return runPortalAction(PORTAL, (tx, ctx) => admin.saveCostCode(tx, ctx, input));
 }

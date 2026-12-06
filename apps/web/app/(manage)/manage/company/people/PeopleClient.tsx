@@ -2,8 +2,9 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { Button, Chip, useConfirm, useToast } from '@orbit/ui';
+import { Button, Chip, Icon, useConfirm, useToast } from '@orbit/ui';
 import type { PeopleData } from '@/company-admin/people';
+import { PlanLockDialog } from '@/billing/PlanLock';
 import { RemoveMemberButton } from '@/company-admin/RemoveMemberButton';
 import { addPersonAction, changePersonPortalAction, removePersonAction, setPersonPortalRoleAction } from '../actions';
 import { shownEmail } from '@orbit/core/no-login';
@@ -21,6 +22,9 @@ export function PeopleClient({ data, me, seats }: { data: PeopleData; me: string
   const [adding, setAdding] = useState(false);
   const { confirm, dialog } = useConfirm();
   const [q, setQ] = useState('');
+  // A portal switched on but outside the paid plan: its column shows locked, with "needs a subscription".
+  const [lock, setLock] = useState<string | null>(null);
+  const openNames = data.portals.map((p) => p.name);
   const name = (p: string) => data.portals.find((x) => x.id === p)?.name ?? p;
   const rows = data.people.filter((p) => !q || `${p.name} ${p.email} ${p.title ?? ''}`.toLowerCase().includes(q.toLowerCase()));
 
@@ -82,7 +86,7 @@ export function PeopleClient({ data, me, seats }: { data: PeopleData; me: string
           <Link href="/manage/company/billing">{seats.used >= seats.total ? 'Buy more seats' : 'Seats and billing'}</Link>
         </div>
       )}
-      {adding && <AddPerson portals={data.portals} roleNames={data.roleNames} onDone={() => setAdding(false)} />}
+      {adding && <AddPerson portals={data.portals} locked={data.locked} onLocked={setLock} roleNames={data.roleNames} onDone={() => setAdding(false)} />}
       <div className="o-row">
         <input className="o-input" style={{ maxWidth: 320 }} placeholder="Search name or email" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search people" />
         <span className="faint" style={{ fontSize: 12 }}>
@@ -98,6 +102,11 @@ export function PeopleClient({ data, me, seats }: { data: PeopleData; me: string
                 <th>Company role</th>
                 {data.portals.map((p) => (
                   <th key={p.id}>{p.name}</th>
+                ))}
+                {data.locked.map((p) => (
+                  <th key={p.id} className="o-locked">
+                    <Icon name="lock" size={12} /> {p.name}
+                  </th>
                 ))}
               </tr>
             </thead>
@@ -154,6 +163,13 @@ export function PeopleClient({ data, me, seats }: { data: PeopleData; me: string
                       </td>
                     );
                   })}
+                  {data.locked.map((portal) => (
+                    <td key={portal.id} className="o-locked">
+                      <button type="button" className="o-btn small" onClick={() => setLock(portal.name)} aria-label={`${portal.name} for ${p.name}: needs a subscription`}>
+                        <Icon name="lock" size={12} /> Needs subscription
+                      </button>
+                    </td>
+                  ))}
                 </tr>
               ))}
             </tbody>
@@ -161,11 +177,24 @@ export function PeopleClient({ data, me, seats }: { data: PeopleData; me: string
         </div>
       </div>
       {dialog}
+      <PlanLockDialog portal={lock} planPortals={openNames} admin onClose={() => setLock(null)} />
     </div>
   );
 }
 
-function AddPerson({ portals, roleNames, onDone }: { portals: PeopleData['portals']; roleNames: Record<string, string>; onDone: () => void }) {
+function AddPerson({
+  portals,
+  locked,
+  onLocked,
+  roleNames,
+  onDone,
+}: {
+  portals: PeopleData['portals'];
+  locked: PeopleData['locked'];
+  onLocked: (name: string) => void;
+  roleNames: Record<string, string>;
+  onDone: () => void;
+}) {
   const router = useRouter();
   const toast = useToast();
   const [v, setV] = useState({ name: '', email: '', role: 'employee', title: '' });
@@ -239,6 +268,16 @@ function AddPerson({ portals, roleNames, onDone }: { portals: PeopleData['portal
             </div>
           ))
         )}
+        {!every &&
+          locked.map((p) => (
+            <label key={p.id} className="o-row o-locked" style={{ gap: 6, fontSize: 13, cursor: 'pointer' }} onClick={(e) => (e.preventDefault(), onLocked(p.name))}>
+              <input type="checkbox" checked={false} readOnly aria-label={`${p.name}: needs a subscription`} />
+              {p.name}
+              <span className="o-locked-tag">
+                <Icon name="lock" size={11} /> Needs subscription
+              </span>
+            </label>
+          ))}
       </div>
       <div className="o-row" style={{ marginTop: 12, justifyContent: 'flex-end' }}>
         <Button onClick={onDone}>Cancel</Button>

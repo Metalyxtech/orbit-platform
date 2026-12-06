@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { getSession, query } from '@orbit/core/next';
 import { isManager, workspaceFor } from '@/management/workspaces';
-import { accessiblePortals } from '@/portal-access';
+import { accessiblePortals, lockedPortals } from '@/portal-access';
 import { portalModules } from '@/portals';
 import { PortalActivity } from '@/management/PortalActivity';
 import { PortalTabs } from '../../PortalTabs';
@@ -29,8 +29,8 @@ export default async function ManagePortal({
   const mod = workspaceFor(s.ctx).modules[portal];
   const portalMod = portalModules[portal];
   if (!portalMod) notFound();
-  const open = await query((tx, ctx) => accessiblePortals(tx, ctx));
-  if (!open.includes(portal)) redirect('/manage');
+  const { open, locked } = await query(async (tx, ctx) => ({ open: await accessiblePortals(tx, ctx), locked: await lockedPortals(tx, ctx.companyId) }));
+  if (!open.includes(portal)) redirect(locked.includes(portal) ? `/manage/locked?portal=${portal}` : '/manage');
 
   // Every portal has "Approvals and activity" (what waits for you there and what happened lately),
   // then the charts of its management module, when it has one.

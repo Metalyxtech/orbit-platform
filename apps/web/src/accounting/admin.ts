@@ -1,8 +1,9 @@
+import { companyPortalsByPlan } from '@orbit/core/plan-portals';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { accountingDocs, type AcctDocKind } from '@orbit/core/accounting';
 import { audit, type ActionContext, type SessionContext } from '@orbit/core';
-import { acctConnections, acctSync, companyPortals, type Tx } from '@orbit/db';
+import { acctConnections, acctSync, type Tx } from '@orbit/db';
 import { activeConnection, appKeys, connections, isOnline, PROVIDER_NAMES, saveTally, syncRows } from './store';
 import { TALLY_DEFAULTS, tallySettings } from './tally';
 import type { OnlineProvider, Provider } from './types';
@@ -24,9 +25,9 @@ export async function accountingPage(tx: Tx, ctx: SessionContext) {
   const [rows, active, portals] = await Promise.all([
     connections(tx, ctx.companyId),
     activeConnection(tx, ctx.companyId),
-    tx.select({ portal: companyPortals.portal }).from(companyPortals).where(and(eq(companyPortals.companyId, ctx.companyId), eq(companyPortals.enabled, true))),
+    companyPortalsByPlan(tx, ctx.companyId),
   ]);
-  const on = new Set(portals.map((p) => p.portal));
+  const on = new Set(portals.open);
   const kinds = KINDS.filter((k) => on.has(k.portal));
   const lists = await Promise.all(
     kinds.map(async (k) => {

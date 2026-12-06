@@ -6,7 +6,7 @@ import { NotificationCenter, SideFoot, WorkspaceMenu } from '@orbit/ui';
 import { BillingBanner } from '@/billing/BillingBanner';
 import { SubscriptionGate } from '@/billing/lock';
 import { unreadCount } from '@/messages';
-import { accessiblePortals } from '@/portal-access';
+import { accessiblePortals, lockedPortals } from '@/portal-access';
 import { portalRolesFor, queueCounts } from '@/portal-role';
 import { companyRoleName, readRoleNames } from '@/role-names';
 import { BRAND } from '@/portals';
@@ -38,6 +38,7 @@ export default async function ManageLayout({ children }: { children: ReactNode }
       roles: await portalRolesFor(tx, ctx, portals),
       projectDocs: await projectDocsOn(tx, ctx),
       held: canControl(ctx) ? await heldCount(tx, ctx.companyId) : 0,
+      locked: await lockedPortals(tx, ctx.companyId),
       roleNames: await readRoleNames(tx, ctx.companyId),
     };
   });

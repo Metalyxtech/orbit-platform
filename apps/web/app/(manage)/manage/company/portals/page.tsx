@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 export default async function CompanyPortals() {
   const s = await getSession();
   if (s.state !== 'ok' || s.ctx.role !== 'company_admin') redirect('/manage');
-  const portals = await query((tx, ctx) => companyPortalList(tx, ctx));
+  const { portals, planPortals } = await query((tx, ctx) => companyPortalList(tx, ctx));
   return (
     <>
       <header className="o-top">
@@ -23,7 +23,7 @@ export default async function CompanyPortals() {
             Add a portal for {s.ctx.companyName}. SteelConnect360 reviews the request and switches it on; then you give it to people in People and portals.
           </p>
         </div>
-        <PortalsClient portals={portals} />
+        <PortalsClient portals={portals} planPortals={planPortals} />
         <div className="o-panel" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
           <div>
             <h2 style={{ margin: 0 }}>Need a portal we don&apos;t offer?</h2>

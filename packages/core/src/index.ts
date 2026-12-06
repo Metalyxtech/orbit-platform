@@ -12,3 +12,4 @@ export * from './portal-roles';
 export * as workflow from './workflow';
 export * from './industry';
 export * from './no-login';
+export * from './plan-portals';

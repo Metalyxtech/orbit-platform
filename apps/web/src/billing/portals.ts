@@ -4,39 +4,46 @@ import { billingEvents, companyPortals, type Tx } from '@orbit/db';
 import { isCustomPortal } from '../portals';
 import { planNameFor, planOf, portalName } from './plans';
 
-// Fits the company's portals to the plan it just paid for.
-// A smaller plan (e.g. Timesheet only while Purchase is on) pauses the other portal; its data is kept.
-// A later plan that includes a paused portal switches it back on.
+// Fits the company's portals to the plan it just paid for. Portals outside the plan stay switched on
+// but locked (needs a subscription) by the plan rule in @orbit/core/plan-portals: their pages, their
+// options in other portals and people's access to them close until a plan includes them. Data is kept.
+// Earlier versions switched such portals off ("paused"); those are switched back on here, and the
+// plan rule locks the ones the new plan does not include.
 
 const PAUSED = 'plan.portals_paused';
 
-/** `membershipId` null: Razorpay's webhook finished the checkout, not a person. */
+/** Portals that billing switched off under the older rule (not ones SteelConnect360 switched off). */
+export async function billingPausedPortals(tx: Tx, companyId: string): Promise<string[]> {
+  const [last] = await tx
+    .select({ data: billingEvents.data })
+    .from(billingEvents)
+    .where(and(eq(billingEvents.companyId, companyId), eq(billingEvents.type, PAUSED)))
+    .orderBy(desc(billingEvents.createdAt))
+    .limit(1);
+  return (last?.data as { portals?: string[] } | null)?.portals ?? [];
+}
+
+/**
+ * `membershipId` null: Razorpay's webhook finished the checkout, not a person.
+ * Returns the portals the new plan leaves locked (`paused`, as the checkout message calls them) and
+ * the ones it opens again (`resumed`).
+ */
 export async function fitPortalsToPlan(tx: Tx, ctx: { companyId: string; membershipId: string | null; requestId?: string }, planId: string) {
   const plan = planOf(planId);
   if (!plan) return { paused: [] as string[], resumed: [] as string[] };
   const rows = await tx.select({ portal: companyPortals.portal, enabled: companyPortals.enabled }).from(companyPortals).where(eq(companyPortals.companyId, ctx.companyId));
-  // Custom portals belong to the custom deal, never to a standard plan: never paused here.
-  const paused = rows.filter((r) => r.enabled && !plan.portals.includes(r.portal) && !isCustomPortal(r.portal)).map((r) => r.portal);
-  // Portals billing paused before (not ones SteelConnect360 switched off) come back when the new plan includes them.
-  const earlier = await tx
-    .select({ data: billingEvents.data })
-    .from(billingEvents)
-    .where(and(eq(billingEvents.companyId, ctx.companyId), eq(billingEvents.type, PAUSED)))
-    .orderBy(desc(billingEvents.createdAt))
-    .limit(1);
-  const wasPaused = ((earlier[0]?.data as { portals?: string[] } | null)?.portals ?? []).filter((p) => !paused.includes(p));
-  const resumed = rows.filter((r) => !r.enabled && wasPaused.includes(r.portal) && plan.portals.includes(r.portal)).map((r) => r.portal);
-
-  if (paused.length) {
-    await tx.update(companyPortals).set({ enabled: false }).where(and(eq(companyPortals.companyId, ctx.companyId), inArray(companyPortals.portal, paused)));
+  const wasPaused = await billingPausedPortals(tx, ctx.companyId);
+  const back = rows.filter((r) => !r.enabled && wasPaused.includes(r.portal)).map((r) => r.portal);
+  if (back.length) {
+    await tx.update(companyPortals).set({ enabled: true }).where(and(eq(companyPortals.companyId, ctx.companyId), inArray(companyPortals.portal, back)));
+    await tx.insert(billingEvents).values({ companyId: ctx.companyId, type: PAUSED, data: { portals: [], plan: planId } });
   }
-  if (resumed.length) {
-    await tx.update(companyPortals).set({ enabled: true }).where(and(eq(companyPortals.companyId, ctx.companyId), inArray(companyPortals.portal, resumed)));
-  }
+  const on = [...rows.filter((r) => r.enabled).map((r) => r.portal), ...back];
+  // Custom portals belong to the custom deal, never to a standard plan.
+  const paused = on.filter((p) => !plan.portals.includes(p) && !isCustomPortal(p));
+  const resumed = back.filter((p) => plan.portals.includes(p));
   if (paused.length || resumed.length) {
     const name = planNameFor(planId, await companyIndustry(tx, ctx.companyId)) ?? plan.name;
-    const still = wasPaused.filter((p) => !resumed.includes(p));
-    await tx.insert(billingEvents).values({ companyId: ctx.companyId, type: PAUSED, data: { portals: [...paused, ...still], plan: planId } });
     await audit(tx, {
       companyId: ctx.companyId,
       actorId: ctx.membershipId,
@@ -45,8 +52,8 @@ export async function fitPortalsToPlan(tx: Tx, ctx: { companyId: string; members
       entityId: ctx.companyId,
       data: {
         summary: [
-          ...(paused.length ? [`${paused.map(portalName).join(' and ')} paused: not in the ${name} plan`] : []),
-          ...(resumed.length ? [`${resumed.map(portalName).join(' and ')} switched back on with the ${name} plan`] : []),
+          ...(paused.length ? [`${paused.map(portalName).join(' and ')} locked: not in the ${name} plan (data kept)`] : []),
+          ...(resumed.length ? [`${resumed.map(portalName).join(' and ')} open again with the ${name} plan`] : []),
         ],
       },
       requestId: ctx.requestId,

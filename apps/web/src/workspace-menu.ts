@@ -19,6 +19,8 @@ export type WorkspaceCounts = {
   roles: Record<string, string | null>;
   projectDocs?: boolean;
   held?: number;
+  /** Portals switched on but outside the paid plan: listed for admins with a lock, opening the "needs a subscription" page. */
+  locked?: string[];
 };
 
 const PORTAL_ICON: Record<string, string> = { timesheet: 'calendar', procurement: 'cart', sales: 'trend', production: 'wrench', quality: 'badge', hr: 'team' };
@@ -52,6 +54,10 @@ export function workspaceModules(ctx: SessionContext, ws: Workspace, portals: st
         ctx.role === 'management' && { href: '/manage/company/history', label: tr('Change history') },
       ]),
       section(tr('Projects'), [control && { href: '/manage/teams', label: tr('Project teams') }, docs]),
+      section(
+        tr('Not in your plan'),
+        (control ? (c.locked ?? []) : []).filter((p) => portalModules[p]).map((p) => ({ href: `/manage/locked?portal=${p}`, label: portalModules[p].manifest.name, icon: 'lock' })),
+      ),
       section('Company admin', admin.filter((n) => n.group === 'Company').map((n) => ({ href: n.href, label: n.label }))),
     ].filter((s) => s.entries.length),
   };

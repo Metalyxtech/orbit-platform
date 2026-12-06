@@ -9,7 +9,7 @@ import { BillingBanner } from '@/billing/BillingBanner';
 import { SubscriptionGate } from '@/billing/lock';
 import { unreadCount } from '@/messages';
 import { isManager, workspaceFor } from '@/management/workspaces';
-import { accessiblePortals } from '@/portal-access';
+import { accessiblePortals, lockedPortals } from '@/portal-access';
 import { portalNavItems } from '@/portal-nav';
 import { portalRolesFor, queueCounts } from '@/portal-role';
 import { BRAND, portalModules } from '@/portals';
@@ -30,7 +30,7 @@ export default async function PortalLayout({ children, params }: { children: Rea
   if (!mod) notFound();
   await requireAgreement(await getSession());
 
-  const { ctx, enabled, waiting, unread, roles, docs, badges, myApprovals, held, roleNames } = await query(async (tx, ctx) => {
+  const { ctx, enabled, waiting, unread, roles, docs, badges, myApprovals, held, roleNames, locked } = await query(async (tx, ctx) => {
     const enabled = await accessiblePortals(tx, ctx);
     // Waiting counts for every portal: the sidebar's portal tiles show which one needs attention.
     const badges = await queueCounts(tx, ctx, enabled.filter((p) => portalModules[p]));
@@ -44,11 +44,13 @@ export default async function PortalLayout({ children, params }: { children: Rea
       docs: await projectDocsOn(tx, ctx),
       myApprovals: isManager(ctx) ? await approvals.countMine(tx, ctx) : 0,
       held: canControl(ctx) ? await heldCount(tx, ctx.companyId) : 0,
+      locked: await lockedPortals(tx, ctx.companyId),
       roleNames: await readRoleNames(tx, ctx.companyId),
     };
   });
   const portalRole = roles[portal];
-  if (!enabled.includes(portal)) redirect('/');
+  // A portal outside the paid plan gets the "needs a subscription" page; any other closed portal goes home.
+  if (!enabled.includes(portal)) redirect(locked.includes(portal) ? `/manage/locked?portal=${portal}` : '/');
   const session = await getSession();
   const companies = session.state === 'ok' ? session.companies : [];
 
@@ -61,7 +63,7 @@ export default async function PortalLayout({ children, params }: { children: Rea
   const tr = navLabel(language.lang);
   const shellNav = nav.filter((n) => n.section !== 'admin').map((n) => ({ ...n, label: tr(n.label), menu: n.menu ? tr(n.menu) : undefined }));
   // The same sidebar as the Management workspace: Home and portal tiles, the picked one's menu below.
-  const modules = workspaceModules(ctx, workspaceFor(ctx), enabled, { waiting: myApprovals, unread, badges, roles, projectDocs: docs, held }, tr);
+  const modules = workspaceModules(ctx, workspaceFor(ctx), enabled, { waiting: myApprovals, unread, badges, roles, projectDocs: docs, held, locked }, tr);
 
   return (
     <AppShell

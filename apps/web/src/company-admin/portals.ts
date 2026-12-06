@@ -2,6 +2,8 @@ import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { audit, companyIndustry, type ActionContext, type SessionContext } from '@orbit/core';
 import { companyPortals, type Tx } from '@orbit/db';
+import { subscribedPortals } from '@orbit/core/plan-portals';
+import { billingPausedPortals } from '../billing/portals';
 import { assertWithinPlan } from '../billing/state';
 import { INDUSTRY_PORTALS, PORTAL_DETAIL } from '../industry-portals';
 import { portalModules } from '../portals';
@@ -10,7 +12,8 @@ const requireAdmin = (ctx: SessionContext) => {
   if (ctx.role !== 'company_admin') throw new Error('Only the company admin can manage portals');
 };
 
-export type CompanyPortalState = 'on' | 'requested' | 'none';
+/** 'locked': switched on, but the paid plan does not include it (needs a subscription). */
+export type CompanyPortalState = 'on' | 'requested' | 'none' | 'locked';
 
 /** Every SteelConnect360 portal and where this company stands with it. */
 export async function companyPortalList(tx: Tx, ctx: SessionContext) {
@@ -20,8 +23,12 @@ export async function companyPortalList(tx: Tx, ctx: SessionContext) {
   // SteelConnect360 has switched it on).
   const industry = await companyIndustry(tx, ctx.companyId);
   const own = INDUSTRY_PORTALS[industry];
+  const plan = await subscribedPortals(tx, ctx.companyId);
+  // Portals billing switched off under the older rule are locked too, not "requested".
+  const paused = plan ? await billingPausedPortals(tx, ctx.companyId) : [];
+  const outside = (p: string) => plan !== null && !plan.includes(p) && !portalModules[p]?.manifest.custom;
   const shown = Object.values(portalModules).filter((m) => rows.some((r) => r.portal === m.manifest.id && r.enabled) || (!m.manifest.custom && own.includes(m.manifest.id)));
-  return shown.map((m) => {
+  const list = shown.map((m) => {
     const row = rows.find((r) => r.portal === m.manifest.id);
     return {
       id: m.manifest.id,
@@ -29,9 +36,12 @@ export async function companyPortalList(tx: Tx, ctx: SessionContext) {
       detail: PORTAL_DETAIL[industry][m.manifest.id] ?? null,
       roles: m.manifest.portalRoles?.map((r) => r.label) ?? [],
       pages: m.manifest.nav.filter((n) => n.section === 'main').map((n) => n.label),
-      state: (row ? (row.enabled ? 'on' : 'requested') : 'none') as CompanyPortalState,
+      /** The paid plan includes it (always during the free period). */
+      inPlan: !outside(m.manifest.id),
+      state: (row && outside(row.portal) && (row.enabled || paused.includes(row.portal)) ? 'locked' : row ? (row.enabled ? 'on' : 'requested') : 'none') as CompanyPortalState,
     };
   });
+  return { portals: list, planPortals: plan ? plan.filter((p) => portalModules[p]).map((p) => portalModules[p].manifest.name) : null };
 }
 
 const portalInput = z.object({ portal: z.string().refine((p) => !!portalModules[p] && !portalModules[p].manifest.custom, 'Unknown portal') });

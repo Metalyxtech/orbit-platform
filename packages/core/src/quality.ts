@@ -1,5 +1,6 @@
+import { companyPortalOn } from './plan-portals';
 import { and, count, eq, inArray, sql } from 'drizzle-orm';
-import { companyPortals, qcEvents, qcInspections, qcSettings, type Tx } from '@orbit/db';
+import { qcEvents, qcInspections, qcSettings, type Tx } from '@orbit/db';
 import type { ActionContext } from './session';
 
 // The contract between the Quality portal and the portals that need inspections.
@@ -43,11 +44,7 @@ export interface QualityDecision {
 
 /** True when the company has the Quality portal switched on: inspections then go to QC. */
 export async function qualityOn(tx: Tx, companyId: string) {
-  const [r] = await tx
-    .select({ enabled: companyPortals.enabled })
-    .from(companyPortals)
-    .where(and(eq(companyPortals.companyId, companyId), eq(companyPortals.portal, QUALITY_PORTAL)));
-  return r?.enabled === true;
+  return companyPortalOn(tx, companyId, QUALITY_PORTAL);
 }
 
 const OPEN = ['pending', 'submitted'];

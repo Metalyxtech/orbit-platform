@@ -1,5 +1,5 @@
-import { and, eq } from 'drizzle-orm';
-import { companyPortals, type Tx } from '@orbit/db';
+import { companyPortalOn } from './plan-portals';
+import type { Tx } from '@orbit/db';
 import type { ActionContext } from './session';
 
 // The contract between Production (which needs material) and Purchase (which buys it or issues it
@@ -59,11 +59,7 @@ export interface SupplyDelivery {
 
 /** True when the company uses the Purchase portal. */
 export async function purchaseOn(tx: Tx, companyId: string) {
-  const [r] = await tx
-    .select({ enabled: companyPortals.enabled })
-    .from(companyPortals)
-    .where(and(eq(companyPortals.companyId, companyId), eq(companyPortals.portal, PURCHASE_PORTAL)));
-  return r?.enabled === true;
+  return companyPortalOn(tx, companyId, PURCHASE_PORTAL);
 }
 
 type Raiser = (tx: Tx, ctx: ActionContext, req: SupplyRequest) => Promise<{ id: string; number: string }>;

@@ -1,6 +1,7 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { activateRequestedPortals, audit, legacyPortal, portalRoleFor, readMemberPortals, readPortalRoles, requestMemberPortals, setMemberPortal, writePortalRole, type ActionContext, type SessionContext } from '@orbit/core';
+import { companyPortalsByPlan, portalInPlan } from '@orbit/core/plan-portals';
 import { companyPortals, memberships, users, type Tx } from '@orbit/db';
 import { assertWithinPlan, seatNote } from '../billing/state';
 import { confirmed, removeMembership, REMOVE_WORD } from './remove-member';
@@ -11,17 +12,19 @@ const requireAdmin = (ctx: SessionContext) => {
   if (ctx.role !== 'company_admin') throw new Error('Only the company admin can manage people');
 };
 
+/** The message when a portal outside the paid plan is chosen. */
+const needsPlan = (portal: string) =>
+  `${portalModules[portal]?.manifest.name ?? portal} is not in your plan. Add it in Plan and billing to give people access.`;
+
 const ROLES = ['employee', 'supervisor', 'project_manager', 'management', 'company_admin'] as const;
 export type PortalAccess = 'on' | 'requested' | 'off';
 
 /** People in the company, each with their access to every portal the company has. */
 export async function peopleAndPortals(tx: Tx, ctx: SessionContext) {
   requireAdmin(ctx);
-  const cps = await tx
-    .select({ portal: companyPortals.portal, enabled: companyPortals.enabled })
-    .from(companyPortals)
-    .where(and(eq(companyPortals.companyId, ctx.companyId), eq(companyPortals.enabled, true)));
-  const portals = cps.map((c) => c.portal).filter((p) => portalModules[p]);
+  // Portals in the paid plan get a column; portals switched on but outside the plan show locked.
+  const byPlan = await companyPortalsByPlan(tx, ctx.companyId);
+  const portals = byPlan.open.filter((p) => portalModules[p]);
   const people = await tx
     .select({ id: memberships.id, name: users.name, email: users.email, role: memberships.role, title: memberships.title, status: memberships.status })
     .from(memberships)
@@ -35,6 +38,8 @@ export async function peopleAndPortals(tx: Tx, ctx: SessionContext) {
     // Role lists carry the company's own names (Company admin > Role names).
     roleNames: Object.fromEntries(COMPANY_ROLES.map((r) => [r.id, companyRoleName(names, r.id)])) as Record<string, string>,
     portals: portals.map((p) => ({ id: p, name: portalModules[p].manifest.name, roles: portalRolesNamed(names, p) })),
+    /** Switched on but not in the paid plan: shown locked, with "needs a subscription". */
+    locked: byPlan.locked.filter((p) => portalModules[p]).map((p) => ({ id: p, name: portalModules[p].manifest.name })),
     people: people
       .map((p) => {
         const mine = rows.filter((r) => r.membershipId === p.id);
@@ -71,6 +76,7 @@ export async function changePersonPortal(tx: Tx, ctx: ActionContext, raw: z.inpu
   if (m.role === 'company_admin' || m.role === 'management') throw new Error('Admins and management use every portal the company has');
   const [cp] = await tx.select({ enabled: companyPortals.enabled }).from(companyPortals).where(and(eq(companyPortals.companyId, ctx.companyId), eq(companyPortals.portal, input.portal)));
   if (!cp?.enabled) throw new Error('Your company does not have that portal yet. Request it in Company portals first.');
+  if (input.action === 'grant' && !(await portalInPlan(tx, ctx.companyId, input.portal))) throw new Error(needsPlan(input.portal));
   const status = input.action === 'grant' ? ('active' as const) : ('off' as const);
   await setMemberPortal(tx, ctx.companyId, m.id, input.portal, status);
   await audit(tx, { companyId: ctx.companyId, actorId: ctx.membershipId, action: `member_portal.${input.action}`, entity: 'memberships', entityId: m.id, data: { portal: input.portal }, requestId: ctx.requestId });
@@ -110,9 +116,10 @@ export async function addPerson(tx: Tx, ctx: ActionContext, raw: z.input<typeof 
   requireAdmin(ctx);
   const input = addInput.parse(raw);
   await assertWithinPlan(tx, ctx, 'user', undefined, input.role);
-  const cps = await tx.select({ portal: companyPortals.portal }).from(companyPortals).where(and(eq(companyPortals.companyId, ctx.companyId), eq(companyPortals.enabled, true)));
-  const allowed = cps.map((c) => c.portal);
-  const bad = input.portals.find((p) => !allowed.includes(p));
+  const byPlan = await companyPortalsByPlan(tx, ctx.companyId);
+  const locked = input.portals.find((p) => byPlan.locked.includes(p));
+  if (locked) throw new Error(needsPlan(locked));
+  const bad = input.portals.find((p) => !byPlan.open.includes(p));
   if (bad) throw new Error(`Your company does not have ${portalModules[bad]?.manifest.name ?? bad} yet`);
   await tx.insert(users).values({ workosUserId: `invited|${input.email}`, email: input.email, name: input.name }).onConflictDoNothing({ target: users.email });
   const [user] = await tx.select().from(users).where(eq(users.email, input.email));

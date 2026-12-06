@@ -1,6 +1,6 @@
-import { and, eq } from 'drizzle-orm';
+import { companyPortalOn } from './plan-portals';
 import { z } from 'zod';
-import { companyPortals, type Tx } from '@orbit/db';
+import type { Tx } from '@orbit/db';
 import type { ActionContext, SessionContext } from './session';
 import { MAX_IMPORT_ROWS, type StockImportBatch, type StockImportRow } from './stock-import';
 
@@ -9,13 +9,9 @@ import { MAX_IMPORT_ROWS, type StockImportBatch, type StockImportRow } from './s
 // through this contract. Production registers how it books and undoes them; the app connects the
 // two (quality-bridge.ts). No portal imports another.
 
-/** True when the company has this portal switched on. */
+/** True when the company has this portal switched on and in its plan. */
 export async function portalOn(tx: Tx, companyId: string, portal: string) {
-  const [r] = await tx
-    .select({ enabled: companyPortals.enabled })
-    .from(companyPortals)
-    .where(and(eq(companyPortals.companyId, companyId), eq(companyPortals.portal, portal)));
-  return r?.enabled === true;
+  return companyPortalOn(tx, companyId, portal);
 }
 
 /** Rows as sent by the import screen; checked again on the server. */

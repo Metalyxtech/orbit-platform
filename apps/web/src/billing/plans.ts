@@ -1,4 +1,5 @@
 import { withTax } from '@orbit/core/invoice';
+import { BUNDLE_PORTALS, mixBundlePortals } from '@orbit/core/plan-bundles';
 // SteelConnect360 subscription plans: which portals (bundle) x number of people x how often to pay (cycle).
 // Current plans are priced per person (SEAT_PRICE) in rupees (India), pounds (UK) or US dollars (everyone
 // else). The older fixed team sizes (TIERS) stay readable for companies already on them.
@@ -66,26 +67,26 @@ export const USD_RATE = 90;
 export type BundleGroup = 'single' | 'pair' | 'suite' | 'people' | 'legacy' | 'mix';
 
 export const BUNDLES: { id: FixedBundle; name: string; portals: string[]; desc: string; group: BundleGroup; best?: boolean }[] = [
-  { id: 'timesheet', name: 'Timesheet', portals: ['timesheet'], group: 'single', desc: 'Weekly timesheets, roster, approvals, overtime and project hours' },
-  { id: 'purchase', name: 'Purchase', portals: ['procurement'], group: 'single', desc: 'Requisitions, quotes, POs, stock, receipts and invoices' },
-  { id: 'sales', name: 'Sales', portals: ['sales'], group: 'single', desc: 'Enquiries, costing, quotations, orders and collections' },
-  { id: 'production', name: 'Production', portals: ['production'], group: 'single', desc: 'Work orders, trade forms, drawings and daily shop-floor reports' },
-  { id: 'quality', name: 'Quality (QC)', portals: ['quality'], group: 'single', desc: 'Incoming and final inspections, NCRs and QC approval' },
-  { id: 'hr', name: 'HR', portals: ['hr'], group: 'single', desc: 'Employee records, leave requests and approvals, leave balances and monthly attendance' },
-  { id: 'both', name: 'Timesheet + Purchase', portals: ['timesheet', 'procurement'], group: 'pair', desc: 'Site hours and buying in one login' },
-  { id: 'timesheet_sales', name: 'Timesheet + Sales', portals: ['timesheet', 'sales'], group: 'pair', desc: 'Win the work and track the hours on it' },
-  { id: 'timesheet_production', name: 'Timesheet + Production', portals: ['timesheet', 'production'], group: 'pair', desc: 'Work orders and the hours booked to them' },
-  { id: 'timesheet_quality', name: 'Timesheet + Quality', portals: ['timesheet', 'quality'], group: 'pair', desc: 'Inspections and the hours behind them' },
-  { id: 'purchase_sales', name: 'Purchase + Sales', portals: ['procurement', 'sales'], group: 'pair', desc: 'Quote, win, then buy for the job' },
-  { id: 'purchase_production', name: 'Purchase + Production', portals: ['procurement', 'production'], group: 'pair', desc: 'Material requests from the floor go straight to buying' },
-  { id: 'purchase_quality', name: 'Purchase + Quality', portals: ['procurement', 'quality'], group: 'pair', desc: 'Goods received are inspected before they are accepted' },
-  { id: 'sales_production', name: 'Sales + Production', portals: ['sales', 'production'], group: 'pair', desc: 'Orders and drawings go straight to the shop floor' },
-  { id: 'sales_quality', name: 'Sales + Quality', portals: ['sales', 'quality'], group: 'pair', desc: 'Every order inspected before it is invoiced' },
-  { id: 'production_quality', name: 'Production + Quality', portals: ['production', 'quality'], group: 'pair', desc: 'Make it and inspect it: work orders go straight to QC' },
+  { id: 'timesheet', name: 'Timesheet', portals: BUNDLE_PORTALS.timesheet, group: 'single', desc: 'Weekly timesheets, roster, approvals, overtime and project hours' },
+  { id: 'purchase', name: 'Purchase', portals: BUNDLE_PORTALS.purchase, group: 'single', desc: 'Requisitions, quotes, POs, stock, receipts and invoices' },
+  { id: 'sales', name: 'Sales', portals: BUNDLE_PORTALS.sales, group: 'single', desc: 'Enquiries, costing, quotations, orders and collections' },
+  { id: 'production', name: 'Production', portals: BUNDLE_PORTALS.production, group: 'single', desc: 'Work orders, trade forms, drawings and daily shop-floor reports' },
+  { id: 'quality', name: 'Quality (QC)', portals: BUNDLE_PORTALS.quality, group: 'single', desc: 'Incoming and final inspections, NCRs and QC approval' },
+  { id: 'hr', name: 'HR', portals: BUNDLE_PORTALS.hr, group: 'single', desc: 'Employee records, leave requests and approvals, leave balances and monthly attendance' },
+  { id: 'both', name: 'Timesheet + Purchase', portals: BUNDLE_PORTALS.both, group: 'pair', desc: 'Site hours and buying in one login' },
+  { id: 'timesheet_sales', name: 'Timesheet + Sales', portals: BUNDLE_PORTALS.timesheet_sales, group: 'pair', desc: 'Win the work and track the hours on it' },
+  { id: 'timesheet_production', name: 'Timesheet + Production', portals: BUNDLE_PORTALS.timesheet_production, group: 'pair', desc: 'Work orders and the hours booked to them' },
+  { id: 'timesheet_quality', name: 'Timesheet + Quality', portals: BUNDLE_PORTALS.timesheet_quality, group: 'pair', desc: 'Inspections and the hours behind them' },
+  { id: 'purchase_sales', name: 'Purchase + Sales', portals: BUNDLE_PORTALS.purchase_sales, group: 'pair', desc: 'Quote, win, then buy for the job' },
+  { id: 'purchase_production', name: 'Purchase + Production', portals: BUNDLE_PORTALS.purchase_production, group: 'pair', desc: 'Material requests from the floor go straight to buying' },
+  { id: 'purchase_quality', name: 'Purchase + Quality', portals: BUNDLE_PORTALS.purchase_quality, group: 'pair', desc: 'Goods received are inspected before they are accepted' },
+  { id: 'sales_production', name: 'Sales + Production', portals: BUNDLE_PORTALS.sales_production, group: 'pair', desc: 'Orders and drawings go straight to the shop floor' },
+  { id: 'sales_quality', name: 'Sales + Quality', portals: BUNDLE_PORTALS.sales_quality, group: 'pair', desc: 'Every order inspected before it is invoiced' },
+  { id: 'production_quality', name: 'Production + Quality', portals: BUNDLE_PORTALS.production_quality, group: 'pair', desc: 'Make it and inspect it: work orders go straight to QC' },
   {
     id: 'factory',
     name: 'Manufacturing suite',
-    portals: ['sales', 'procurement', 'production', 'quality'],
+    portals: BUNDLE_PORTALS.factory,
     group: 'suite',
     desc: 'Sales, Purchase, Production and Quality: from enquiry to inspected, dispatched job',
     best: true,
@@ -93,19 +94,19 @@ export const BUNDLES: { id: FixedBundle; name: string; portals: string[]; desc: 
   {
     id: 'complete',
     name: 'Complete suite',
-    portals: ['timesheet', 'sales', 'procurement', 'production', 'quality'],
+    portals: BUNDLE_PORTALS.complete,
     group: 'suite',
     desc: 'All five work portals: the four job portals plus Timesheet',
   },
   {
     id: 'complete_hr',
     name: 'Complete suite + HR',
-    portals: ['timesheet', 'hr', 'sales', 'procurement', 'production', 'quality'],
+    portals: BUNDLE_PORTALS.complete_hr,
     group: 'suite',
     desc: 'All six portals: the Complete suite with leave, attendance and employee records',
   },
-  { id: 'hr_timesheet', name: 'HR + Timesheet', portals: ['timesheet', 'hr'], group: 'people', desc: 'Hours, roster and overtime, with leave and attendance' },
-  { id: 'all', name: 'Timesheet + Purchase + Sales', portals: ['timesheet', 'procurement', 'sales'], group: 'legacy', desc: 'One login, one GM dashboard' },
+  { id: 'hr_timesheet', name: 'HR + Timesheet', portals: BUNDLE_PORTALS.hr_timesheet, group: 'people', desc: 'Hours, roster and overtime, with leave and attendance' },
+  { id: 'all', name: 'Timesheet + Purchase + Sales', portals: BUNDLE_PORTALS.all, group: 'legacy', desc: 'One login, one GM dashboard' },
 ];
 /** Each portal's own bundle, for "you save" against buying them separately. */
 const SINGLE: Record<string, FixedBundle> = { timesheet: 'timesheet', procurement: 'purchase', sales: 'sales', production: 'production', quality: 'quality', hr: 'hr' };
@@ -319,12 +320,8 @@ export const MIX_DISCOUNT = (n: number) => (n >= 4 ? 0.3 : n === 3 ? 0.25 : n ==
 const nicePrice = (v: number, cur: Currency) => (cur === 'INR' ? Math.max(49, Math.round(v / 50) * 50 - 1) : Math.max(0.99, Math.round(v * 2) / 2 - 0.01));
 
 /** The portals in a mix id, or undefined when it is not a valid mix (2 or more priced portals, sorted). */
-export function mixPortals(id: string): string[] | undefined {
-  if (!id.startsWith('mix-')) return undefined;
-  const portals = id.slice(4).split('-');
-  const ok = portals.length >= 2 && portals.every((p) => SINGLE[p]) && new Set(portals).size === portals.length && [...portals].sort().join('-') === id.slice(4);
-  return ok ? portals : undefined;
-}
+/** Portals of a mix plan id; the rule lives with the plan portals in @orbit/core/plan-bundles. */
+export const mixPortals = (id: string): string[] | undefined => mixBundlePortals(id);
 export const mixId = (portals: string[]): Bundle => `mix-${[...new Set(portals)].sort().join('-')}`;
 export const isBundle = (id: string): id is Bundle => !!bundleOf(id);
 

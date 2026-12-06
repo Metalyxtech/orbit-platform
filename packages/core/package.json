@@ -26,7 +26,9 @@
     "./invoice": "./src/invoice.ts",
     "./stock-import": "./src/stock-import.ts",
     "./stock-bridge": "./src/stock-bridge.ts",
-    "./role-names": "./src/role-names.ts"
+    "./role-names": "./src/role-names.ts",
+    "./plan-portals": "./src/plan-portals.ts",
+    "./plan-bundles": "./src/plan-bundles.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

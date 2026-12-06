@@ -1,5 +1,6 @@
+import { companyPortalOn } from './plan-portals';
 import { and, desc, eq, inArray } from 'drizzle-orm';
-import { companyPortals, memberships, projects, projectTeamMembers, projectTeams, salesCustomers, salesOrders, users, type Tx } from '@orbit/db';
+import { memberships, projects, projectTeamMembers, projectTeams, salesCustomers, salesOrders, users, type Tx } from '@orbit/db';
 import { audit } from './audit';
 import type { ActionContext, SessionContext } from './session';
 
@@ -82,8 +83,7 @@ const ROLE: Record<string, string> = { management: 'GM / management', company_ad
 
 /** True when the company uses the Sales portal: projects then come from Sales. */
 export async function salesOn(tx: Tx, companyId: string) {
-  const [r] = await tx.select({ enabled: companyPortals.enabled }).from(companyPortals).where(and(eq(companyPortals.companyId, companyId), eq(companyPortals.portal, 'sales')));
-  return r?.enabled === true;
+  return companyPortalOn(tx, companyId, 'sales');
 }
 
 export type ProjectKind = 'sales' | 'own';

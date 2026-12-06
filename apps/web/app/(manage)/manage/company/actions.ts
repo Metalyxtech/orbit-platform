@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { runAction } from '@orbit/core/next';
 import { addPerson, changePersonPortal, removePerson, setPersonPortalRole } from '@/company-admin/people';
 import { cancelCompanyPortal, requestCompanyPortal } from '@/company-admin/portals';
+import { savePurchaseLevels, setTimesheetRole } from '@/company-admin/approvals';
 
 type In<F> = F extends (tx: never, ctx: never, input: infer I) => unknown ? I : never;
 
@@ -27,4 +28,14 @@ export async function addPersonAction(input: In<typeof addPerson>) {
 export async function removePersonAction(membershipId: string, typed: string) {
   const res = await runAction((tx, ctx) => removePerson(tx, ctx, { membershipId, typed }));
   return res.ok ? { ok: true as const, summary: res.data.summary, billing: res.data.billing } : { ok: false as const, error: res.error };
+}
+export async function savePurchaseLevelsAction(input: In<typeof savePurchaseLevels>) {
+  const res = await runAction((tx, ctx) => savePurchaseLevels(tx, ctx, input));
+  if (res.ok) revalidatePath('/manage/company/people');
+  return res;
+}
+export async function setTimesheetRoleAction(input: In<typeof setTimesheetRole>) {
+  const res = await runAction((tx, ctx) => setTimesheetRole(tx, ctx, input));
+  if (res.ok) revalidatePath('/manage/company/people');
+  return res;
 }

@@ -2051,3 +2051,21 @@ a.o-scard:hover .o-scard-go { color: var(--pc, var(--steel)); transform: transla
   .o-pp-tools .o-input { max-width: none; }
   .o-pp-count { margin-left: 0; }
 }
+/* People and portals > By portal: approval flow bar with + and − */
+.o-pf { display: flex; flex-direction: column; gap: 10px; }
+.o-pf-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.o-pf-head h2 { margin: 0; font-size: 15px; }
+.o-pf-head p { margin: 2px 0 0; font-size: 12.5px; }
+.o-pf-bar { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.o-pf-pair { display: inline-flex; align-items: center; gap: 6px; }
+.o-pf-arrow { color: var(--ink-3); display: inline-grid; }
+.o-pf-step { display: inline-flex; align-items: center; gap: 6px; padding: 6px 6px 6px 10px; border-radius: 999px; border: 1px solid #c9dbec; background: var(--steel-tint); color: var(--steel); font-weight: 600; font-size: 13px; }
+.o-pf-step b { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--steel); color: #fff; font-size: 11px; }
+.o-pf-step.start { padding-right: 10px; border-color: var(--line); background: var(--paper, #f6f7f9); color: var(--ink); font-weight: 500; }
+.o-pf-step.done { padding-right: 10px; border-color: #bfe0cc; background: var(--ok-tint); color: var(--ok); }
+.o-pf-minus { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid #c9dbec; background: #fff; color: var(--bad, #b42318); font-size: 16px; line-height: 1; font-weight: 700; cursor: pointer; }
+.o-pf-minus:hover { background: #fdecea; border-color: #f1b8b2; }
+.o-pf-plus { padding: 6px 12px; border-radius: 999px; border: 1.5px dashed var(--steel); background: #fff; color: var(--steel); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.o-pf-plus:hover { background: var(--steel-tint); }
+.o-pf-add { width: auto; min-width: 200px; }
+.o-pf-note { margin: 0; font-size: 12px; }

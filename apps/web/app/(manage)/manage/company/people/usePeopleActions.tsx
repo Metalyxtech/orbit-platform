@@ -2,10 +2,19 @@
 import { useRouter } from 'next/navigation';
 import { useConfirm, useToast } from '@orbit/ui';
 import type { PeopleData } from '@/company-admin/people';
-import { changePersonPortalAction, setPersonPortalRoleAction } from '../actions';
+import { changePersonPortalAction, setPersonPortalRoleAction, setTimesheetRoleAction } from '../actions';
 
 export type Person = PeopleData['people'][number];
 export type Portal = PeopleData['portals'][number];
+
+export type TsRole = 'employee' | 'supervisor' | 'project_manager' | 'management';
+/** Who does what in Timesheet (their company role). */
+export const TS_ROLES: { id: TsRole; label: string; detail: string }[] = [
+  { id: 'employee', label: 'Worker', detail: 'Fills in their own hours.' },
+  { id: 'supervisor', label: 'Supervisor', detail: 'Checks the hours of the people they lead.' },
+  { id: 'project_manager', label: 'Project manager / engineer', detail: 'Checks hours spent on their projects.' },
+  { id: 'management', label: 'Manager', detail: 'Sees every portal and can approve as a manager.' },
+];
 
 /** Admins and management use every portal the company has. */
 export const everyPortal = (p: Person) => p.role === 'company_admin' || p.role === 'management';
@@ -47,6 +56,22 @@ export function usePeopleActions(data: PeopleData) {
     });
   }
 
+  /** Timesheet roles are company roles: worker, supervisor, project manager, manager. */
+  function setTimesheetRole(p: Person, role: TsRole) {
+    const label = TS_ROLES.find((r) => r.id === role)?.label ?? role;
+    confirm({
+      title: `Make ${p.name} ${label.toLowerCase()}?`,
+      body: `This is their role in the company, so it applies in every portal. ${TS_ROLES.find((r) => r.id === role)?.detail ?? ''}`,
+      label: 'Change role',
+      run: async () => {
+        const res = await setTimesheetRoleAction({ membershipId: p.membershipId, role });
+        if (!res.ok) return toast(res.error, 'bad');
+        toast(`${p.name} is now ${label.toLowerCase()}.`);
+        router.refresh();
+      },
+    });
+  }
+
   const roleLabel = (p: Person, portal: Portal) => (p.role === 'company_admin' ? 'Admin' : (portal.roles?.find((r) => r.id === p.portalRole[portal.id])?.label ?? null));
-  return { change, setRole, roleLabel, dialog };
+  return { change, setRole, setTimesheetRole, roleLabel, dialog };
 }

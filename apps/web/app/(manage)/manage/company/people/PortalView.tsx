@@ -3,15 +3,18 @@ import { useMemo, useState } from 'react';
 import { Button, Icon } from '@orbit/ui';
 import { shownEmail } from '@orbit/core/no-login';
 import type { PeopleData } from '@/company-admin/people';
-import { everyPortal, usePeopleActions } from './usePeopleActions';
+import { isNoLogin } from '@orbit/core/no-login';
+import type { FlowEditors } from '@/company-admin/approvals';
+import { PortalFlow } from './PortalFlow';
+import { everyPortal, TS_ROLES, usePeopleActions, type TsRole } from './usePeopleActions';
 
 // One portal at a time: who uses it, what they do there, who asked for it, and a search to give
 // it to someone else. Answers "who is in Purchase?" without scanning every column.
 
 const PAGE = 25;
 
-export function PortalView({ data, onLocked }: { data: PeopleData; onLocked: (name: string) => void }) {
-  const { change, setRole, roleLabel, dialog } = usePeopleActions(data);
+export function PortalView({ data, flows, onLocked }: { data: PeopleData; flows: FlowEditors | null; onLocked: (name: string) => void }) {
+  const { change, setRole, setTimesheetRole, roleLabel, dialog } = usePeopleActions(data);
   const [id, setId] = useState(data.portals[0]?.id ?? '');
   const [q, setQ] = useState('');
   const [add, setAdd] = useState('');
@@ -65,6 +68,7 @@ export function PortalView({ data, onLocked }: { data: PeopleData; onLocked: (na
 
       {portal && (
         <div className="o-pp-portal-body">
+          <PortalFlow key={portal.id} portal={portal} flows={flows} data={data} />
           {asked.length > 0 && (
             <div className="o-panel">
               <h2 style={{ fontSize: 15 }}>Asked for {portal.name}</h2>
@@ -132,7 +136,7 @@ export function PortalView({ data, onLocked }: { data: PeopleData; onLocked: (na
                   <tr>
                     <th>Person</th>
                     <th>Company role</th>
-                    {portal.roles && <th>Role in {portal.name}</th>}
+                    {(portal.roles || id === 'timesheet') && <th>Role in {portal.name}</th>}
                     <th aria-label="Actions" />
                   </tr>
                 </thead>
@@ -154,6 +158,23 @@ export function PortalView({ data, onLocked }: { data: PeopleData; onLocked: (na
                         </div>
                       </td>
                       <td className="muted o-pp-role">{data.roleNames[p.role] ?? p.role}</td>
+                      {!portal.roles && id === 'timesheet' && (
+                        <td>
+                          {p.role === 'company_admin' ? (
+                            <span className="faint">Admin</span>
+                          ) : isNoLogin(p.email) ? (
+                            <span className="faint">Worker (crew, no login)</span>
+                          ) : (
+                            <select className="o-select" value={p.role} onChange={(e) => setTimesheetRole(p, e.target.value as TsRole)} aria-label={`Timesheet role for ${p.name}`}>
+                              {TS_ROLES.map((r) => (
+                                <option key={r.id} value={r.id}>
+                                  {r.label}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                        </td>
+                      )}
                       {portal.roles && (
                         <td>
                           {p.role === 'company_admin' ? (

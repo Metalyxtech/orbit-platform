@@ -3,6 +3,7 @@ import { Icon, menuIcon, type IconName } from '@orbit/ui';
 import { portalColor } from '../management/glance';
 import { portalInfo } from '../management/PortalCards';
 import type { PortalBoard } from './activities';
+import { PortalTiles, type Tile } from './PortalTiles';
 
 // Icons for activities the shared menu icons do not cover; everything else uses menuIcon.
 const ICONS: Record<string, IconName> = {
@@ -99,4 +100,39 @@ export function AdminBoard({ groups }: { groups: { group: string; items: { href:
       ))}
     </section>
   );
+}
+
+/** "Your activities" as one box per portal (plus Company admin); tapping a box opens its activities. */
+export function ActivityTiles({ boards, admin, tr }: { boards: PortalBoard[]; admin: { group: string; items: { href: string; label: string }[] }[]; tr: (s: string) => string }) {
+  const tiles: Tile[] = boards.map((b) => {
+    const info = portalInfo(b.id);
+    return {
+      id: b.id,
+      name: b.name,
+      sub: `${b.roleName} · ${info.tagline}`,
+      icon: info.icon,
+      color: portalColor(b.id),
+      status: b.urgent ? `${b.urgent} need action now` : b.waiting ? `${b.waiting} waiting for you` : 'All clear',
+      tone: b.urgent ? 'hot' : b.waiting ? 'warm' : 'ok',
+      waiting: b.urgent || b.waiting,
+      open: { href: `/${b.id}`, label: `Open ${b.name}` },
+      groups: [{ title: null, items: b.activities.map((a) => ({ ...a, label: tr(a.label), icon: iconFor(a.label) })) }],
+    };
+  });
+  if (admin.length)
+    tiles.push({
+      id: 'admin',
+      name: 'Company admin',
+      sub: 'People, billing, role names and each portal’s settings',
+      icon: 'sliders',
+      color: '#4b5868',
+      status: '',
+      tone: 'none',
+      waiting: 0,
+      groups: admin.map((g) => ({
+        title: g.group === 'Company' ? 'Company' : `${g.group} settings`,
+        items: g.items.map((a) => ({ href: a.href, label: a.label, hint: '', badge: 0, primary: false, icon: iconFor(a.label) })),
+      })),
+    });
+  return <PortalTiles tiles={tiles} />;
 }

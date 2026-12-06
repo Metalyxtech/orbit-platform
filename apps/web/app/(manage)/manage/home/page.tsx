@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { currentLanguage, getSession, query } from '@orbit/core/next';
 import { DataTable, EmptyState, Icon } from '@orbit/ui';
-import { ActivityBoard, AdminBoard } from '@/home/ActivityBoard';
+import { ActivityTiles } from '@/home/ActivityBoard';
 import { myDashboard } from '@/home/activities';
 import { navLabel } from '@/i18n/nav';
 
@@ -83,14 +83,11 @@ export default async function MyDashboardPage() {
           <h2>Your activities</h2>
           <span className="rule" />
           <span className="faint" style={{ fontSize: 12 }}>
-            Everything you can do, by portal
+            Tap a portal to see everything you can do there
           </span>
         </div>
         {d.boards.length === 0 && <EmptyState title="No portals yet.">Ask your company admin to give you a portal.</EmptyState>}
-        {d.boards.map((b) => (
-          <ActivityBoard key={b.id} board={b} tr={tr} />
-        ))}
-        <AdminBoard groups={d.admin} />
+        {(d.boards.length > 0 || d.admin.length > 0) && <ActivityTiles boards={d.boards} admin={d.admin} tr={tr} />}
       </div>
     </>
   );

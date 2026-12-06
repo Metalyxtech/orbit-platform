@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { companyIndustry } from '@orbit/core';
 import { query } from '@orbit/core/next';
 import { qualityOn } from '@orbit/core/quality';
+import { myTeamTrade, projectTrades } from '@orbit/core/team-sets';
 import { Chip, DataTable, DownloadMenu, EmptyState, KpiStrip, TopBar } from '@orbit/ui';
 import { fmtDate, fmtQty, roleLabel, type Priority } from '../config';
 import { TRADES } from '../trades';
@@ -200,9 +201,18 @@ const Orders: Screen = async ({ searchParams }) => {
 };
 
 const NewWo: Screen = async () => {
-  const d = await query(async (tx, ctx) => ({ me: await myRole(tx, ctx), trades: await tradeChoices(tx, ctx.companyId), so: await workorders.salesOrdersToPlan(tx, ctx), projects: await workorders.projectsToPlan(tx, ctx), stockItems: await stock.storeItems(tx, ctx) }));
+  const d = await query(async (tx, ctx) => ({
+    me: await myRole(tx, ctx),
+    trades: await tradeChoices(tx, ctx.companyId),
+    so: await workorders.salesOrdersToPlan(tx, ctx),
+    projects: await workorders.projectsToPlan(tx, ctx),
+    stockItems: await stock.storeItems(tx, ctx),
+    // Team forms (Home > Project teams): a project's team, and the planner's own team.
+    teamTrades: Object.fromEntries(await projectTrades(tx, ctx.companyId)),
+    myTrade: await myTeamTrade(tx, ctx),
+  }));
   if (!['engineer', 'manager', 'admin'].includes(d.me)) return <Message title="Your production role does not plan work orders." />;
-  return <WorkOrderForm trades={d.trades} salesOrders={d.so} projects={d.projects} stockItems={d.stockItems} />;
+  return <WorkOrderForm trades={d.trades} salesOrders={d.so} projects={d.projects} stockItems={d.stockItems} teamTrades={d.teamTrades} myTrade={d.myTrade} />;
 };
 
 const EditWo: Screen = async ({ searchParams }) => {

@@ -1,16 +1,22 @@
 'use client';
 import { useMemo, useState } from 'react';
 import { addProjectAction, saveTeamAction } from '@orbit/core/teams-actions';
+import { applyTeamSetAction, setProjectTradeAction } from '@orbit/core/team-sets-actions';
 import { Button, Chip, useToast } from '@orbit/ui';
 import { useRouter } from 'next/navigation';
 
 type Project = { kind: 'sales' | 'own'; key: string; number: string; title: string; status: string; customer: string | null; members: string[] };
 type Person = { id: string; name: string; email: string; title: string | null; role: string };
+type TeamSet = { id: string; name: string; trade: string | null; memberIds: string[] };
+type Link = { setId: string | null; trade: string | null };
+type Trade = { id: string; name: string };
+/** Team sets and each project's link to one (null before the database update). */
+type SetsProps = { sets: TeamSet[] | null; links: Record<string, Link>; trades: Trade[] };
 
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
 
 /** One row per project: its team as chips; Edit opens a searchable people list. Saved per project. */
-export function TeamsClient({ projects, people, canAdd }: { projects: Project[]; people: Person[]; canAdd: boolean }) {
+export function TeamsClient({ projects, people, canAdd, sets = null, links = {}, trades = [] }: { projects: Project[]; people: Person[]; canAdd: boolean } & Partial<SetsProps>) {
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<'all' | 'team' | 'open'>('all');
   const shown = projects.filter((p) => (filter === 'team' ? p.members.length > 0 : filter === 'open' ? p.members.length === 0 : true) && `${p.number} ${p.title} ${p.customer ?? ''}`.toLowerCase().includes(q.trim().toLowerCase()));
@@ -32,14 +38,14 @@ export function TeamsClient({ projects, people, canAdd }: { projects: Project[];
       </div>
       <div className="o-stack" style={{ gap: 10 }}>
         {shown.map((p) => (
-          <ProjectRow key={`${p.key}:${p.members.join(',')}`} p={p} people={people} />
+          <ProjectRow key={`${p.key}:${p.members.join(',')}:${links[p.key]?.setId}:${links[p.key]?.trade}`} p={p} people={people} sets={sets} link={links[p.key]} trades={trades} />
         ))}
       </div>
     </>
   );
 }
 
-function ProjectRow({ p, people }: { p: Project; people: Person[] }) {
+function ProjectRow({ p, people, sets, link, trades }: { p: Project; people: Person[]; sets: TeamSet[] | null; link?: Link; trades: Trade[] }) {
   const router = useRouter();
   const toast = useToast();
   const [open, setOpen] = useState(false);
@@ -70,7 +76,8 @@ function ProjectRow({ p, people }: { p: Project; people: Person[] }) {
           </div>
         </div>
         <div className="o-row" style={{ gap: 6 }}>
-          {p.members.length ? <Chip tone="steel">{`Team of ${p.members.length} · restricted`}</Chip> : <Chip tone="grey">Open to everyone</Chip>}
+          {p.members.length ? <Chip tone="steel">{`${sets?.find((x) => x.id === link?.setId)?.name ?? 'Team'} of ${p.members.length} · restricted`}</Chip> : <Chip tone="grey">Open to everyone</Chip>}
+          {!open && sets && sets.length > 0 && <UseTeam p={p} sets={sets} current={link?.setId ?? null} />}
           {!open && (
             <Button size="small" onClick={() => (setDraft(p.members), setOpen(true))}>
               {p.members.length ? 'Edit team' : 'Set up team'}
@@ -78,6 +85,7 @@ function ProjectRow({ p, people }: { p: Project; people: Person[] }) {
           )}
         </div>
       </div>
+      {!open && p.members.length > 0 && trades.length > 0 && <ProjectTrade p={p} trade={link?.trade ?? null} trades={trades} />}
       {!open && p.members.length > 0 && (
         <div className="o-row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
           {p.members.map((id) => {
@@ -152,5 +160,66 @@ function AddProject() {
         Add project
       </Button>
     </div>
+  );
+}
+
+/** Gives the project a saved team set in one click: its people and its production form. */
+function UseTeam({ p, sets, current }: { p: Project; sets: TeamSet[]; current: string | null }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  return (
+    <select
+      className="o-select"
+      style={{ width: 'auto', fontSize: 13 }}
+      aria-label={`Use a team for ${p.number}`}
+      value={current ?? ''}
+      disabled={busy}
+      onChange={async (e) => {
+        if (!e.target.value) return;
+        setBusy(true);
+        const res = await applyTeamSetAction({ kind: p.kind, key: p.key, setId: e.target.value });
+        setBusy(false);
+        if (!res.ok) return toast(res.error, 'bad');
+        toast(`${p.number} now has ${res.data.name}: ${res.data.people} people${res.data.trade ? ', its work orders start on their form' : ''}.`);
+        router.refresh();
+      }}
+    >
+      <option value="">{current ? 'Changed by hand' : 'Use a team…'}</option>
+      {sets.map((x) => (
+        <option key={x.id} value={x.id}>
+          {x.name}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/** The production form this project's work orders start on (from its team, or set here). */
+function ProjectTrade({ p, trade, trades }: { p: Project; trade: string | null; trades: Trade[] }) {
+  const router = useRouter();
+  const toast = useToast();
+  return (
+    <label className="faint" style={{ fontSize: 12, display: 'flex', gap: 6, alignItems: 'center', marginTop: 8 }}>
+      Production form
+      <select
+        className="o-select"
+        style={{ width: 'auto', fontSize: 12, padding: '2px 6px' }}
+        value={trade ?? ''}
+        onChange={async (e) => {
+          const res = await setProjectTradeAction({ key: p.key, trade: e.target.value || null });
+          if (!res.ok) return toast(res.error, 'bad');
+          toast(e.target.value ? `${p.number}: work orders start on ${trades.find((t) => t.id === e.target.value)?.name}.` : `${p.number}: the form is chosen on each work order.`);
+          router.refresh();
+        }}
+      >
+        <option value="">Any (chosen on each work order)</option>
+        {trades.map((t) => (
+          <option key={t.id} value={t.id}>
+            {t.name}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

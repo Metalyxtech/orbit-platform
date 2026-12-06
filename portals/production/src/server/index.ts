@@ -21,6 +21,7 @@ export type { ProdPerson } from './admin';
 export type { MrRow, MrDetail, MrFilter, WoSupply } from './mr';
 export type { ReceiptRow } from './receipts';
 export { companyTrades, setCompanyTrades } from './trades';
+export { TRADES } from '../trades';
 export * as opening from './opening';
 export { approvalFlows } from './approval-flows';
 export { setMrApprovers, setReleaseApprovers } from './mr-flow';

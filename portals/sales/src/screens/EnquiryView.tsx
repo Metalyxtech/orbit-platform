@@ -380,7 +380,11 @@ function ActionsPanel({ d, draft }: { d: EnquiryDetail; draft: Draft }) {
       <div className="o-panel">
         <h2>Next step</h2>
         <p className="muted" style={{ fontSize: 13, margin: 0 }}>
-          {c.pricingDone ? 'Fill in the costing sheet, save it, then press Pricing done.' : e.stage === 'costing' ? 'With the estimator for costing.' : e.quoteStatus === 'pending' || e.quoteStatus === 'pending_gm' ? `Waiting for the ${(d.quoteTurn ?? 'sales manager').toLowerCase()} to approve.` : OPEN_STAGES.includes(e.stage as Stage) ? 'Nothing for you here right now.' : `This enquiry is ${stageLabel(e.stage).toLowerCase()}.`}
+          {c.pricingDone
+            ? 'Fill in the costing sheet, save it, then press Pricing done.'
+            : e.stage === 'enquiry' && (d.me === 'estimator' || d.me === 'gm')
+              ? `Not with the estimator yet: ${e.owner || 'the sales executive'} adds the project details, then presses Send to estimator. The costing sheet opens here after that.`
+              : e.stage === 'costing' ? 'With the estimator for costing.' : e.quoteStatus === 'pending' || e.quoteStatus === 'pending_gm' ? `Waiting for the ${(d.quoteTurn ?? 'sales manager').toLowerCase()} to approve.` : OPEN_STAGES.includes(e.stage as Stage) ? 'Nothing for you here right now.' : `This enquiry is ${stageLabel(e.stage).toLowerCase()}.`}
         </p>
       </div>
     );

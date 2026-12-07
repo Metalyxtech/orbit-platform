@@ -6,7 +6,7 @@ import { query } from '@orbit/core/next';
 import { qualityOn } from '@orbit/core/quality';
 import { myTeamTrade, projectTrades } from '@orbit/core/team-sets';
 import { Chip, DataTable, DownloadMenu, EmptyState, KpiStrip, TopBar } from '@orbit/ui';
-import { fmtDate, fmtQty, roleLabel, type Priority } from '../config';
+import { fmtDate, fmtQty, roleLabel, WO_STATUS, type Priority } from '../config';
 import { TRADES } from '../trades';
 import { admin, dashboard, floor, loadConfig, myRole, NOT_READY, notReady, queue, stock, store, tradeChoices, workorders, type WoFilter } from '../server';
 import { DailyReportClient } from './DailyReportClient';
@@ -44,6 +44,7 @@ const Dashboard: Screen = async () => {
   const d = await query((tx, ctx) => dashboard.dashboard(tx, ctx));
   const k = d.kpi;
   const meName = (await query((tx, ctx) => portalRoleLabels(tx, ctx.companyId, 'production', roleLabel)))(d.me);
+  const toPlan = ['engineer', 'manager', 'admin'].includes(d.me) ? await query((tx, ctx) => workorders.salesOrdersToPlan(tx, ctx)) : [];
   return (
     <>
       <TopBar crumbs={['Production', 'Dashboard']} />
@@ -60,6 +61,25 @@ const Dashboard: Screen = async () => {
             </Link>
           )}
         </PageHead>
+        {toPlan.length > 0 && (
+          <div className="o-panel o-row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, borderLeft: '4px solid var(--hivis, #d97706)' }}>
+            <span>
+              <strong>
+                {toPlan.length} won project{toPlan.length === 1 ? '' : 's'} waiting for a work order
+              </strong>
+              <span className="muted" style={{ display: 'block', fontSize: 13 }}>
+                {toPlan
+                  .slice(0, 3)
+                  .map((s) => `${s.number} · ${s.customer}`)
+                  .join(', ')}
+                {toPlan.length > 3 ? ` and ${toPlan.length - 3} more` : ''}
+              </span>
+            </span>
+            <Link className="o-btn primary small" href="/production/projects">
+              See won projects
+            </Link>
+          </div>
+        )}
         <KpiStrip
           items={[
             { value: String(k.open), label: 'Open work orders' },
@@ -200,11 +220,72 @@ const Orders: Screen = async ({ searchParams }) => {
   );
 };
 
-const NewWo: Screen = async () => {
+/** Won projects: sales orders the sales manager confirmed, and the work orders made for each. */
+const Projects: Screen = async () => {
+  const d = await query(async (tx, ctx) => ({ me: await myRole(tx, ctx), rows: await workorders.wonProjects(tx, ctx) }));
+  const plans = ['engineer', 'manager', 'admin'].includes(d.me);
+  const waiting = d.rows.filter((r) => !r.workOrders.length && r.status === 'confirmed');
+  return (
+    <>
+      <TopBar crumbs={['Production', 'Won projects']} />
+      <div className="o-page">
+        <PageHead title="Won projects" lead="Orders won by Sales and confirmed by the sales manager. Plan a work order to start production." />
+        <KpiStrip
+          items={[
+            { value: String(waiting.length), label: 'Waiting for a work order', icon: 'clock', tone: waiting.length ? 'hivis' : 'ok' },
+            { value: String(d.rows.filter((r) => r.workOrders.length && r.status !== 'dispatched').length), label: 'In production', icon: 'box', tone: 'steel' },
+            { value: String(d.rows.filter((r) => r.status === 'dispatched').length), label: 'Dispatched', icon: 'check' },
+          ]}
+        />
+        <div className="o-panel flush">
+          <DataTable
+            rows={d.rows}
+            rowKey={(r) => r.id}
+            empty={<EmptyState title="No won projects yet. They appear here when the sales manager confirms a won order." />}
+            columns={[
+              { key: 'n', header: 'Project', render: (r) => <><strong>{r.number}</strong> <span className="muted">{r.title}</span></> },
+              { key: 'c', header: 'Customer', render: (r) => r.customer },
+              { key: 'd', header: 'Confirmed', render: (r) => fmtDate(r.at.slice(0, 10)) },
+              {
+                key: 'w',
+                header: 'Work orders',
+                render: (r) =>
+                  r.workOrders.length ? (
+                    <span className="o-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                      {r.workOrders.map((w) => (
+                        <Link key={w.id} href={woHref(w.id)}>
+                          {w.number} <span className="faint">{WO_STATUS[w.status]?.label ?? w.status}</span>
+                        </Link>
+                      ))}
+                    </span>
+                  ) : (
+                    <Chip tone="hivis">Not planned yet</Chip>
+                  ),
+              },
+              {
+                key: 'a',
+                header: '',
+                render: (r) =>
+                  plans && r.status !== 'dispatched' ? (
+                    <Link className={`o-btn small${r.workOrders.length ? '' : ' primary'}`} href={`/production/new?so=${r.id}`}>
+                      {r.workOrders.length ? 'Add work order' : 'Plan work order'}
+                    </Link>
+                  ) : null,
+              },
+            ]}
+          />
+        </div>
+      </div>
+    </>
+  );
+};
+
+const NewWo: Screen = async ({ searchParams }) => {
   const d = await query(async (tx, ctx) => ({
     me: await myRole(tx, ctx),
     trades: await tradeChoices(tx, ctx.companyId),
     so: await workorders.salesOrdersToPlan(tx, ctx),
+    won: await workorders.wonProjects(tx, ctx),
     projects: await workorders.projectsToPlan(tx, ctx),
     stockItems: await stock.storeItems(tx, ctx),
     // Team forms (Home > Project teams): a project's team, and the planner's own team.
@@ -212,7 +293,10 @@ const NewWo: Screen = async () => {
     myTrade: await myTeamTrade(tx, ctx),
   }));
   if (!['engineer', 'manager', 'admin'].includes(d.me)) return <Message title="Your production role does not plan work orders." />;
-  return <WorkOrderForm trades={d.trades} salesOrders={d.so} projects={d.projects} stockItems={d.stockItems} teamTrades={d.teamTrades} myTrade={d.myTrade} />;
+  // From Won projects or My tasks: start on that order (one already planned can get another work order).
+  const picked = d.won.find((r) => r.id === one(searchParams.so) && r.status !== 'dispatched');
+  const orders = picked && !d.so.some((s) => s.id === picked.id) ? [picked, ...d.so] : d.so;
+  return <WorkOrderForm trades={d.trades} salesOrders={orders} projects={d.projects} stockItems={d.stockItems} teamTrades={d.teamTrades} myTrade={d.myTrade} salesOrderId={picked?.id} />;
 };
 
 const EditWo: Screen = async ({ searchParams }) => {
@@ -478,6 +562,7 @@ export const productionRoutes: Record<string, Screen> = Object.fromEntries(
     queue: Queue,
     orders: Orders,
     new: NewWo,
+    projects: Projects,
     edit: EditWo,
     order: Order,
     board: Board,

@@ -35,6 +35,7 @@ export function WorkOrderForm({
   projects = [],
   stockItems = [],
   initial,
+  salesOrderId,
   editId,
   number,
   returnedNote,
@@ -48,6 +49,8 @@ export function WorkOrderForm({
   /** Items in the production store and the main store, suggested when listing material. */
   stockItems?: StoreItem[];
   initial?: WoFormValue;
+  /** Start on this won sales order (from Won projects or My tasks). */
+  salesOrderId?: string;
   editId?: string;
   number?: string;
   returnedNote?: string | null;
@@ -62,8 +65,11 @@ export function WorkOrderForm({
     if (initial) return initial;
     const blank: WoFormValue = { trade: '', title: '', customer: '', qty: '1', unit: 'nos', due: '', priority: 'normal', fields: {}, notes: '', materials: [], operations: [] };
     // A new work order starts on the planner's team form (Team A fabrication, Team B rebar).
-    const mine = myTrade ? list.find((t) => t.id === myTrade) : undefined;
-    return mine ? { ...blank, trade: mine.id, ...fromTrade(mine) } : blank;
+    // Opened for a won order: its job details, on the form of that project's team when it has one.
+    const so = salesOrderId ? salesOrders.find((s) => s.id === salesOrderId) : undefined;
+    const job = so ? { salesOrderId: so.id, title: so.title, customer: so.customer } : {};
+    const mine = (so && teamTrades[so.id] ? list.find((t) => t.id === teamTrades[so.id]) : undefined) ?? (myTrade ? list.find((t) => t.id === myTrade) : undefined);
+    return mine ? { ...blank, trade: mine.id, ...fromTrade(mine), ...job } : { ...blank, ...job };
   });
   const trade = v.trade ? tradeOf(v.trade) : null;
   // Drawings chosen here are uploaded right after the work order is saved.
@@ -123,6 +129,17 @@ export function WorkOrderForm({
           <div className="o-panel" style={{ borderLeft: '4px solid var(--hivis, #d97706)' }}>
             <strong>Sent back by the production manager</strong>
             <p style={{ margin: '6px 0 0' }}>“{returnedNote}”</p>
+          </div>
+        )}
+
+        {!editId && v.salesOrderId && salesOrders.some((s) => s.id === v.salesOrderId) && (
+          <div className="o-panel" style={{ borderLeft: '4px solid var(--steel, #2f6fb3)' }}>
+            <strong>
+              Work order for won project {salesOrders.find((s) => s.id === v.salesOrderId)!.number}
+            </strong>
+            <span className="muted" style={{ display: 'block', fontSize: 13 }}>
+              {salesOrders.find((s) => s.id === v.salesOrderId)!.customer} · {salesOrders.find((s) => s.id === v.salesOrderId)!.title}. Pick the trade to continue.
+            </span>
           </div>
         )}
 

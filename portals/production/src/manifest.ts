@@ -14,6 +14,7 @@ export const productionManifest: PortalManifest = {
   nav: [
     { path: '', label: 'Dashboard', section: 'main', portalRoles: NOT_STORE },
     { path: 'queue', label: 'My tasks', section: 'main', portalRoles: ALL, badge: 'approvals' },
+    { path: 'projects', menu: 'Work orders', label: 'Won projects', section: 'main', portalRoles: ['engineer', 'manager', 'gm', 'admin'] },
     { path: 'orders', menu: 'Work orders', label: 'All work orders', section: 'main', portalRoles: NOT_STORE },
     { path: 'new', menu: 'Work orders', label: 'New work order', section: 'main', portalRoles: ['engineer', 'manager', 'admin'] },
     { path: 'board', menu: 'Work orders', label: 'Shop-floor board', section: 'main', portalRoles: NOT_STORE },

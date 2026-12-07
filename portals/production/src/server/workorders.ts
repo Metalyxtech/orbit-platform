@@ -363,6 +363,7 @@ export async function projectsToPlan(tx: Tx, ctx: SessionContext) {
 
 export async function salesOrdersToPlan(tx: Tx, ctx: SessionContext) {
   try {
+    const scope = await projectScope(tx, ctx);
     return await tx.transaction(async (sp) => {
       const planned = await sp.select({ so: prodWorkOrders.salesOrderId }).from(prodWorkOrders).where(and(eq(prodWorkOrders.companyId, ctx.companyId), isNotNull(prodWorkOrders.salesOrderId)));
       const rows = await sp
@@ -373,12 +374,47 @@ export async function salesOrdersToPlan(tx: Tx, ctx: SessionContext) {
         .orderBy(desc(salesOrders.createdAt))
         .limit(100);
       const done = new Set(planned.map((p) => p.so));
-      return rows.filter((r) => !done.has(r.id));
+      return rows.filter((r) => !done.has(r.id) && scope.sees(r.id));
     });
   } catch {
     return [];
   }
 }
+
+/**
+ * Won projects for Production: every sales order the sales manager has confirmed (and those already
+ * on the floor), with the work orders made for each, so the production engineer sees new jobs
+ * without being told. Only projects this person's team may see. Empty without Sales.
+ */
+export async function wonProjects(tx: Tx, ctx: SessionContext) {
+  try {
+    const scope = await projectScope(tx, ctx);
+    return await tx.transaction(async (sp) => {
+      const rows = await sp
+        .select({ id: salesOrders.id, number: salesOrders.number, title: salesOrders.title, customer: salesCustomers.name, status: salesOrders.status, at: salesOrders.createdAt })
+        .from(salesOrders)
+        .innerJoin(salesCustomers, eq(salesCustomers.id, salesOrders.customerId))
+        .where(and(eq(salesOrders.companyId, ctx.companyId), inArray(salesOrders.status, ['confirmed', 'production', 'dispatched'])))
+        .orderBy(desc(salesOrders.createdAt))
+        .limit(300);
+      const mine = rows.filter((r) => scope.sees(r.id));
+      const wos = mine.length
+        ? await sp
+            .select({ id: prodWorkOrders.id, number: prodWorkOrders.number, status: prodWorkOrders.status, so: prodWorkOrders.salesOrderId })
+            .from(prodWorkOrders)
+            .where(and(eq(prodWorkOrders.companyId, ctx.companyId), inArray(prodWorkOrders.salesOrderId, mine.map((r) => r.id))))
+        : [];
+      return mine.map((r) => ({
+        ...r,
+        at: r.at.toISOString(),
+        workOrders: wos.filter((w) => w.so === r.id && w.status !== 'cancelled').map((w) => ({ id: w.id, number: w.number, status: w.status as WoStatus })),
+      }));
+    });
+  } catch {
+    return [];
+  }
+}
+export type WonProject = Awaited<ReturnType<typeof wonProjects>>[number];
 
 /** Counts used on lists and the dashboard. */
 export async function countByStatus(tx: Tx, ctx: SessionContext) {

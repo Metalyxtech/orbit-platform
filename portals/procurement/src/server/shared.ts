@@ -3,6 +3,7 @@ import { portalRoleFor, readPortalRoles, type SessionContext } from '@orbit/core
 import { memberships, procSettings, projects, users, type Tx } from '@orbit/db';
 import { configFromTemplate, withoutViewOnly, type ProcConfig, type ProcRole } from '../config';
 import { procurementManifest } from '../manifest';
+import { purchaseTeam } from './team';
 
 export const PORTAL = 'procurement';
 
@@ -22,7 +23,10 @@ export async function myRoles(tx: Tx, ctx: SessionContext): Promise<{ role: Proc
   const role = await myRole(tx, ctx);
   if (role !== 'admin') return { role, roles: [role] };
   const cfg = await loadConfig(tx, ctx.companyId);
-  return { role, roles: ['admin', ...(cfg.covers?.[ctx.membershipId] ?? [])] };
+  const chosen = cfg.covers?.[ctx.membershipId];
+  // Not chosen: the admin covers every role nobody else holds (read from the team, which knows who holds what).
+  const covers = chosen ?? ((await purchaseTeam(tx, ctx)).find((m) => m.membershipId === ctx.membershipId)?.covers ?? []);
+  return { role, roles: ['admin', ...covers] };
 }
 
 export function requireRole(me: ProcRole, ...roles: ProcRole[]) {

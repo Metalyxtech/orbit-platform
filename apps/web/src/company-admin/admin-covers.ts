@@ -6,7 +6,7 @@ import { adminCoversFor as qcCoversFor, COVER_ROLES as QC_COVER } from '@orbit/p
 import { admin as qcAdmin, loadConfig as qcConfig } from '@orbit/portal-quality/server';
 import { DEFAULT_ADMIN_COVERS } from '@orbit/portal-sales/config';
 import { admin as salesAdmin, loadConfig as salesConfig } from '@orbit/portal-sales/server';
-import { ACTING_ROLES as PROC_ACTING } from '@orbit/portal-procurement/config';
+import { ACTING_ROLES as PROC_ACTING, adminCoversFor as procCoversFor } from '@orbit/portal-procurement/config';
 import { admin as procAdmin, loadConfig as procConfig, team as procTeam } from '@orbit/portal-procurement/server';
 
 // A company admin can take any approving role in a portal: they "cover" it. Each portal keeps its
@@ -55,9 +55,9 @@ const API: Record<string, Api> = {
     roles: PROC_ACTING.map((r) => r.id),
     read: async (tx, ctx) => (await procTeam.purchaseTeam(tx, ctx)).filter((p) => p.companyRole === 'company_admin').map((p) => ({ id: p.membershipId, covers: p.covers })),
     write: (tx, ctx, id, roles) => procAdmin.setAdminCovers(tx, ctx, { membershipId: id, roles }),
-    quick: async (tx, companyId, admins) => {
+    quick: async (tx, companyId, admins, held) => {
       const cfg = await procConfig(tx, companyId);
-      return admins.map((id) => [id, cfg.covers?.[id] ?? []]);
+      return admins.map((id) => [id, procCoversFor(cfg, id, held)]);
     },
   },
 };

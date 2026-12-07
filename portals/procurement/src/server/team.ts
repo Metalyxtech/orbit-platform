@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import { legacyPortal, portalRoleFor, readMemberPortals, readPortalRoles, type SessionContext } from '@orbit/core';
 import { companyPortals, memberships, users, type Tx } from '@orbit/db';
-import type { ProcRole } from '../config';
+import { adminCoversFor, type ProcRole } from '../config';
 import { procurementManifest } from '../manifest';
 import { loadConfig, PORTAL } from './shared';
 
@@ -12,7 +12,7 @@ export interface TeamMember {
   title: string | null;
   companyRole: SessionContext['role'];
   purchaseRole: ProcRole;
-  /** Extra roles a purchase admin covers. */
+  /** Extra roles a purchase admin covers (chosen, or else the roles nobody else holds). */
   covers: ProcRole[];
   /** on = can open the Purchase portal; requested = waiting for SteelConnect360; off = no access. */
   access: 'on' | 'requested' | 'off';
@@ -33,7 +33,7 @@ export async function purchaseTeam(tx: Tx, ctx: SessionContext): Promise<TeamMem
     loadConfig(tx, ctx.companyId),
   ]);
   const companyOn = cp[0]?.enabled === true;
-  return people
+  const list: TeamMember[] = people
     .map((p) => {
       const mine = rows.filter((r) => r.membershipId === p.id);
       const row = mine.find((r) => r.portal === PORTAL);
@@ -50,11 +50,14 @@ export async function purchaseTeam(tx: Tx, ctx: SessionContext): Promise<TeamMem
         title: p.title,
         companyRole: p.role,
         purchaseRole: portalRoleFor(procurementManifest, p.role, roles.get(p.id)) as ProcRole,
-        covers: p.role === 'company_admin' ? (cfg.covers?.[p.id] ?? []) : [],
+        covers: [] as ProcRole[],
         access,
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
+  const holders = list.filter((m) => m.access === 'on' && m.companyRole !== 'company_admin').map((m) => m.purchaseRole);
+  for (const m of list) if (m.companyRole === 'company_admin') m.covers = adminCoversFor(cfg, m.membershipId, holders);
+  return list;
 }
 
 /** Names of the people who hold a purchase role (and can open the portal), including admins covering it. */

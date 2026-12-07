@@ -6,6 +6,7 @@ import { productionTeam } from './admin';
 import { stepsOf, turnOf } from '@orbit/core/role-steps';
 import { loadConfig, myRole, notReady, today } from './shared';
 import { hiddenIds, visibleItems } from './scope';
+import { salesOrdersToPlan } from './workorders';
 
 // What is waiting for the signed-in person, by production role (menu badge and notifications).
 
@@ -19,6 +20,16 @@ export interface QueueItem {
 
 const woHref = (id: string) => `/production/order?id=${id}`;
 
+/** Won projects the sales manager confirmed that have no work order yet: the production engineer plans them. */
+async function toPlan(tx: Tx, ctx: SessionContext): Promise<QueueItem[]> {
+  return (await salesOrdersToPlan(tx, ctx)).map((s) => ({
+    id: `so:${s.id}`,
+    title: `Plan work order: ${s.number}`,
+    detail: `Won project · ${s.customer} · ${s.title}`,
+    href: `/production/new?so=${s.id}`,
+  }));
+}
+
 async function build(tx: Tx, ctx: SessionContext): Promise<QueueItem[]> {
   const me = await myRole(tx, ctx);
   // The GM only views, stops and comments: nothing waits for them here.
@@ -31,7 +42,7 @@ async function build(tx: Tx, ctx: SessionContext): Promise<QueueItem[]> {
   const mrs = await mrItems(tx, ctx, acts);
   items.push(...mrs);
   const wos = await tx.select().from(prodWorkOrders).where(and(eq(prodWorkOrders.companyId, ctx.companyId), inArray(prodWorkOrders.status, [...OPEN_STATUSES, 'completed'])));
-  if (!wos.length) return items;
+  if (!wos.length) return acts('engineer') ? [...items, ...(await toPlan(tx, ctx))] : items;
   const ids = wos.map((w) => w.id);
   const ops = await tx.select().from(prodOperations).where(inArray(prodOperations.workOrderId, ids));
   // Grouped once per work order (a company can have thousands of operations).
@@ -39,6 +50,7 @@ async function build(tx: Tx, ctx: SessionContext): Promise<QueueItem[]> {
   for (const o of ops) (opsBy.get(o.workOrderId) ?? opsBy.set(o.workOrderId, []).get(o.workOrderId)!).push(o);
   const urgent = (w: (typeof wos)[number]) => w.priority === 'urgent' || (!!w.due && w.due < today());
 
+  if (acts('engineer')) items.push(...(await toPlan(tx, ctx)));
   if (acts('engineer')) {
     for (const w of wos.filter((x) => x.status === 'draft' && (x.returnedNote || x.createdBy === ctx.membershipId)))
       items.push({ id: `pd:${w.id}`, title: w.returnedNote ? `${w.number} sent back: change the plan` : `Finish planning ${w.number}`, detail: w.returnedNote ?? w.title, href: woHref(w.id), urgent: !!w.returnedNote });

@@ -1,7 +1,7 @@
 import { and, count, eq, like } from 'drizzle-orm';
 import { Effects, uuidv7, type ActionContext } from '@orbit/core';
 import { DEMO_DOMAIN, DEMO_SLUG, demoUserId } from '@orbit/core/next';
-import { companies, memberships, users, withTenant, type Db } from '@orbit/db';
+import { companies, memberships, users, withTenant, type Db, type Tx } from '@orbit/db';
 import { saveBillingSettings } from '@/billing/admin';
 import { addPerson } from '@/company-admin/people';
 import { INDUSTRY_PORTALS } from '@/industry-portals';
@@ -100,48 +100,63 @@ export async function createDemoSpace(db: Db, superUserId: string) {
   await withTenant(db, { companyId: id, userId: superUserId }, async (tx) => {
     // Never runs out: ten years of free use, plans hidden.
     await saveBillingSettings(tx, id, { currency: 'INR', showPlans: true, trialDays: 3650 });
-    const [admin] = await tx
-      .select({ m: memberships.id, u: users.id })
+    await addDemoPeople(tx, await adminContext(tx, id), DEMO_PEOPLE, new Map());
+  });
+  await markDemoAccounts(db);
+  return { id, people: DEMO_PEOPLE.length + 1 };
+}
+
+/** Acting as the demo company's admin (Priya), the way Company admin > Add person runs. */
+async function adminContext(tx: Tx, companyId: string): Promise<ActionContext> {
+  const adminEmail = demoEmail(DEMO_ADMIN.name);
+  const [admin] = await tx
+    .select({ m: memberships.id, u: users.id })
+    .from(memberships)
+    .innerJoin(users, eq(users.id, memberships.userId))
+    .where(and(eq(memberships.companyId, companyId), eq(users.email, adminEmail)));
+  if (!admin) throw new Error(`The demo admin (${DEMO_ADMIN.name}) is missing from the demo company`);
+  return {
+    requestId: uuidv7(),
+    userId: admin.u,
+    email: adminEmail,
+    name: DEMO_ADMIN.name,
+    isSuperAdmin: false,
+    companyId,
+    companyName: DEMO_NAME,
+    companyStage: 'sandbox',
+    timezone: 'Asia/Kolkata',
+    membershipId: admin.m,
+    role: 'company_admin',
+    title: DEMO_ADMIN.title,
+    effects: new Effects(),
+  };
+}
+
+/** Adds people in list order (bosses first); `ids` maps names already in the company to their membership. */
+async function addDemoPeople(tx: Tx, ctx: ActionContext, list: Person[], ids: Map<string, string>) {
+  for (const p of list) {
+    const email = demoEmail(p.name);
+    const every = p.role === 'management';
+    await addPerson(tx, ctx, {
+      email,
+      name: p.name,
+      role: p.role,
+      title: p.title,
+      portals: every ? INDUSTRY_PORTALS.manufacturing : ['timesheet', 'hr', ...Object.keys(p.roles ?? {})],
+      portalRoles: p.roles ?? {},
+      supervisorId: p.boss ? ids.get(p.boss) : undefined,
+    });
+    const [m] = await tx
+      .select({ id: memberships.id })
       .from(memberships)
       .innerJoin(users, eq(users.id, memberships.userId))
-      .where(and(eq(memberships.companyId, id), eq(users.email, adminEmail)));
-    const ctx: ActionContext = {
-      requestId: uuidv7(),
-      userId: admin.u,
-      email: adminEmail,
-      name: DEMO_ADMIN.name,
-      isSuperAdmin: false,
-      companyId: id,
-      companyName: DEMO_NAME,
-      companyStage: 'sandbox',
-      timezone: 'Asia/Kolkata',
-      membershipId: admin.m,
-      role: 'company_admin',
-      title: DEMO_ADMIN.title,
-      effects: new Effects(),
-    };
-    const ids = new Map<string, string>();
-    for (const p of DEMO_PEOPLE) {
-      const email = demoEmail(p.name);
-      const every = p.role === 'management';
-      await addPerson(tx, ctx, {
-        email,
-        name: p.name,
-        role: p.role,
-        title: p.title,
-        portals: every ? INDUSTRY_PORTALS.manufacturing : ['timesheet', 'hr', ...Object.keys(p.roles ?? {})],
-        portalRoles: p.roles ?? {},
-        supervisorId: p.boss ? ids.get(p.boss) : undefined,
-      });
-      const [m] = await tx
-        .select({ id: memberships.id })
-        .from(memberships)
-        .innerJoin(users, eq(users.id, memberships.userId))
-        .where(and(eq(memberships.companyId, id), eq(users.email, email)));
-      ids.set(p.name, m.id);
-    }
-  });
-  // Demo accounts sign in only through /demo (never WorkOS): mark them.
+      .where(and(eq(memberships.companyId, ctx.companyId), eq(users.email, email)));
+    ids.set(p.name, m.id);
+  }
+}
+
+/** Demo accounts sign in only through /demo (never WorkOS): mark them. */
+async function markDemoAccounts(db: Db) {
   for (const p of DEMO_PEOPLE) {
     const email = demoEmail(p.name);
     await db
@@ -149,7 +164,39 @@ export async function createDemoSpace(db: Db, superUserId: string) {
       .set({ workosUserId: demoUserId(email) })
       .where(eq(users.email, email));
   }
-  return { id, people: DEMO_PEOPLE.length + 1 };
+}
+
+/** The people in the list who are not in the demo company yet (a demo made before they were added). */
+export async function missingDemoPeople(db: Db, companyId: string, superUserId: string) {
+  const have = await withTenant(db, { companyId, userId: superUserId }, (tx) =>
+    tx
+      .select({ email: users.email })
+      .from(memberships)
+      .innerJoin(users, eq(users.id, memberships.userId))
+      .where(eq(memberships.companyId, companyId)),
+  );
+  const emails = new Set(have.map((h) => h.email.toLowerCase()));
+  return DEMO_PEOPLE.filter((p) => !emails.has(demoEmail(p.name)));
+}
+
+/** Adds everyone missing from an existing demo company, with their portals, roles and boss. */
+export async function topUpDemoSpace(db: Db, superUserId: string) {
+  const c = await findDemoCompany(db);
+  if (!c) throw new Error('There is no demo space yet');
+  const missing = await missingDemoPeople(db, c.id, superUserId);
+  if (!missing.length) return { added: [] as string[] };
+  await withTenant(db, { companyId: c.id, userId: superUserId }, async (tx) => {
+    const rows = await tx
+      .select({ id: memberships.id, email: users.email })
+      .from(memberships)
+      .innerJoin(users, eq(users.id, memberships.userId))
+      .where(eq(memberships.companyId, c.id));
+    const byEmail = new Map(rows.map((r) => [r.email.toLowerCase(), r.id]));
+    const ids = new Map(DEMO_PEOPLE.filter((p) => byEmail.has(demoEmail(p.name))).map((p) => [p.name, byEmail.get(demoEmail(p.name))!]));
+    await addDemoPeople(tx, await adminContext(tx, c.id), missing, ids);
+  });
+  await markDemoAccounts(db);
+  return { added: missing.map((p) => `${p.name} (${p.title})`) };
 }
 
 /** Switches the demo space off (nobody can open it) or back on. */

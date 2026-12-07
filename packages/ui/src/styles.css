@@ -1221,6 +1221,10 @@ p { margin: 0 0 12px; }
 @media (max-width: 767px) {
   .o-side { position: static; height: auto; overflow: visible; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
   .o-brand { grid-row: 1; grid-column: 1; }
+  /* Search and the portal tiles get their own full-width rows, so the brand never runs under the sign-out button. */
+  .o-side > .o-gsearch-btn, .o-side > .o-ws, .o-side > .o-ws-open { grid-column: 1 / -1; width: auto; }
+  .o-brand { min-width: 0; padding: 14px 8px 12px 16px; }
+  .o-brand-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .o-side-foot { display: flex; grid-row: 1; grid-column: 2; margin: 0; padding: 0 10px 0 0; border: 0; }
   .o-side-foot > :not(.o-user), .o-user-id { display: none; }
   .o-side-scroll, .o-side > .o-nav { grid-column: 1 / -1; border-top: 1px solid var(--graphite-2); padding: 0 8px; scrollbar-width: none; }

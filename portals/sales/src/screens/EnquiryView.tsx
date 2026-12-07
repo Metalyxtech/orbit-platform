@@ -11,6 +11,7 @@ import {
   reopenProjectAction,
   sendQuoteAction,
   sendToCostingAction,
+  startCostingAction,
   setDiscountAction,
   setFollowUpAction,
   toNegotiationAction,
@@ -374,7 +375,7 @@ function ActionsPanel({ d, draft }: { d: EnquiryDetail; draft: Draft }) {
   const [sendTo, setSendTo] = useState<'exec' | 'estimator' | 'manager'>('exec');
   const [reason, setReason] = useState(LOST_REASONS[0]);
   const [advance, setAdvance] = useState(String(d.cfg.defaultAdvance));
-  const any = c.sendToCosting || c.reopen || canAsk || c.approve || c.send || c.negotiate || c.won || c.lost;
+  const any = c.sendToCosting || c.startCosting || c.reopen || canAsk || c.approve || c.send || c.negotiate || c.won || c.lost;
   if (!any)
     return (
       <div className="o-panel">
@@ -392,6 +393,12 @@ function ActionsPanel({ d, draft }: { d: EnquiryDetail; draft: Draft }) {
     <div className="o-panel">
       <h2>Next step</h2>
       <div className="o-stack" style={{ gap: 8 }}>
+        {c.startCosting && (
+          <>
+            <p className="muted" style={{ fontSize: 12, margin: 0 }}>Start costing now; the costing sheet opens here. Sales can still add project details until pricing is done.</p>
+            <Button variant="primary" disabled={busy} onClick={() => run(() => startCostingAction({ id: e.id }), 'Costing started.')}>Start costing</Button>
+          </>
+        )}
         {c.sendToCosting && (
           <>
             <p className="muted" style={{ fontSize: 12, margin: 0 }}>Add the project details and documents, then hand it to the estimator. You can still edit until pricing is done.</p>

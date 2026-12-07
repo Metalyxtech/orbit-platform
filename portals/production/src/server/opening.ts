@@ -5,7 +5,7 @@ import { duplicateProblems, importReference, isImportReference, itemKey, newImpo
 import { prodStock, prodStockMoves, type Tx } from '@orbit/db';
 import { fmtQty } from '../config';
 import { myRole, peopleById, requireRole } from './shared';
-import { r3 } from './stock';
+import { r3, setUnitCosts } from './stock';
 
 // Opening stock for the production store: a new company loads what is on its shop-floor store
 // from Excel in one go. Used directly when the company has Production only; with Purchase too, the
@@ -109,6 +109,12 @@ export async function openingBook(tx: Tx, ctx: ActionContext, rows: OpeningLine[
       byId: ctx.membershipId,
     }));
   for (const part of chunks(moves)) await tx.insert(prodStockMoves).values(part);
+  // The unit cost from the file (when given) becomes the item's cost; empty keeps what it had.
+  await setUnitCosts(
+    tx,
+    ctx.companyId,
+    steps.filter((s) => s.row.unitCost != null).map((s) => ({ id: s.kind === 'new' ? made.get(s.line)! : s.stock!.id, cost: s.row.unitCost! })),
+  );
   return steps.map(({ line, kind, action }) => ({
     line,
     kind,
@@ -185,7 +191,7 @@ export async function importOpeningStock(tx: Tx, ctx: ActionContext, input: { ro
   // The same item twice would clash in the store: say which rows, save nothing.
   const dups = duplicateProblems(parsed);
   if (dups.length) return { reference: null, added: 0, updated: 0, same: 0, toProduction: 0, value: 0, actions: [], problems: dups };
-  const rows = parsed.map((r) => ({ line: r.line, name: r.name, unit: r.unit, qty: r.qty, location: r.location }));
+  const rows = parsed.map((r) => ({ line: r.line, name: r.name, unit: r.unit, qty: r.qty, location: r.location, unitCost: r.unitCost }));
   const reference = input.dryRun ? null : importReference(newImportBatch());
   const actions = reference ? await openingBook(tx, ctx, rows, reference) : await openingPreview(tx, ctx.companyId, rows);
   const sum = summarise(actions);

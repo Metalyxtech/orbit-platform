@@ -43,10 +43,10 @@ export function CostsClient({ report }: { report: CostReport }) {
   }
 
   function download() {
-    const head = ['Project', 'Name', 'Order value', 'Hours', 'Overtime hours', 'Labour', 'Purchase', 'Manager and engineer', 'Other', 'Total cost', 'Margin', 'Pending'];
+    const head = ['Project', 'Name', 'Order value', 'Hours', 'Overtime hours', 'Labour', 'Purchase', 'Production material', 'Manager and engineer', 'Other', 'Total cost', 'Margin', 'Pending'];
     const q = (v: string | number | null) => (v == null ? '' : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
     const rows = report.projects.map((p) =>
-      [p.code, p.name, p.orderValue, p.hours, p.overtimeHours, p.labour, p.purchase, p.managerCost, p.otherCost, p.total, p.margin, p.pending.map((x) => x.text).join('; ')].map(q).join(','),
+      [p.code, p.name, p.orderValue, p.hours, p.overtimeHours, p.labour, p.purchase, p.material, p.managerCost, p.otherCost, p.total, p.margin, p.pending.map((x) => x.text).join('; ')].map(q).join(','),
     );
     const blob = new Blob([[head.join(','), ...rows].join('\n')], { type: 'text/csv' });
     const a = document.createElement('a');
@@ -83,6 +83,10 @@ export function CostsClient({ report }: { report: CostReport }) {
                       <Link className="o-btn small" href="/manage/cost-rates?missing=1">
                         Enter cost per hour
                       </Link>
+                    ) : x.kind === 'material' ? (
+                      <Link className="o-btn small" href="/production/stock">
+                        Set material cost
+                      </Link>
                     ) : (
                       <button type="button" className="o-btn small primary" onClick={() => openAdd(p, 'manager')}>
                         Add manager cost
@@ -117,6 +121,7 @@ export function CostsClient({ report }: { report: CostReport }) {
                 <th className="num">Hours</th>
                 <th className="num">Labour</th>
                 <th className="num">Purchase</th>
+                <th className="num">Material</th>
                 <th className="num">Manager</th>
                 <th className="num">Other</th>
                 <th className="num">Total cost</th>
@@ -127,7 +132,7 @@ export function CostsClient({ report }: { report: CostReport }) {
             <tbody>
               {report.projects.length === 0 && (
                 <tr>
-                  <td colSpan={10} className="faint">
+                  <td colSpan={11} className="faint">
                     No projects yet.
                   </td>
                 </tr>
@@ -143,6 +148,7 @@ export function CostsClient({ report }: { report: CostReport }) {
                     <td className="num">{p.hours ? p.hours.toFixed(1) : '-'}</td>
                     <td className="num">{m(p.labour)}</td>
                     <td className="num">{m(p.purchase)}</td>
+                    <td className="num">{m(p.material)}</td>
                     <td className="num">{m(p.managerCost)}</td>
                     <td className="num">{m(p.otherCost)}</td>
                     <td className="num">
@@ -162,7 +168,7 @@ export function CostsClient({ report }: { report: CostReport }) {
                   </tr>
                   {open === p.id && (
                     <tr>
-                      <td colSpan={10} style={{ background: 'var(--paper-2, #f6f8fb)' }}>
+                      <td colSpan={11} style={{ background: 'var(--paper-2, #f6f8fb)' }}>
                         <div className="o-half" style={{ alignItems: 'start' }}>
                           <div>
                             <strong style={{ fontSize: 13 }}>Costs added by hand</strong>
@@ -248,6 +254,7 @@ export function CostsClient({ report }: { report: CostReport }) {
                   <th className="num">{report.projects.reduce((t, p) => t + p.hours, 0).toFixed(1)}</th>
                   <th className="num">{m(report.totals.labour)}</th>
                   <th className="num">{m(report.totals.purchase)}</th>
+                  <th className="num">{m(report.totals.material)}</th>
                   <th className="num">{m(report.totals.manager)}</th>
                   <th className="num">{m(report.totals.other)}</th>
                   <th className="num">{m(report.totals.total)}</th>

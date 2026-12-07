@@ -43,6 +43,8 @@ export const MR_STATUS: Record<'store' | 'engineer' | 'manager' | 'purchase' | '
   rejected: { label: 'Rejected', tone: 'bad', who: '' },
   cancelled: { label: 'Cancelled', tone: 'grey', who: '' },
 };
+/** A request's status in words. `plain`: approval steps read "Awaiting approval" (the approval route is shown to the manager, GM and admin only). */
+export const mrLabel = (s: keyof typeof MR_STATUS, plain = false) => (plain && (s === 'engineer' || s === 'manager') ? 'Awaiting approval' : MR_STATUS[s].label);
 /** The path of a material request. */
 export const MR_FLOW = ['store', 'engineer', 'manager', 'purchase', 'ready', 'issued'] as const;
 

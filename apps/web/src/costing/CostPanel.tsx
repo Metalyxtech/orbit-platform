@@ -15,6 +15,7 @@ export function CostPanel({ report, full = false }: { report: CostReport; full?:
     { value: m(t.total), label: 'Total cost booked', hint: `${costed.length} project${costed.length === 1 ? '' : 's'}`, icon: 'chart', tone: 'steel', href: full ? undefined : '/manage/costs' },
     { value: m(t.labour), label: 'Labour', hint: 'Locked timesheets × cost per hour' },
     { value: m(t.purchase), label: 'Purchase', hint: 'Purchase orders, before tax' },
+    { value: m(t.material), label: 'Production material', hint: 'Issued to work orders × cost per unit' },
     { value: m(t.manager + t.other), label: 'Manager and other costs', hint: 'Added by the GM' },
     ...(margin != null ? [{ value: m(margin), label: 'Margin on orders', tone: (margin < 0 ? 'bad' : 'ok') as KpiItem['tone'], hint: `Order value ${m(t.orderValue)}` }] : []),
     { value: String(t.pending), label: 'Items pending', tone: t.pending ? 'hivis' : 'ok', hint: t.pending ? 'Costs still to add' : 'Nothing missing', href: pendingHref },

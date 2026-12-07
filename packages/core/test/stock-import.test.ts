@@ -4,7 +4,7 @@ import { guessMapping, normaliseUnit, parseNumber, readStockRows, stockColumns }
 describe('opening stock import', () => {
   it('has the right template columns per store', () => {
     expect(stockColumns('purchase').map((c) => c.field)).toEqual(['code', 'name', 'category', 'unit', 'qty', 'unitCost', 'reorderLevel', 'location']);
-    expect(stockColumns('production').map((c) => c.field)).toEqual(['name', 'unit', 'qty', 'location']);
+    expect(stockColumns('production').map((c) => c.field)).toEqual(['name', 'unit', 'qty', 'unitCost', 'location']);
     expect(stockColumns('purchase', true).at(-1)?.field).toBe('store');
   });
 

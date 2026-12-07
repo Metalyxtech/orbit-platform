@@ -2,17 +2,17 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { Button, Chip } from '@orbit/ui';
-import { fmtQty, MR_STATUS, RECEIPT_DOCS, roleLabel } from '../config';
+import { fmtQty, MR_STATUS, mrLabel, RECEIPT_DOCS, roleLabel } from '../config';
 import {
   adjustStockAction,
-  askMainStoreAction,
-  askPurchaseAction,
   cancelMrAction,
   confirmStoreDocUploadAction,
   createMrAction,
   decideMrAction,
+  issueAndRequestAction,
   issueMrAction,
   receiveDirectAction,
+  setStockCostAction,
   recordDeliveryAction,
   startStoreDocUploadAction,
 } from '../actions';
@@ -24,7 +24,7 @@ import { useRun } from './useRun';
 
 // Production store and material requests: the client parts (forms and buttons).
 
-export const MrChip = ({ status }: { status: MrRow['status'] }) => <Chip tone={MR_STATUS[status].tone}>{MR_STATUS[status].label}</Chip>;
+export const MrChip = ({ status, plain = false }: { status: MrRow['status']; plain?: boolean }) => <Chip tone={MR_STATUS[status].tone}>{mrLabel(status, plain)}</Chip>;
 
 type Line = { materialId: string | null; item: string; unit: string; qty: string };
 
@@ -35,6 +35,7 @@ export function WoMaterialRequests({
   mrs,
   canRequest,
   stockItems = [],
+  plain = false,
 }: {
   workOrderId: string;
   materials: { id: string; item: string; unit: string; qty: number; issuedQty: number }[];
@@ -42,6 +43,8 @@ export function WoMaterialRequests({
   canRequest: boolean;
   /** Production store and main store items: what each requested line can be issued from. */
   stockItems?: StoreItem[];
+  /** Hide the approval route (store keeper, supervisor…). */
+  plain?: boolean;
 }) {
   const { busy, run, router } = useRun();
   const [open, setOpen] = useState(false);
@@ -86,7 +89,7 @@ export function WoMaterialRequests({
                 </td>
                 <td style={{ fontSize: 12 }}>{m.items}</td>
                 <td>
-                  <MrChip status={m.status} />
+                  <MrChip status={m.status} plain={plain} />
                   {m.purchaseRef && (
                     <div className="faint" style={{ fontSize: 11 }}>
                       Purchase {m.purchaseRef}
@@ -186,12 +189,16 @@ export function MrActions({ d }: { d: MrDetail }) {
   const [dq, setDq] = useState<string[]>(d.buyLines.map((l) => String(Math.max(0, l.toBuy - l.received))));
   const [receiptId, setReceiptId] = useState<string | null>(null);
   const c = d.can;
-  const any = c.issue || c.ask || c.fromMain || c.approve || c.deliver || c.cancel;
-  const shortfall = d.lines.some((l) => l.left > l.available + 1e-9);
+  const any = c.issue || c.ask || c.approve || c.deliver || c.cancel;
+  // At the production store stage, issuing and asking for the balance is one step.
+  const startable = d.mr.status === 'store' && c.ask;
+  const balanceLeft = d.lines.some((l, i) => l.left - (Number(qty[i]) || 0) > 1e-9);
   if (!any && !receiptId)
     return (
       <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-        {MR_STATUS[d.mr.status].who
+        {!d.seeFlow && (d.mr.status === 'engineer' || d.mr.status === 'manager')
+          ? 'Waiting for approval, then it goes to Purchase.'
+          : MR_STATUS[d.mr.status].who
           ? `Waiting for the ${MR_STATUS[d.mr.status].who.toLowerCase()}.`
           : d.mr.status === 'issued'
             ? `Complete: everything was issued to ${d.wo.number}.`
@@ -203,56 +210,42 @@ export function MrActions({ d }: { d: MrDetail }) {
     <div className="o-stack" style={{ gap: 12 }}>
       {c.issue && (
         <div className="o-stack" style={{ gap: 6 }}>
-          <strong style={{ fontSize: 13 }}>Issue from the production store</strong>
-          {d.lines.map((l, i) =>
-            l.left > 0 ? (
+          <strong style={{ fontSize: 13 }}>Issue to floor</strong>
+          {d.lines.map((l, i) => {
+            const balance = Math.max(0, Math.round((l.left - (Number(qty[i]) || 0)) * 1000) / 1000);
+            return l.left > 0 ? (
               <label key={i} className="o-field">
                 {l.item}
                 <span className="faint" style={{ fontSize: 11 }}>
-                  To issue {fmtQty(l.left)} {l.unit} · in stock {fmtQty(l.available)}
+                  To issue {fmtQty(l.left)} {l.unit} · in store {fmtQty(l.available)}
+                  {startable && balance > 0 ? ` · ${fmtQty(balance)} to purchase` : ''}
                 </span>
                 <input className="o-input num" type="number" min={0} step="any" value={qty[i]} onChange={(e) => setQty(qty.map((v, j) => (j === i ? e.target.value : v)))} />
               </label>
-            ) : null,
+            ) : null;
+          })}
+          {startable && balanceLeft && (
+            <>
+              <span className="muted" style={{ fontSize: 12 }}>
+                What is in the production store is issued now. The balance is requested from Purchase in the same step
+                {d.seeFlow && d.mr.steps.length ? ` (approved by the ${d.mr.steps.map((r) => roleLabel(r).toLowerCase()).join(', then the ')} first)` : ''}.
+              </span>
+              <input className="o-input" placeholder="Note for Purchase (optional)" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
+            </>
           )}
           <Button
             variant="primary"
-            disabled={busy || !qty.some((q) => Number(q) > 0)}
-            onClick={() => run(() => issueMrAction({ id: d.mr.id, qty: qty.map((q) => Number(q) || 0) }), 'Issued to the work order.')}
+            disabled={busy || (!qty.some((q) => Number(q) > 0) && !(startable && balanceLeft))}
+            onClick={() =>
+              startable
+                ? run(
+                    () => issueAndRequestAction({ id: d.mr.id, qty: qty.map((q) => Number(q) || 0), note }),
+                    balanceLeft ? 'Issued what is in store. The balance is requested from Purchase.' : 'Issued to the work order.',
+                  )
+                : run(() => issueMrAction({ id: d.mr.id, qty: qty.map((q) => Number(q) || 0) }), 'Issued to the work order.')
+            }
           >
-            Issue to {d.wo.number}
-          </Button>
-        </div>
-      )}
-      {c.fromMain && (
-        <div className="o-stack o-mr-main" style={{ gap: 6 }}>
-          <strong style={{ fontSize: 13 }}>Available in the main store</strong>
-          <span className="muted" style={{ fontSize: 12 }}>
-            {d.lines
-              .filter((l) => l.left > 0)
-              .map((l) => `${l.item}: ${fmtQty(l.left)} ${l.unit} needed, ${fmtQty(l.inMain)} in the main store`)
-              .join(' · ')}
-            . The purchase store keeper issues it to the production store; no buying approval needed.
-          </span>
-          <Button variant="primary" disabled={busy} onClick={() => run(() => askMainStoreAction({ id: d.mr.id, note }), 'Requested from the main store.')}>
-            Request from main store
-          </Button>
-        </div>
-      )}
-      {c.ask && shortfall && (
-        <div className="o-stack" style={{ gap: 6, borderTop: '1px solid var(--line)', paddingTop: 10 }}>
-          <strong style={{ fontSize: 13 }}>Not enough in the production store</strong>
-          <span className="muted" style={{ fontSize: 12 }}>
-            {d.mr.steps.length
-              ? `Ask for the balance. The ${d.mr.steps.map((r) => roleLabel(r).toLowerCase()).join(', then the ')} approves, then it goes to Purchase (main store or buying).`
-              : 'Ask for the balance. It goes straight to Purchase (main store or buying).'}
-          </span>
-          <input className="o-input" placeholder="Note (optional)" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
-          <Button
-            disabled={busy}
-            onClick={() => run(() => askPurchaseAction({ id: d.mr.id, note }), d.mr.steps[0] ? `Sent to the ${roleLabel(d.mr.steps[0]).toLowerCase()} for approval.` : 'Sent to Purchase.')}
-          >
-            Request balance from Purchase
+            {startable && balanceLeft ? (qty.some((q) => Number(q) > 0) ? 'Issue to floor and request balance' : 'Request balance from Purchase') : `Issue to ${d.wo.number}`}
           </Button>
         </div>
       )}
@@ -497,6 +490,32 @@ export function StockAdjustForm() {
         </Button>
       </div>
     </details>
+  );
+}
+
+/** Cost per unit of a production store item, changed in place by the store keeper, manager, GM or admin. */
+export function StockCostCell({ id, cost, unit }: { id: string; cost: number | null; unit: string }) {
+  const { busy, run } = useRun();
+  const [edit, setEdit] = useState(false);
+  const [v, setV] = useState(cost == null ? '' : String(cost));
+  if (!edit)
+    return (
+      <button type="button" onClick={() => setEdit(true)} title={`Set the cost per ${unit}`} style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', font: 'inherit', color: 'inherit' }}>
+        {cost == null ? <Chip tone="warn">Set cost</Chip> : <span style={{ borderBottom: '1px dashed var(--line)' }}>{fmtQty(cost)}</span>}
+      </button>
+    );
+  return (
+    <span className="o-row" style={{ gap: 4, justifyContent: 'flex-end' }}>
+      <input className="o-input num" style={{ width: 90 }} type="number" min={0} step="any" value={v} autoFocus aria-label={`Cost per ${unit}`} onChange={(e) => setV(e.target.value)} />
+      <Button
+        size="small"
+        variant="primary"
+        disabled={busy || v.trim() === '' || Number(v) < 0}
+        onClick={async () => (await run(() => setStockCostAction({ id, cost: Number(v) }), 'Cost saved.')) && setEdit(false)}
+      >
+        Save
+      </Button>
+    </span>
   );
 }
 

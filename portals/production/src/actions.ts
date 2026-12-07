@@ -32,6 +32,15 @@ export async function finalReworkDoneAction(input: { workOrderId: string; remark
 export async function issueMaterialsAction(input: In<typeof store.issueMaterials>) {
   return runPortalAction(PORTAL, (tx, ctx) => store.issueMaterials(tx, ctx, input));
 }
+export async function issueToFloorAction(input: In<typeof store.issueToFloor>) {
+  return runPortalAction(PORTAL, (tx, ctx) => store.issueToFloor(tx, ctx, input));
+}
+export async function issueAndRequestAction(input: In<typeof mr.issueAndRequest>) {
+  return runPortalAction(PORTAL, (tx, ctx) => mr.issueAndRequest(tx, ctx, input));
+}
+export async function setStockCostAction(input: In<typeof stock.setStockCost>) {
+  return runPortalAction(PORTAL, (tx, ctx) => stock.setStockCost(tx, ctx, input));
+}
 export async function dispatchAction(input: { workOrderId: string; reference: string }) {
   return runPortalAction(PORTAL, (tx, ctx) => store.dispatch(tx, ctx, input));
 }

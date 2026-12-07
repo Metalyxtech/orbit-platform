@@ -37,7 +37,7 @@ type Who = Pick<SessionContext, 'companyId' | 'membershipId' | 'role'> & { reque
 
 const missing = (err: unknown) => {
   const code = (err as { code?: string; cause?: { code?: string } })?.code ?? (err as { cause?: { code?: string } })?.cause?.code;
-  return code === '42P01' || /cost_rates|project_cost_items|cost_settings|timesheet_costs/.test(String(err));
+  return code === '42P01' || code === '42703' || /cost_rates|project_cost_items|cost_settings|timesheet_costs|unit_cost/.test(String(err));
 };
 
 /** Runs a read that needs migration 0048 in a savepoint; `fallback` when it has not run. */
@@ -259,7 +259,7 @@ export async function removeCostItem(tx: Tx, who: Who, input: { id: string }) {
 // ---- The report --------------------------------------------------------------------------------
 
 export type CostItem = { id: string; kind: 'manager' | 'other'; label: string; amount: number; addedAt: string };
-export type Pending = { kind: 'rate' | 'manager'; text: string };
+export type Pending = { kind: 'rate' | 'manager' | 'material'; text: string };
 
 export type ProjectCost = {
   id: string;
@@ -272,6 +272,8 @@ export type ProjectCost = {
   overtimeHours: number;
   labour: number;
   purchase: number;
+  /** Production material issued to the project's work orders, at its cost per unit. */
+  material: number;
   managerCost: number;
   otherCost: number;
   total: number;
@@ -287,7 +289,7 @@ export type CostReport = {
   projects: ProjectCost[];
   /** Purchase orders not tied to any project (general stores…). */
   unlinkedPurchase: number;
-  totals: { labour: number; purchase: number; manager: number; other: number; total: number; orderValue: number; pending: number };
+  totals: { labour: number; purchase: number; material: number; manager: number; other: number; total: number; orderValue: number; pending: number };
   /** People with locked hours and no cost yet (any project). */
   missingRates: { id: string; name: string; hours: number }[];
 };
@@ -315,6 +317,42 @@ async function purchaseByProject(tx: Tx, companyId: string, byCode: Map<string, 
     out.set(projectId, r2((out.get(projectId) ?? 0) + value));
   }
   return out;
+}
+
+/**
+ * Production material issued to work orders, per project: quantity × the cost per unit it went out
+ * at (else the item's current cost). A work order's project is the company project picked on it, or
+ * the project of its sales order. Empty before migration 0050 or without Production.
+ */
+async function materialByProject(tx: Tx, companyId: string, byCode: Map<string, string>) {
+  type Row = { project: string | null; orderNo: string | null; value: string | null; unpriced: string | number };
+  const rows = await safe(
+    tx,
+    async (sp) => {
+      const r = await sp.execute(sql`
+        select w.fields->>'_project' as project, so.number as "orderNo",
+               sum(i.qty * coalesce(i.unit_cost, s.unit_cost))::text as value,
+               count(*) filter (where coalesce(i.unit_cost, s.unit_cost) is null and i.qty > 0) as unpriced
+        from prod_issues i
+        join prod_work_orders w on w.id = i.work_order_id
+        join prod_materials m on m.id = i.material_id
+        left join prod_stock s on s.company_id = i.company_id and lower(s.name) = lower(m.item) and lower(s.unit) = lower(m.unit)
+        left join sales_orders so on so.id = w.sales_order_id
+        where i.company_id = ${companyId}::uuid
+        group by 1, 2`);
+      return ((r as unknown as { rows?: Row[] }).rows ?? (r as unknown as Row[])) as Row[];
+    },
+    [] as Row[],
+  );
+  const value = new Map<string, number>();
+  const unpriced = new Map<string, number>();
+  for (const r of rows) {
+    const id = r.project || (r.orderNo ? (byCode.get(r.orderNo.toLowerCase()) ?? null) : null);
+    if (!id) continue;
+    value.set(id, r2((value.get(id) ?? 0) + Number(r.value ?? 0)));
+    unpriced.set(id, (unpriced.get(id) ?? 0) + Number(r.unpriced ?? 0));
+  }
+  return { value, unpriced };
 }
 
 /** The currency costs are entered and reported in: the one the GM chose, else the billing currency. */
@@ -358,7 +396,7 @@ export async function setCostCurrency(tx: Tx, who: Who, raw: { currency: string 
 export async function projectCostReport(tx: Tx, who: Pick<SessionContext, 'companyId'>): Promise<CostReport> {
   const companyId = who.companyId;
   const currency = await costCurrency(tx, companyId);
-  const empty: CostReport = { ready: false, currency, projects: [], unlinkedPurchase: 0, totals: { labour: 0, purchase: 0, manager: 0, other: 0, total: 0, orderValue: 0, pending: 0 }, missingRates: [] };
+  const empty: CostReport = { ready: false, currency, projects: [], unlinkedPurchase: 0, totals: { labour: 0, purchase: 0, material: 0, manager: 0, other: 0, total: 0, orderValue: 0, pending: 0 }, missingRates: [] };
   const rates = await ratesOf(tx, companyId);
   if (!rates) return empty;
 
@@ -382,6 +420,7 @@ export async function projectCostReport(tx: Tx, who: Pick<SessionContext, 'compa
     .groupBy(timesheetEntries.projectId, timesheets.membershipId, timesheets.id);
   const kept = await lockedRates(tx, companyId);
   const purchase = await purchaseByProject(tx, companyId, byCode);
+  const material = await materialByProject(tx, companyId, byCode);
   const items = await tx.select().from(projectCostItems).where(eq(projectCostItems.companyId, companyId)).orderBy(asc(projectCostItems.addedAt));
 
   const noRate = [...new Set(hours.filter((h) => !kept.has(h.sheetId) && !rates.has(h.personId)).map((h) => h.personId))];
@@ -415,14 +454,17 @@ export async function projectCostReport(tx: Tx, who: Pick<SessionContext, 'compa
     const managerCost = r2(own.filter((i) => i.kind === 'manager').reduce((t, i) => t + i.amount, 0));
     const otherCost = r2(own.filter((i) => i.kind === 'other').reduce((t, i) => t + i.amount, 0));
     const buy = purchase.get(p.id) ?? 0;
+    const mat = material.value.get(p.id) ?? 0;
+    const matUnpriced = material.unpriced.get(p.id) ?? 0;
     const hoursTotal = r2(hs.reduce((t, h) => t + h.hours, 0));
     // A closed project with nothing booked is not worth a row.
-    if (p.status !== 'active' && !hoursTotal && !buy && !own.length) continue;
-    const total = r2(labour + buy + managerCost + otherCost);
+    if (p.status !== 'active' && !hoursTotal && !buy && !mat && !own.length) continue;
+    const total = r2(labour + buy + mat + managerCost + otherCost);
     const ov = orderValue.get(p.code.toLowerCase()) ?? null;
     const pending: Pending[] = [
       ...[...unpriced].map(([id, h]): Pending => ({ kind: 'rate', text: `${names.get(id) ?? 'Someone'}: ${r2(h)} h without a cost per hour` })),
       ...(hoursTotal > 0 && !own.some((i) => i.kind === 'manager') ? [{ kind: 'manager' as const, text: 'Manager and engineer cost not added yet' }] : []),
+      ...(matUnpriced > 0 ? [{ kind: 'material' as const, text: `${matUnpriced} production material issue${matUnpriced === 1 ? '' : 's'} without a cost per unit (set it in Production stock)` }] : []),
     ];
     list.push({
       id: p.id,
@@ -434,6 +476,7 @@ export async function projectCostReport(tx: Tx, who: Pick<SessionContext, 'compa
       overtimeHours: r2(hs.reduce((t, h) => t + h.overtime, 0)),
       labour: r2(labour),
       purchase: buy,
+      material: mat,
       managerCost,
       otherCost,
       total,
@@ -455,6 +498,7 @@ export async function projectCostReport(tx: Tx, who: Pick<SessionContext, 'compa
     totals: {
       labour: sum((p) => p.labour),
       purchase: sum((p) => p.purchase),
+      material: sum((p) => p.material),
       manager: sum((p) => p.managerCost),
       other: sum((p) => p.otherCost),
       total: sum((p) => p.total),

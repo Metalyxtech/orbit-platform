@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { Chip } from '@orbit/ui';
-import { fmtDate, fmtQty, MR_STATUS } from '../config';
+import { fmtDate, fmtQty, MR_STATUS, mrLabel } from '../config';
 import type { WoDetail, WoSupply } from '../server';
 import { mrHref, Progress } from './ui';
 
@@ -96,7 +96,7 @@ const AT: Record<WoSupply['status'], number> = { store: 1, engineer: 2, manager:
  * A work order's material requests on one screen: where each request is, the purchase behind it
  * (request and PO number, stage) when the company uses Purchase, and every line's quantities.
  */
-export function SupplyPanel({ supply, purchaseUsed }: { supply: WoSupply[]; purchaseUsed: boolean }) {
+export function SupplyPanel({ supply, purchaseUsed, plain = false }: { supply: WoSupply[]; purchaseUsed: boolean; plain?: boolean }) {
   if (!supply.length) return null;
   return (
     <div className="o-panel">
@@ -116,7 +116,7 @@ export function SupplyPanel({ supply, purchaseUsed }: { supply: WoSupply[]; purc
                 <Link href={mrHref(m.id)}>
                   <strong>{m.number}</strong>
                 </Link>
-                <Chip tone={st.tone}>{st.label}</Chip>
+                <Chip tone={st.tone}>{mrLabel(m.status, plain)}</Chip>
                 <span className="faint">
                   {m.by ? `Requested by ${m.by} · ` : ''}
                   {fmtDate(m.at)}

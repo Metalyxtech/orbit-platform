@@ -22,10 +22,11 @@ export function shortMoneyFmt(currency: string) {
   };
 }
 
-/** The four parts of a project's cost, in chart order and colours. */
+/** The parts of a project's cost, in chart order and colours. */
 export const COST_SERIES = [
   { key: 'labour', name: 'Labour (timesheets)', color: '#2f6fb3' },
   { key: 'purchase', name: 'Purchase (POs)', color: '#d08a1e' },
+  { key: 'material', name: 'Production material', color: '#2a7556' },
   { key: 'managerCost', name: 'Manager and engineer', color: '#6b4fa3' },
   { key: 'otherCost', name: 'Other costs', color: '#5f7d8c' },
 ] as const;

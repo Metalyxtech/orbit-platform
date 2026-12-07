@@ -151,6 +151,7 @@ export async function importOpeningStock(tx: Tx, ctx: ActionContext, input: { ro
           unit: r.unit,
           qty: r.qty,
           location: r.location,
+          unitCost: r.unitCost,
         }))
     : [];
 

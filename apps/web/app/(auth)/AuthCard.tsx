@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { PolicyLinks } from '@/legal/PolicyLinks';
 
 /** Sign-in, registration and waiting screens: brand panel on the left, the task on the right. */
 export function AuthCard({
@@ -51,7 +52,7 @@ export function AuthCard({
           <h1>{title}</h1>
           {children}
           <p className="o-auth-legal">
-            <a href="/legal/terms">Terms and Conditions</a> · <a href="/legal/privacy">Privacy Policy</a>
+            <PolicyLinks />
           </p>
         </div>
       </div>

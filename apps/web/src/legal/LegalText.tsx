@@ -1,7 +1,7 @@
 import type { LegalDocument } from './documents';
 
 /** One legal document as readable text. `compact` fits it in a scroll box on the sign page. */
-export function LegalText({ doc, compact }: { doc: LegalDocument; compact?: boolean }) {
+export function LegalText({ doc, compact }: { doc: Pick<LegalDocument, 'title' | 'version' | 'effective' | 'intro' | 'sections'>; compact?: boolean }) {
   return (
     <article className="o-legal" style={compact ? { maxHeight: 260, overflowY: 'auto', border: '1px solid var(--line)', borderRadius: 4, padding: '12px 14px', background: 'var(--paper, #fff)' } : undefined}>
       {!compact && <h1 style={{ marginBottom: 4 }}>{doc.title}</h1>}

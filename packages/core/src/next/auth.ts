@@ -106,13 +106,18 @@ export const COMPANY_COOKIE = 'orbit_company';
 export async function signOutUrl(): Promise<string> {
   const identity = await readIdentity();
   const jar = await cookies();
-  jar.delete(SESSION_COOKIE);
-  jar.delete(DEV_COOKIE);
+  // Expired with the same flags they were set with: a browser can ignore a plain delete of a
+  // Secure cookie, which left people signed in after pressing Sign out.
+  const gone = { path: '/', maxAge: 0, expires: new Date(0), secure: true, httpOnly: true, sameSite: 'lax' as const };
+  jar.set(SESSION_COOKIE, '', gone);
+  jar.set(DEV_COOKIE, '', gone);
   // Someone in several companies is asked again which one to open at the next sign-in.
-  jar.delete(COMPANY_COOKIE);
+  jar.set(COMPANY_COOKIE, '', gone);
   if (identity?.sessionId && !devAuthEnabled()) {
     const w = await getWorkOS();
     return w.userManagement.getLogoutUrl({ sessionId: identity.sessionId, returnTo: process.env.APP_BASE_URL });
   }
+  // Demo people go back to the demo list to pick someone else (the passcode stays entered).
+  if (identity?.workosUserId.startsWith('demo|')) return '/demo';
   return '/sign-in';
 }

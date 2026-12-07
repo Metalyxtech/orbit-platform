@@ -40,7 +40,16 @@ export function ApprovalsClient({ rows }: { rows: InboxRow[] }) {
     setOtRate('');
     if (!selected) return setDetail(null);
     let alive = true;
-    taskDetailAction({ taskId: selected }).then((res) => alive && res.ok && setDetail(res.data));
+    taskDetailAction({ taskId: selected }).then((res) => {
+      if (!alive || !res.ok) return;
+      setDetail(res.data);
+      // The person's last cost shows filled in: change it only if their cost per hour changed.
+      const last = res.data.cost.current;
+      if (last) {
+        setHourly(String(last.hourly));
+        setOtRate(String(last.overtime));
+      }
+    });
     return () => {
       alive = false;
     };
@@ -50,11 +59,16 @@ export function ApprovalsClient({ rows }: { rows: InboxRow[] }) {
   const bulkable = visible.filter((r) => r.overtime === 0);
   const oldest = rows.reduce<string | null>((o, r) => (!o || (r.submittedAt && r.submittedAt < o) ? r.submittedAt : o), null);
 
+  // Cost box: when the cost is still missing, and at the last step (where the week locks at this cost).
+  const showCost = !!detail && detail.cost.ready && (detail.cost.needed || detail.cost.lastStep);
+
   async function decide(action: 'approve' | 'return' | 'reject') {
     if (!detail) return;
     if (action !== 'approve' && !comment.trim()) return toast('Add a comment so the employee knows what to fix.', 'bad');
-    const askCost = action === 'approve' && detail.cost.needed;
-    if (askCost && detail.cost.lastStep && !(Number(hourly) > 0)) return toast(`Enter ${detail.employee}'s cost per hour to lock this week.`, 'bad');
+    const last = detail.cost.current;
+    const changed = Number(hourly) > 0 && (!last || Number(hourly) !== last.hourly || (Number(otRate) > 0 && Number(otRate) !== last.overtime));
+    const askCost = action === 'approve' && showCost && changed;
+    if (action === 'approve' && detail.cost.needed && detail.cost.lastStep && !(Number(hourly) > 0)) return toast(`Enter ${detail.employee}'s cost per hour to lock this week.`, 'bad');
     setBusy(true);
     // The expected status makes a double click harmless: the second call gets a conflict.
     const res = await decideAction({
@@ -62,7 +76,7 @@ export function ApprovalsClient({ rows }: { rows: InboxRow[] }) {
       action,
       comment: comment || undefined,
       expectedStatus: 'pending',
-      cost: askCost && Number(hourly) > 0 ? { hourly: Number(hourly), overtime: Number(otRate) > 0 ? Number(otRate) : undefined } : undefined,
+      cost: askCost ? { hourly: Number(hourly), overtime: Number(otRate) > 0 ? Number(otRate) : undefined } : undefined,
     });
     setBusy(false);
     if (!res.ok) return toast(res.error, 'bad');
@@ -242,14 +256,17 @@ export function ApprovalsClient({ rows }: { rows: InboxRow[] }) {
                   }))}
                 />
               )}
-              {detail.cost.needed && (
-                <div className="o-banner hivis">
-                  <strong>Cost per hour for {detail.employee}</strong>
+              {showCost && (
+                <div className={detail.cost.needed ? 'o-banner hivis' : 'o-banner'}>
+                  <strong>
+                    Cost per hour for {detail.employee} ({detail.cost.currency})
+                  </strong>
                   <p style={{ margin: '4px 0 8px', fontSize: 13 }}>
-                    {detail.cost.lastStep
-                      ? 'Needed before this week can be locked: it prices their hours in the project cost report.'
-                      : 'Not set yet. You can enter it now; it is needed before the last approver locks the week.'}{' '}
-                    Entered once per person; a manager can change it later in Cost rates.
+                    {detail.cost.needed
+                      ? detail.cost.lastStep
+                        ? 'Needed before this week can be locked: it prices their hours in the project cost report.'
+                        : 'Not set yet. You can enter it now; it is needed before the last approver locks the week.'
+                      : 'Their last cost is filled in. Change it only if their cost per hour has changed; the new cost applies from this week on.'}
                   </p>
                   <div className="o-row" style={{ gap: 8, flexWrap: 'wrap' }}>
                     <label className="o-field" style={{ margin: 0 }}>

@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { ActionContext, SessionContext } from '@orbit/core';
-import { CostRateNeeded, needsRate, requireRateToLock, saveRate } from '@orbit/core/costing';
+import { CostRateNeeded, costCurrency, ratesOf, requireRateToLock, saveRate, snapshotRate } from '@orbit/core/costing';
 import { decideTask, nextStepIndex, WorkflowConflictError, type Decision, type WorkflowContext } from '@orbit/core/workflow';
 import {
   costCodes,
@@ -155,8 +155,9 @@ export async function taskDetail(tx: Tx, ctx: SessionContext, input: { taskId: s
     overtime: sheet.overtimeHours,
     overtimeSplit: { preApproved: ot.preApprovedOt, notPreApproved: ot.notPreApprovedOt, workday: ot.workdayOt, offday: ot.offdayOt, rostered: ot.rostered },
     note: sheet.note,
-    // Project costing: the last approver must enter the person's cost per hour before the week locks.
-    cost: { needed: await needsRate(tx, ctx.companyId, sheet.membershipId), lastStep: !next },
+    // Project costing: the last approver confirms the person's cost per hour before the week locks.
+    // The last cost shows filled in; it is changed only when the cost per hour changed.
+    cost: await costFor(tx, ctx.companyId, sheet.membershipId, !next),
     warning: next
       ? `${overDay ? `A day has ${sheet.maxDayHours} h. ` : ''}After you approve, the week goes to ${next.name}${next.reason ? ` (${next.reason.toLowerCase()})` : ''}.`
       : null,
@@ -166,12 +167,19 @@ export async function taskDetail(tx: Tx, ctx: SessionContext, input: { taskId: s
   };
 }
 
+/** The person's last cost per hour, whether one is still needed, and the currency (ready: false before migration 0048). */
+async function costFor(tx: Tx, companyId: string, personId: string, lastStep: boolean) {
+  const rates = await ratesOf(tx, companyId, [personId]);
+  const current = rates?.get(personId) ?? null;
+  return { ready: !!rates, needed: !!rates && !current, lastStep, current, currency: await costCurrency(tx, companyId) };
+}
+
 const decideInput = z.object({
   taskId: z.uuid(),
   action: z.enum(['approve', 'return', 'reject']),
   comment: z.string().max(2000).optional(),
   expectedStatus: z.literal('pending').default('pending'),
-  /** The person's cost per hour, entered by the approver when it is still missing. */
+  /** The person's cost per hour, sent by the approver when it is missing or has changed. */
   cost: z.object({ hourly: z.coerce.number(), overtime: z.coerce.number().optional() }).optional(),
 });
 
@@ -202,6 +210,7 @@ export async function decide(tx: Tx, ctx: ActionContext, raw: z.input<typeof dec
     if (input.cost?.hourly) await saveRate(tx, ctx, { membershipId: sheet.membershipId, ...input.cost }, { approver: true });
     await requireRateToLock(tx, ctx.companyId, { id: sheet.membershipId, name: employee.name });
     await tx.update(timesheets).set({ status: 'locked', approvedAt: now, lockedAt: now }).where(eq(timesheets.id, sheet.id));
+    await snapshotRate(tx, ctx.companyId, sheet);
     const settings = await loadSettings(tx, ctx.companyId);
     await emit(tx, ctx, 'timesheet.approved', {
       timesheetId: sheet.id,

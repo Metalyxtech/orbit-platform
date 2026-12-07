@@ -15,6 +15,8 @@ export function RatesClient({ people, canEdit, currency, missingFirst }: { peopl
   const [onlyMissing, setOnlyMissing] = useState(missingFirst);
   const [draft, setDraft] = useState<Record<string, { hourly: string; overtime: string }>>({});
   const [busy, setBusy] = useState<string | null>(null);
+  // A changed cost applies to weeks locked from now on; a manager can also re-price weeks already locked.
+  const [reprice, setReprice] = useState(false);
 
   const missing = people.filter((p) => !p.rate);
   const waiting = missing.filter((p) => p.lockedHours > 0);
@@ -26,7 +28,12 @@ export function RatesClient({ people, canEdit, currency, missingFirst }: { peopl
     const d = draft[p.id];
     if (!d || !(Number(d.hourly) > 0)) return toast('Enter the cost per hour', 'bad');
     setBusy(p.id);
-    const res = await saveRateAction({ membershipId: p.id, hourly: Number(d.hourly), overtime: Number(d.overtime) > 0 ? Number(d.overtime) : undefined });
+    const res = await saveRateAction({
+      membershipId: p.id,
+      hourly: Number(d.hourly),
+      overtime: Number(d.overtime) > 0 ? Number(d.overtime) : undefined,
+      repriceLocked: !!p.rate && canEdit && reprice,
+    });
     setBusy(null);
     if (!res.ok) return toast(res.error, 'bad');
     toast(`Saved ${p.name}'s cost.`);
@@ -46,6 +53,11 @@ export function RatesClient({ people, canEdit, currency, missingFirst }: { peopl
         <label className="o-row" style={{ gap: 6, fontSize: 13 }}>
           <input type="checkbox" checked={onlyMissing} onChange={(e) => setOnlyMissing(e.target.checked)} /> Only people without a cost ({missing.length})
         </label>
+        {canEdit && (
+          <label className="o-row" style={{ gap: 6, fontSize: 13 }} title="Off: a changed cost applies to weeks locked from now on. On: weeks already locked are re-priced too.">
+            <input type="checkbox" checked={reprice} onChange={(e) => setReprice(e.target.checked)} /> When I change a cost, also re-price weeks already locked
+          </label>
+        )}
       </div>
       <div className="o-panel flush" style={{ overflowX: 'auto' }}>
         <table className="o-table">

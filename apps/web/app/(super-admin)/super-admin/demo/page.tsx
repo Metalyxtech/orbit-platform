@@ -1,8 +1,8 @@
 import { demoPasscode } from '@orbit/core/next';
 import { getDb } from '@orbit/core/next';
 import { requireSuperAdminPage } from '../data';
-import { createDemoAction, setDemoOpenAction } from './actions';
-import { DEMO_ADMIN, DEMO_PEOPLE, demoPeopleCount, findDemoCompany } from './seed';
+import { createDemoAction, setDemoOpenAction, topUpDemoAction } from './actions';
+import { DEMO_ADMIN, DEMO_PEOPLE, demoPeopleCount, findDemoCompany, missingDemoPeople } from './seed';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,6 +13,7 @@ export default async function DemoSpace({ searchParams }: { searchParams: Promis
   const db = await getDb();
   const company = await findDemoCompany(db);
   const people = company ? await demoPeopleCount(db, company.id, me.userId) : 0;
+  const missing = company ? await missingDemoPeople(db, company.id, me.userId) : [];
   const passcode = !!(await demoPasscode());
   const depts = [{ name: DEMO_ADMIN.name, title: DEMO_ADMIN.title }, ...DEMO_PEOPLE];
   return (
@@ -52,12 +53,26 @@ export default async function DemoSpace({ searchParams }: { searchParams: Promis
               </button>
             </form>
           ) : (
-            <form action={setDemoOpenAction}>
-              <input type="hidden" name="open" value={company.status === 'active' ? '0' : '1'} />
-              <button className="o-btn" type="submit">
-                {company.status === 'active' ? 'Switch demo space off' : 'Switch demo space on'}
-              </button>
-            </form>
+            <div className="o-row" style={{ gap: 8, flexWrap: 'wrap' }}>
+              <form action={setDemoOpenAction}>
+                <input type="hidden" name="open" value={company.status === 'active' ? '0' : '1'} />
+                <button className="o-btn" type="submit">
+                  {company.status === 'active' ? 'Switch demo space off' : 'Switch demo space on'}
+                </button>
+              </form>
+              {missing.length > 0 && (
+                <form action={topUpDemoAction}>
+                  <button className="o-btn primary" type="submit">
+                    Add {missing.length} missing {missing.length === 1 ? 'person' : 'people'}
+                  </button>
+                </form>
+              )}
+            </div>
+          )}
+          {missing.length > 0 && (
+            <p className="muted" style={{ fontSize: 13, marginTop: 8 }}>
+              Not in the demo company yet: {missing.map((p) => `${p.name} (${p.title})`).join(', ')}.
+            </p>
           )}
           <p className="muted" style={{ fontSize: 13, marginTop: 12 }}>
             To remove it and everything made in it for good, run <code>pnpm db:demo-delete</code> with the database owner URL.

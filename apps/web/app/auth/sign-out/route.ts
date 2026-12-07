@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { signOutUrl } from '@orbit/core/next';
+import { publicHost, publicOrigin } from '@/http/public-origin';
 
 /**
  * Sign-out is a same-origin POST, so another site cannot sign people out with a link or image.
@@ -8,15 +9,16 @@ import { signOutUrl } from '@orbit/core/next';
  */
 export async function POST(req: NextRequest) {
   const origin = req.headers.get('origin');
-  const host = req.headers.get('x-forwarded-host') ?? req.headers.get('host');
-  if (origin && new URL(origin).host !== host) return new NextResponse('Forbidden', { status: 403 });
+  if (origin && new URL(origin).host !== publicHost(req)) return new NextResponse('Forbidden', { status: 403 });
   const url = await signOutUrl();
-  const res = NextResponse.redirect(url.startsWith('http') ? url : new URL(url, req.nextUrl.origin), 303);
+  // Relative targets (/sign-in, /demo) are built from the public host: behind Amplify the
+  // server's own origin is an internal address the browser cannot open.
+  const res = NextResponse.redirect(url.startsWith('http') ? url : new URL(url, publicOrigin(req)), 303);
   res.headers.set('Clear-Site-Data', '"cache", "storage"');
   return res;
 }
 
 /** Old links and bookmarks: go home without signing out. */
 export function GET(req: NextRequest) {
-  return NextResponse.redirect(new URL('/', req.nextUrl.origin));
+  return NextResponse.redirect(new URL('/', publicOrigin(req)));
 }

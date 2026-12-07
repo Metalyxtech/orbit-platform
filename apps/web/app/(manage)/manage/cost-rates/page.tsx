@@ -21,7 +21,7 @@ export default async function CostRatesPage({ searchParams }: { searchParams: Pr
       <div className="o-page">
         <p className="muted" style={{ fontSize: 13, margin: 0, maxWidth: '80ch' }}>
           What one hour of each person costs the company: supervisors, crew, engineers, managers and other staff. It prices their <strong>locked timesheet hours</strong> in the GM&apos;s project
-          cost report, and a week cannot be locked until the person has a cost. Overtime left blank is one and a half times the hourly cost.{' '}
+          cost report, and a week cannot be locked until the person has a cost. Overtime left blank is one and a half times the hourly cost. Each person&apos;s last cost is reused every week; change it only when their cost per hour changes, and the new cost applies from then on.{' '}
           {d.board.canEdit ? 'You can change any cost.' : 'You can fill a missing cost; a manager changes one already set.'}
         </p>
         {!d.board.ready ? (

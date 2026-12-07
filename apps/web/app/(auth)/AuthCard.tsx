@@ -9,6 +9,7 @@ export function AuthCard({
   kicker,
   topLink,
   variant,
+  wide,
 }: {
   title: string;
   children: ReactNode;
@@ -19,9 +20,11 @@ export function AuthCard({
   topLink?: ReactNode;
   /** "workspace": the sign-in look (large logo, glass portal tiles on a dark panel). */
   variant?: 'workspace';
+  /** A wider form side (long lists, e.g. the demo people). */
+  wide?: boolean;
 }) {
   return (
-    <main className={`o-auth${brand ? ' with-brand' : ''}${variant === 'workspace' ? ' o-auth-ws' : ''}`}>
+    <main className={`o-auth${brand ? ' with-brand' : ''}${variant === 'workspace' ? ' o-auth-ws' : ''}${wide ? ' o-auth-wide' : ''}`}>
       <aside className="o-auth-brand">
         <div className="o-brand" style={{ padding: 0 }}>
           <div className="o-brand-mark" aria-hidden />

@@ -7,7 +7,7 @@ import { itemKey } from '@orbit/core/stock-import';
 import { deliverToProduction, purchaseOn, purchaseStatus, raisePurchase, type SupplyUpdate } from '@orbit/core/supply';
 import { prodIssues, prodMaterials, prodMatRequests, prodReceipts, prodWorkOrders, type MrLine, type MrStatus, type Tx } from '@orbit/db';
 import { fmtQty, MR_STATUS, mrApproversOf, roleLabel, type MrApprover } from '../config';
-import { availability, priceIssue, r3, stockIn, stockOut, unitCosts } from './stock';
+import { availability, blendCosts, priceIssue, r3, stockIn, stockOut, unitCosts } from './stock';
 import { hiddenIds, projectOfWo } from './scope';
 import { hasRole, loadConfig, lockWo, logEvent, myRole, peopleById, requireRole, today } from './shared';
 
@@ -361,7 +361,7 @@ export async function onSupplyUpdate(tx: Tx, ctx: ActionContext, u: SupplyUpdate
   // Purchase reports totals per line; only what is new since the last report is booked.
   const idx = buyIndex(mr.lines);
   const lines = mr.lines.map((l) => ({ ...l }));
-  const arrived: { item: string; qty: number; unit: string }[] = [];
+  const arrived: { item: string; qty: number; unit: string; cost: number | null }[] = [];
   idx.forEach((i, k) => {
     const l = lines[i];
     const main = l.fromMain ?? 0;
@@ -369,10 +369,12 @@ export async function onSupplyUpdate(tx: Tx, ctx: ActionContext, u: SupplyUpdate
     if (q <= 0) return;
     if (u.kind === 'issued') l.fromMain = r3(main + q);
     l.received = r3(l.received + q);
-    arrived.push({ item: l.item, qty: q, unit: l.unit });
+    arrived.push({ item: l.item, qty: q, unit: l.unit, cost: u.unitCost?.[k] ?? null });
   });
   const where = u.kind === 'issued' ? 'from the main store' : u.receivedAt === 'purchase' ? 'from the purchase store' : 'at the production store';
   await stockIn(tx, ctx, arrived, `${mr.number} / ${u.ref}`, u.kind === 'issued' ? 'Issued from the main store' : `Purchase ${u.ref}`);
+  // What it cost (main store average, or the price paid) prices the issue to the work order for the project cost report.
+  await blendCosts(tx, ctx.companyId, arrived);
   // Everything asked for has arrived: ready to issue. Otherwise Purchase is still buying the rest.
   const complete = lines.every((l) => l.received >= l.toBuy - 1e-9);
   await save(tx, mr.id, { lines, status: complete ? 'ready' : 'purchase' });

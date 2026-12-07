@@ -4,6 +4,7 @@ import {
   costRates,
   costSettings,
   memberships,
+  procItems,
   procLines,
   procQuotes,
   procRequests,
@@ -294,13 +295,18 @@ export type CostReport = {
   missingRates: { id: string; name: string; hours: number }[];
 };
 
-/** Purchase value per project: requests with a PO, at the awarded quote (else the estimate), before tax. */
+/**
+ * Purchase value per project: requests with a PO, at the awarded quote (else the estimate), before
+ * tax, plus main store stock issued to the project at its average cost. Requests raised by
+ * Production are left out: that material goes into the production store at the price paid and is
+ * counted once, as Production material, when it is issued to the work order.
+ */
 async function purchaseByProject(tx: Tx, companyId: string, byCode: Map<string, string>) {
   const reqs = await tx
-    .select({ id: procRequests.id, header: procRequests.header, award: procRequests.awardQuoteId, orderNo: salesOrders.number })
+    .select({ id: procRequests.id, header: procRequests.header, award: procRequests.awardQuoteId, poNo: procRequests.poNo, orderNo: salesOrders.number })
     .from(procRequests)
     .leftJoin(salesOrders, sql`${salesOrders.id}::text = ${procRequests.header}->>'_order'`)
-    .where(and(eq(procRequests.companyId, companyId), isNotNull(procRequests.poNo), ne(procRequests.stage, 'rejected')));
+    .where(and(eq(procRequests.companyId, companyId), ne(procRequests.stage, 'rejected'), sql`not (${procRequests.header} ? '_from')`));
   const out = new Map<string | null, number>();
   if (!reqs.length) return out;
   const ids = reqs.map((r) => r.id);
@@ -308,13 +314,18 @@ async function purchaseByProject(tx: Tx, companyId: string, byCode: Map<string, 
   const awards = reqs.map((r) => r.award).filter((a): a is string => !!a);
   const quotes = awards.length ? await tx.select({ id: procQuotes.id, rates: procQuotes.rates }).from(procQuotes).where(inArray(procQuotes.id, awards)) : [];
   const rates = new Map(quotes.map((q) => [q.id, q.rates]));
+  const itemIds = [...new Set(lines.filter((l) => l.reserveState === 'issued' && l.itemId).map((l) => l.itemId!))];
+  const items = itemIds.length ? await tx.select({ id: procItems.id, avgCost: procItems.avgCost }).from(procItems).where(inArray(procItems.id, itemIds)) : [];
+  const avg = new Map(items.map((i) => [i.id, Number(i.avgCost)]));
   for (const r of reqs) {
     const ls = lines.filter((l) => l.requestId === r.id);
     const q = r.award ? rates.get(r.award) : undefined;
-    const value = ls.reduce((t, l, i) => t + Number(l.buyQty ?? l.qty) * Number(q ? (q[i] ?? 0) : l.estRate), 0);
+    const bought = r.poNo ? ls.reduce((t, l, i) => t + Number(l.buyQty ?? l.qty) * Number(q ? (q[i] ?? 0) : l.estRate), 0) : 0;
+    const fromStock = ls.reduce((t, l) => t + (l.reserveState === 'issued' && l.itemId ? Number(l.reservedQty) * (avg.get(l.itemId) ?? 0) : 0), 0);
+    if (!bought && !fromStock) continue;
     const h = (r.header ?? {}) as { _project?: string };
     const projectId = h._project ?? (r.orderNo ? (byCode.get(r.orderNo.toLowerCase()) ?? null) : null);
-    out.set(projectId, r2((out.get(projectId) ?? 0) + value));
+    out.set(projectId, r2((out.get(projectId) ?? 0) + bought + fromStock));
   }
   return out;
 }

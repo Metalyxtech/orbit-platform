@@ -45,6 +45,8 @@ export interface SupplyUpdate {
   qty: number[];
   /** Where the goods were received (receipts). */
   receivedAt?: 'purchase' | 'production';
+  /** Cost of one unit per line, in order (main store average cost, or the PO rate); null = not known. */
+  unitCost?: (number | null)[];
   note?: string | null;
 }
 

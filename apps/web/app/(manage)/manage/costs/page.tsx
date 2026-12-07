@@ -1,0 +1,36 @@
+import { redirect } from 'next/navigation';
+import { canSeeProjectCosts, projectCostReport } from '@orbit/core/costing';
+import { getSession, query } from '@orbit/core/next';
+import { EmptyState } from '@orbit/ui';
+import { CostPanel } from '@/costing/CostPanel';
+import { CostsClient } from './CostsClient';
+
+export const dynamic = 'force-dynamic';
+
+/** GM: what each project has cost so far (labour, purchase, manager and other), and what is still missing. */
+export default async function ProjectCostsPage() {
+  const s = await getSession();
+  if (s.state !== 'ok' || !canSeeProjectCosts(s.ctx)) redirect('/manage');
+  const report = await query((tx, ctx) => projectCostReport(tx, ctx));
+  return (
+    <>
+      <header className="o-top">
+        <strong>Project costs</strong>
+      </header>
+      <div className="o-page">
+        <p className="muted" style={{ fontSize: 13, margin: 0, maxWidth: '80ch' }}>
+          Labour comes from <strong>locked timesheets</strong> priced at each person&apos;s cost per hour (entered by the engineer or manager before the week locks). Purchase is the value of every{' '}
+          <strong>purchase order</strong>, before tax. Add managers&apos; and engineers&apos; time and any other cost below: the report updates straight away.
+        </p>
+        {!report.ready ? (
+          <EmptyState title="Project costs switch on after the latest database update." />
+        ) : (
+          <>
+            <CostPanel report={report} full />
+            <CostsClient report={report} />
+          </>
+        )}
+      </div>
+    </>
+  );
+}

@@ -337,6 +337,13 @@
       "when": 1797750400000,
       "tag": "0047_team_sets",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797836800000,
+      "tag": "0048_project_costing",
+      "breakpoints": true
     }
   ]
 }

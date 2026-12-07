@@ -32,7 +32,9 @@
     "./role-names": "./src/role-names.ts",
     "./plan-portals": "./src/plan-portals.ts",
     "./plan-bundles": "./src/plan-bundles.ts",
-    "./sales-projects": "./src/sales-projects.ts"
+    "./sales-projects": "./src/sales-projects.ts",
+    "./costing": "./src/costing.ts",
+    "./costing-actions": "./src/costing-actions.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

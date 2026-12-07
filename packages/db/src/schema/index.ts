@@ -12,6 +12,7 @@ export * from './production';
 export * from './quality';
 export * from './control';
 export * from './teams';
+export * from './costing';
 export * from './roster';
 export * from './industry';
 export * from './hr';

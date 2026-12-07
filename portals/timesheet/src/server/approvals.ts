@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { ActionContext, SessionContext } from '@orbit/core';
+import { CostRateNeeded, needsRate, requireRateToLock, saveRate } from '@orbit/core/costing';
 import { decideTask, nextStepIndex, WorkflowConflictError, type Decision, type WorkflowContext } from '@orbit/core/workflow';
 import {
   costCodes,
@@ -154,6 +155,8 @@ export async function taskDetail(tx: Tx, ctx: SessionContext, input: { taskId: s
     overtime: sheet.overtimeHours,
     overtimeSplit: { preApproved: ot.preApprovedOt, notPreApproved: ot.notPreApprovedOt, workday: ot.workdayOt, offday: ot.offdayOt, rostered: ot.rostered },
     note: sheet.note,
+    // Project costing: the last approver must enter the person's cost per hour before the week locks.
+    cost: { needed: await needsRate(tx, ctx.companyId, sheet.membershipId), lastStep: !next },
     warning: next
       ? `${overDay ? `A day has ${sheet.maxDayHours} h. ` : ''}After you approve, the week goes to ${next.name}${next.reason ? ` (${next.reason.toLowerCase()})` : ''}.`
       : null,
@@ -168,6 +171,8 @@ const decideInput = z.object({
   action: z.enum(['approve', 'return', 'reject']),
   comment: z.string().max(2000).optional(),
   expectedStatus: z.literal('pending').default('pending'),
+  /** The person's cost per hour, entered by the approver when it is still missing. */
+  cost: z.object({ hourly: z.coerce.number(), overtime: z.coerce.number().optional() }).optional(),
 });
 
 /** approvals.decide: workflow.decide plus the Timesheet side effects; emails go out through the outbox. */
@@ -193,6 +198,9 @@ export async function decide(tx: Tx, ctx: ActionContext, raw: z.input<typeof dec
   const now = new Date();
 
   if (result.instance.status === 'approved') {
+    // Locking needs the person's cost for the project cost report (rolled back with the approval if missing).
+    if (input.cost?.hourly) await saveRate(tx, ctx, { membershipId: sheet.membershipId, ...input.cost }, { approver: true });
+    await requireRateToLock(tx, ctx.companyId, { id: sheet.membershipId, name: employee.name });
     await tx.update(timesheets).set({ status: 'locked', approvedAt: now, lockedAt: now }).where(eq(timesheets.id, sheet.id));
     const settings = await loadSettings(tx, ctx.companyId);
     await emit(tx, ctx, 'timesheet.approved', {
@@ -242,7 +250,7 @@ export async function decideBulk(
   tx: Tx,
   ctx: ActionContext,
   input: { taskIds: string[] },
-): Promise<{ approved: number; skipped: number }> {
+): Promise<{ approved: number; skipped: number; needCost: number }> {
   const ids = z.array(z.uuid()).max(100).parse(input.taskIds);
   const rows = await tx
     .select({ taskId: workflowTasks.id, overtime: timesheets.overtimeHours })
@@ -252,19 +260,22 @@ export async function decideBulk(
     .where(inArray(workflowTasks.id, ids));
   let approved = 0;
   let skipped = 0;
+  let needCost = 0;
   for (const r of rows) {
     if (r.overtime > 0) {
       skipped++;
       continue;
     }
     try {
-      await decide(tx, ctx, { taskId: r.taskId, action: 'approve' });
+      // A savepoint each, so a week that cannot lock yet (no cost entered) leaves the others approved.
+      await tx.transaction((sp) => decide(sp as Tx, ctx, { taskId: r.taskId, action: 'approve' }));
       approved++;
     } catch (err) {
       if (err instanceof WorkflowConflictError) skipped++;
+      else if (err instanceof CostRateNeeded) needCost++;
       else throw err;
     }
   }
-  return { approved, skipped };
+  return { approved, skipped, needCost };
 }
 

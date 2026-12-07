@@ -52,6 +52,84 @@ export async function availability(tx: Tx, companyId: string) {
   return (item: string, unit: string) => map.get(key(item, unit)) ?? 0;
 }
 
+// ---------- unit cost (migration 0050) ----------
+// Read and written with plain SQL in a savepoint, so the store keeps working before 0050 has run
+// (no cost then). Costs are in the company's cost currency (Costing).
+
+const noCostColumn = (err: unknown) => /unit_cost/.test(String((err as { message?: string })?.message ?? err)) || (err as { code?: string })?.code === '42703';
+async function costSafe<T>(tx: Tx, fn: (sp: Tx) => Promise<T>, fallback: T): Promise<T> {
+  try {
+    return await tx.transaction((sp) => fn(sp as Tx));
+  } catch (err) {
+    if (noCostColumn(err)) return fallback;
+    throw err;
+  }
+}
+const rowsOf = <T>(r: unknown) => ((r as { rows?: T[] }).rows ?? (r as T[])) as T[];
+
+/** Unit cost per item|unit key (items without a cost are left out). */
+export async function unitCosts(tx: Tx, companyId: string) {
+  const rows = await costSafe(
+    tx,
+    async (sp) => rowsOf<{ name: string; unit: string; c: string }>(await sp.execute(sql`select name, unit, unit_cost::text as c from prod_stock where company_id = ${companyId}::uuid and unit_cost is not null`)),
+    [],
+  );
+  const map = new Map(rows.map((r) => [key(r.name, r.unit), Number(r.c)]));
+  return (item: string, unit: string) => map.get(key(item, unit)) ?? null;
+}
+
+/** Sets the unit cost of production store items (opening stock import, store keeper). False before 0050. */
+export async function setUnitCosts(tx: Tx, companyId: string, list: { id: string; cost: number }[]) {
+  if (!list.length) return true;
+  return costSafe(
+    tx,
+    async (sp) => {
+      const values = sql.join(
+        list.map((l) => sql`(${l.id}::uuid, ${String(l.cost)}::numeric)`),
+        sql`, `,
+      );
+      await sp.execute(sql`update prod_stock as s set unit_cost = v.c from (values ${values}) as v(id, c) where s.id = v.id and s.company_id = ${companyId}::uuid`);
+      return true;
+    },
+    false,
+  );
+}
+
+/** Keeps the cost per unit an issue went out at, for the project cost report. */
+export async function priceIssue(tx: Tx, companyId: string, issueId: string, cost: number | null) {
+  if (cost == null) return;
+  await costSafe(
+    tx,
+    async (sp) => {
+      await sp.execute(sql`update prod_issues set unit_cost = ${String(cost)}::numeric where id = ${issueId}::uuid and company_id = ${companyId}::uuid`);
+      return true;
+    },
+    false,
+  );
+}
+
+const costInput = z.object({ id: z.uuid(), cost: z.number().min(0, 'Enter a cost of 0 or more').max(1e10) });
+
+/** The store keeper, production manager, GM or admin sets what one unit of an item costs. */
+export async function setStockCost(tx: Tx, ctx: ActionContext, raw: z.input<typeof costInput>) {
+  const v = costInput.parse(raw);
+  requireRole(await myRole(tx, ctx), 'store', 'manager', 'gm');
+  const [row] = await tx.select().from(prodStock).where(and(eq(prodStock.id, v.id), eq(prodStock.companyId, ctx.companyId)));
+  if (!row) throw new Error('Item not found in the production store');
+  const was = (await unitCosts(tx, ctx.companyId))(row.name, row.unit);
+  if (!(await setUnitCosts(tx, ctx.companyId, [{ id: row.id, cost: v.cost }]))) throw new Error('Material cost needs a database update. Ask your admin to run the latest migration.');
+  await audit(tx, {
+    companyId: ctx.companyId,
+    actorId: ctx.membershipId,
+    action: 'production.stock.cost',
+    entity: 'prod_stock',
+    entityId: row.id,
+    data: { summary: [`Production store: ${row.name} cost per ${row.unit} ${v.cost}${was == null ? '' : ` (was ${was})`}`] },
+    requestId: ctx.requestId,
+  });
+  return { ok: true as const };
+}
+
 export async function stockList(tx: Tx, ctx: SessionContext) {
   const items = await tx.select().from(prodStock).where(eq(prodStock.companyId, ctx.companyId)).orderBy(prodStock.name);
   const moves = await tx
@@ -61,8 +139,9 @@ export async function stockList(tx: Tx, ctx: SessionContext) {
     .where(eq(prodStockMoves.companyId, ctx.companyId))
     .orderBy(desc(prodStockMoves.createdAt))
     .limit(60);
+  const cost = await unitCosts(tx, ctx.companyId);
   return {
-    items: items.map((i) => ({ id: i.id, name: i.name, unit: i.unit, onHand: i.onHand, location: i.location })),
+    items: items.map((i) => ({ id: i.id, name: i.name, unit: i.unit, onHand: i.onHand, location: i.location, unitCost: cost(i.name, i.unit) })),
     moves: moves.map(({ m, item, unit }) => ({ id: m.id, item, unit, type: m.type, qty: m.qty, balanceAfter: m.balanceAfter, reference: m.reference, note: m.note, at: m.createdAt.toISOString() })),
   };
 }

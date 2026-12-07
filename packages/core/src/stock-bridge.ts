@@ -33,7 +33,8 @@ export const importRowsInput = z
   .min(1, 'The file has no stock rows')
   .max(MAX_IMPORT_ROWS, `Import up to ${MAX_IMPORT_ROWS} rows at a time`);
 
-export type OpeningLine = Pick<StockImportRow, 'line' | 'name' | 'unit' | 'qty' | 'location'>;
+/** unitCost is optional: rows sent before the cost column existed carry none. */
+export type OpeningLine = Pick<StockImportRow, 'line' | 'name' | 'unit' | 'qty' | 'location'> & { unitCost?: number | null };
 /** Per row: what the import does there ("New", "Update: 40 → 55 kg"). */
 export type OpeningAction = {
   line: number;

@@ -7,7 +7,7 @@ import { itemKey } from '@orbit/core/stock-import';
 import { deliverToProduction, purchaseOn, purchaseStatus, raisePurchase, type SupplyUpdate } from '@orbit/core/supply';
 import { prodIssues, prodMaterials, prodMatRequests, prodReceipts, prodWorkOrders, type MrLine, type MrStatus, type Tx } from '@orbit/db';
 import { fmtQty, MR_STATUS, mrApproversOf, roleLabel, type MrApprover } from '../config';
-import { availability, r3, stockIn, stockOut } from './stock';
+import { availability, priceIssue, r3, stockIn, stockOut, unitCosts } from './stock';
 import { hiddenIds, projectOfWo } from './scope';
 import { hasRole, loadConfig, lockWo, logEvent, myRole, peopleById, requireRole, today } from './shared';
 
@@ -60,15 +60,59 @@ export async function createMr(tx: Tx, ctx: ActionContext, raw: z.input<typeof c
   if (!['released', 'in_progress'].includes(wo.status)) throw new Error('Material is requested for a released work order');
   const mats = await tx.select().from(prodMaterials).where(eq(prodMaterials.workOrderId, wo.id));
   for (const l of v.lines) if (l.materialId && !mats.some((m) => m.id === l.materialId)) throw new Error('Material not found on this work order');
+  const mr = await newMr(tx, ctx, wo.id, v.lines, v.note || null);
+  await logEvent(tx, ctx, wo.id, `${mr.number}: material requested from the production store (${v.lines.map((l) => `${l.item} ${fmtQty(l.qty)} ${l.unit}`).join(', ')})`, 'production.mr.create');
+  return mr;
+}
+
+/** Saves a new request (no role check: callers check). */
+async function newMr(tx: Tx, ctx: ActionContext, workOrderId: string, raw: { materialId: string | null; item: string; unit: string; qty: number }[], note: string | null) {
   const [{ n }] = await tx.select({ n: count() }).from(prodMatRequests).where(eq(prodMatRequests.companyId, ctx.companyId));
   const number = `MR-${String(n + 1).padStart(4, '0')}`;
-  const lines: MrLine[] = v.lines.map((l) => ({ materialId: l.materialId, item: l.item, unit: l.unit, qty: l.qty, issued: 0, toBuy: 0, received: 0 }));
-  const [mr] = await tx
-    .insert(prodMatRequests)
-    .values({ companyId: ctx.companyId, number, workOrderId: wo.id, lines, note: v.note || null, requestedBy: ctx.membershipId })
-    .returning({ id: prodMatRequests.id });
-  await logEvent(tx, ctx, wo.id, `${number}: material requested from the production store (${lines.map((l) => `${l.item} ${fmtQty(l.qty)} ${l.unit}`).join(', ')})`, 'production.mr.create');
+  const lines: MrLine[] = raw.map((l) => ({ materialId: l.materialId, item: l.item, unit: l.unit, qty: l.qty, issued: 0, toBuy: 0, received: 0 }));
+  const [mr] = await tx.insert(prodMatRequests).values({ companyId: ctx.companyId, number, workOrderId, lines, note, requestedBy: ctx.membershipId }).returning({ id: prodMatRequests.id });
   return { id: mr.id, number };
+}
+
+/** Quantity per work-order material already asked on open requests and not yet issued. */
+export async function pendingByMaterial(tx: Tx, workOrderId: string) {
+  const open = await tx.select({ lines: prodMatRequests.lines }).from(prodMatRequests).where(and(eq(prodMatRequests.workOrderId, workOrderId), inArray(prodMatRequests.status, OPEN)));
+  const out = new Map<string, number>();
+  for (const m of open) for (const l of m.lines) if (l.materialId) out.set(l.materialId, r3((out.get(l.materialId) ?? 0) + left(l)));
+  return out;
+}
+
+/**
+ * The store could not cover these lines from the production store: raise a request for the
+ * balance and send it on at once (main store when it has it all, else the buying approvals /
+ * Purchase). Used by "Issue to floor".
+ */
+export async function requestShortfall(tx: Tx, ctx: ActionContext, workOrderId: string, lines: { materialId: string; item: string; unit: string; qty: number }[], note: string | null) {
+  const mr = await newMr(tx, ctx, workOrderId, lines, note);
+  await logEvent(tx, ctx, workOrderId, `${mr.number}: shortfall from the production store (${lines.map((l) => `${l.item} ${fmtQty(l.qty)} ${l.unit}`).join(', ')})`, 'production.mr.create');
+  return { ...mr, ...(await sendOn(tx, ctx, mr.id, note)) };
+}
+
+/** Sends what is still to issue on a store request onwards: the main store when it has it all, else buying. */
+async function sendOn(tx: Tx, ctx: ActionContext, id: string, note: string | null) {
+  const [m] = await tx.select({ lines: prodMatRequests.lines }).from(prodMatRequests).where(eq(prodMatRequests.id, id));
+  const main = await mainStock(tx, ctx.companyId);
+  const fromMain = m.lines.every((l) => left(l) <= 1e-9 || main(l.item, l.unit) >= left(l) - 1e-9);
+  const res = fromMain && (await purchaseOn(tx, ctx.companyId)) ? await askMainStore(tx, ctx, { id, note: note ?? undefined }) : await askPurchase(tx, ctx, { id, note: note ?? undefined });
+  return { status: res.status, route: res.status === 'purchase' ? (fromMain ? ('main' as const) : ('purchase' as const)) : ('approval' as const) };
+}
+
+const issueAskInput = z.object({ id: z.uuid(), qty: z.array(z.number().min(0)).max(100), note: z.string().trim().max(500).optional() });
+
+/** On a store request: issues what is entered from the production store, then sends the balance on. */
+export async function issueAndRequest(tx: Tx, ctx: ActionContext, raw: z.input<typeof issueAskInput>) {
+  const v = issueAskInput.parse(raw);
+  requireRole(await myRole(tx, ctx), 'store', 'manager');
+  if (v.qty.some((q) => q > 0)) await issueMr(tx, ctx, { id: v.id, qty: v.qty });
+  const [m] = await tx.select({ status: prodMatRequests.status, lines: prodMatRequests.lines }).from(prodMatRequests).where(and(eq(prodMatRequests.id, v.id), eq(prodMatRequests.companyId, ctx.companyId)));
+  if (!m) throw new Error('Material request not found');
+  if (m.status !== 'store' || m.lines.every((l) => left(l) <= 1e-9)) return { status: m.status, route: null };
+  return sendOn(tx, ctx, v.id, v.note || null);
 }
 
 // ---------- production store ----------
@@ -84,6 +128,7 @@ export async function issueMr(tx: Tx, ctx: ActionContext, raw: z.input<typeof is
   const wo = await lockWo(tx, ctx, mr.workOrderId);
   const lines = mr.lines.map((l) => ({ ...l }));
   const done: string[] = [];
+  const cost = await unitCosts(tx, ctx.companyId);
   for (const [i, l] of lines.entries()) {
     const q = r3(v.qty[i] ?? 0);
     if (q <= 0) continue;
@@ -96,7 +141,8 @@ export async function issueMr(tx: Tx, ctx: ActionContext, raw: z.input<typeof is
           .update(prodMaterials)
           .set({ issuedQty: r3(m.issuedQty + q) })
           .where(eq(prodMaterials.id, m.id));
-        await tx.insert(prodIssues).values({ companyId: ctx.companyId, workOrderId: wo.id, materialId: m.id, qty: q, note: mr.number, byId: ctx.membershipId });
+        const [is] = await tx.insert(prodIssues).values({ companyId: ctx.companyId, workOrderId: wo.id, materialId: m.id, qty: q, note: mr.number, byId: ctx.membershipId }).returning({ id: prodIssues.id });
+        await priceIssue(tx, ctx.companyId, is.id, cost(l.item, l.unit));
       }
     }
     l.issued = r3(l.issued + q);
@@ -405,6 +451,8 @@ export async function mrDetail(tx: Tx, ctx: SessionContext, id: string) {
   const receipts = await tx.select().from(prodReceipts).where(eq(prodReceipts.mrId, m.id)).orderBy(desc(prodReceipts.createdAt));
   const idx = buyIndex(m.lines);
   const steps = await approversOf(tx, ctx.companyId);
+  const seeCost = hasRole(me, 'manager', 'gm');
+  const cost = await unitCosts(tx, ctx.companyId);
   return {
     me,
     mr: {
@@ -423,7 +471,10 @@ export async function mrDetail(tx: Tx, ctx: SessionContext, id: string) {
       steps,
     },
     wo: { id: wo.id, number: wo.number, title: wo.title, status: wo.status },
-    lines: m.lines.map((l) => ({ ...l, left: left(l), available: avail(l.item, l.unit), inMain: main(l.item, l.unit) })),
+    lines: m.lines.map((l) => ({ ...l, left: left(l), available: avail(l.item, l.unit), inMain: main(l.item, l.unit), unitCost: seeCost ? cost(l.item, l.unit) : null })),
+    /** Cost and the approval route are shown to the production manager, GM and admin only. */
+    seeCost,
+    seeFlow: seeCost,
     /** Lines Purchase is supplying, in Purchase's order (for recording a delivery). */
     buyLines: idx.map((i) => ({ item: m.lines[i].item, unit: m.lines[i].unit, toBuy: m.lines[i].toBuy, received: m.lines[i].received })),
     purchase,

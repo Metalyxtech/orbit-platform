@@ -6,9 +6,9 @@ import { addProcessCommentAction, setHoldAction } from '@orbit/core/holds-action
 import { mainStoreItems, portalOn } from '@orbit/core/stock-bridge';
 import { Chip, DataTable, DownloadMenu, EmptyState, HoldBanner, KpiStrip, pageOf, Pager, ProcessControl, StockImport, TopBar } from '@orbit/ui';
 import { importOpeningStockAction, undoOpeningStockAction } from '../actions';
-import { fmtDate, fmtQty, MR_FLOW, MR_STATUS, RECEIPT_STATUS } from '../config';
+import { fmtDate, fmtQty, MR_FLOW, MR_STATUS, mrLabel, RECEIPT_STATUS } from '../config';
 import { mr, myRole, opening, receipts, stock, type MrFilter } from '../server';
-import { MrActions, MrChip, ReceiveDirectForm, StockAdjustForm, StoreDocsUpload } from './MaterialsClient';
+import { MrActions, MrChip, ReceiveDirectForm, StockAdjustForm, StockCostCell, StoreDocsUpload } from './MaterialsClient';
 import { mrHref, PageHead, woHref } from './ui';
 
 // Production store screens: material requests, one request, production stock and material received.
@@ -26,7 +26,8 @@ const FILTERS: { id: MrFilter; label: string }[] = [
 
 export const Materials: Screen = async ({ searchParams }) => {
   const filter = (FILTERS.find((f) => f.id === one(searchParams.f))?.id ?? 'open') as MrFilter;
-  const rows = await query((tx, ctx) => mr.listMrs(tx, ctx, { filter }));
+  const { rows, me } = await query(async (tx, ctx) => ({ rows: await mr.listMrs(tx, ctx, { filter }), me: await myRole(tx, ctx) }));
+  const seeFlow = ['manager', 'gm', 'admin'].includes(me);
   return (
     <>
       <TopBar crumbs={['Production', 'Material requests']}>
@@ -35,7 +36,11 @@ export const Materials: Screen = async ({ searchParams }) => {
       <div className="o-page">
         <PageHead
           title="Material requests"
-          lead="Supervisor asks → production store issues from its stock, or asks for the balance → production engineer → production manager → Purchase (main store or buying) → material arrives → issued to the work order."
+          lead={
+            seeFlow
+              ? 'Supervisor asks → production store issues from its stock, or asks for the balance → production engineer → production manager → Purchase (main store or buying) → material arrives → issued to the work order.'
+              : 'Material asked for the shop floor. The production store issues what it has; the balance is requested from Purchase and issued when it arrives.'
+          }
         />
         <div className="o-row" style={{ gap: 6 }}>
           {FILTERS.map((f) => (
@@ -53,7 +58,7 @@ export const Materials: Screen = async ({ searchParams }) => {
               { key: 'n', header: 'Request', render: (r) => <Link href={mrHref(r.id)}><strong>{r.number}</strong></Link> },
               { key: 'w', header: 'Work order', render: (r) => <Link href={woHref(r.workOrderId)}>{r.wo} <span className="muted">{r.woTitle}</span></Link> },
               { key: 'i', header: 'Items', render: (r) => <span style={{ fontSize: 12 }}>{r.items}</span> },
-              { key: 's', header: 'Status', render: (r) => <><MrChip status={r.status} />{r.purchaseRef && <div className="faint" style={{ fontSize: 11 }}>Purchase {r.purchaseRef}</div>}</> },
+              { key: 's', header: 'Status', render: (r) => <><MrChip status={r.status} plain={!seeFlow} />{r.purchaseRef && <div className="faint" style={{ fontSize: 11 }}>Purchase {r.purchaseRef}</div>}</> },
               { key: 'b', header: 'Asked by', render: (r) => r.by },
               { key: 'd', header: 'Days', num: true, render: (r) => r.days },
             ]}
@@ -73,7 +78,9 @@ export const MrPage: Screen = async ({ searchParams }) => {
         <EmptyState title="Material request not found" />
       </div>
     );
-  const at = MR_FLOW.indexOf(d.mr.status as (typeof MR_FLOW)[number]);
+  // The store keeper and supervisor see the plain track; the approval steps are for the manager, GM and admin.
+  const track = MR_FLOW.filter((s) => d.seeFlow || (s !== 'engineer' && s !== 'manager') || s === d.mr.status);
+  const at = track.indexOf(d.mr.status as (typeof MR_FLOW)[number]);
   const closed = ['issued', 'rejected', 'cancelled'].includes(d.mr.status);
   return (
     <>
@@ -87,10 +94,10 @@ export const MrPage: Screen = async ({ searchParams }) => {
             </>
           }
         >
-          <MrChip status={d.mr.status} />
+          <MrChip status={d.mr.status} plain={!d.seeFlow} />
         </PageHead>
         <ol className="p-track">
-          {MR_FLOW.map((s, i) => (
+          {track.map((s, i) => (
             <li key={s} className={d.mr.status === 'issued' || (at >= 0 && i < at) ? 'done' : i === at ? 'now' : ''}>
               {s === 'store' ? 'Production store' : s === 'issued' ? 'Issued' : MR_STATUS[s].label}
             </li>
@@ -118,6 +125,8 @@ export const MrPage: Screen = async ({ searchParams }) => {
                     <th className="num">In production store</th>
                     {d.purchaseUsed && <th className="num">In main store</th>}
                     <th className="num">From Purchase</th>
+                    {d.seeCost && <th className="num">Cost / unit</th>}
+                    {d.seeCost && <th className="num">Value</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -131,6 +140,8 @@ export const MrPage: Screen = async ({ searchParams }) => {
                       <td className="num">{l.left > 0 ? <Chip tone={l.available >= l.left - 1e-9 ? 'ok' : 'warn'}>{fmtQty(l.available)}</Chip> : '-'}</td>
                       {d.purchaseUsed && <td className="num">{l.left > 0 ? <Chip tone={l.inMain >= l.left - 1e-9 ? 'ok' : l.inMain > 0 ? 'warn' : 'grey'}>{fmtQty(l.inMain)}</Chip> : '-'}</td>}
                       <td className="num">{l.toBuy > 0 ? `${fmtQty(l.received)} / ${fmtQty(l.toBuy)}` : '-'}</td>
+                      {d.seeCost && <td className="num">{l.unitCost == null ? <span className="faint">Not set</span> : fmtQty(l.unitCost)}</td>}
+                      {d.seeCost && <td className="num">{l.unitCost == null ? '-' : fmtQty(Math.round(l.qty * l.unitCost * 100) / 100)}</td>}
                     </tr>
                   ))}
                 </tbody>
@@ -161,21 +172,25 @@ export const MrPage: Screen = async ({ searchParams }) => {
           </div>
           <div className="o-stack">
             <div className="o-panel p-action">
-              <h2>{closed ? MR_STATUS[d.mr.status].label : `Now: ${MR_STATUS[d.mr.status].label}`}</h2>
+              <h2>{closed ? mrLabel(d.mr.status, !d.seeFlow) : `Now: ${mrLabel(d.mr.status, !d.seeFlow)}`}</h2>
               <MrActions d={d} />
             </div>
-            <ProcessControl thread={d.control} setHold={setHoldAction} comment={addProcessCommentAction} />
+            {d.seeFlow && <ProcessControl thread={d.control} setHold={setHoldAction} comment={addProcessCommentAction} />}
             <div className="o-panel">
-              <h2>Approvals</h2>
+              <h2>{d.seeFlow ? 'Approvals' : 'Purchase'}</h2>
               <div className="p-dl">
-                <div>
-                  <span>Production engineer</span>
-                  <strong>{d.mr.engineer ? `${d.mr.engineer.name}, ${fmtDate(d.mr.engineer.at)}` : '-'}</strong>
-                </div>
-                <div>
-                  <span>Production manager</span>
-                  <strong>{d.mr.manager ? `${d.mr.manager.name}, ${fmtDate(d.mr.manager.at)}` : '-'}</strong>
-                </div>
+                {d.seeFlow && (
+                  <>
+                    <div>
+                      <span>Production engineer</span>
+                      <strong>{d.mr.engineer ? `${d.mr.engineer.name}, ${fmtDate(d.mr.engineer.at)}` : '-'}</strong>
+                    </div>
+                    <div>
+                      <span>Production manager</span>
+                      <strong>{d.mr.manager ? `${d.mr.manager.name}, ${fmtDate(d.mr.manager.at)}` : '-'}</strong>
+                    </div>
+                  </>
+                )}
                 <div>
                   <span>Purchase</span>
                   <strong>
@@ -199,6 +214,9 @@ export const Stock: Screen = async ({ searchParams }) => {
     main: await mainStoreItems(tx, ctx.companyId),
   }));
   const store = ['store', 'manager', 'admin'].includes(d.me);
+  /** Material cost: entered by the store keeper, seen by the store, production manager, GM and admin. */
+  const costs = ['store', 'manager', 'gm', 'admin'].includes(d.me);
+  const stockValue = d.items.reduce((t, i) => t + Math.max(0, i.onHand) * (i.unitCost ?? 0), 0);
   const q = (one(searchParams.q) ?? '').trim().toLowerCase();
   const mainView = d.purchase && one(searchParams.store) === 'main';
   const match = (name: string, loc: string | null | undefined) => !q || `${name} ${loc ?? ''}`.toLowerCase().includes(q);
@@ -227,7 +245,8 @@ export const Stock: Screen = async ({ searchParams }) => {
             { value: String(d.items.length), label: 'Items', icon: 'box', tone: 'steel' },
             { value: String(d.items.filter((i) => i.onHand > 0).length), label: 'In stock', icon: 'check', tone: 'ok' },
             { value: String(d.items.filter((i) => i.onHand <= 0).length), label: 'Out of stock', icon: 'clock', tone: d.items.some((i) => i.onHand <= 0) ? 'hivis' : undefined },
-            { value: String(racks), label: 'Racks and bays', icon: 'grid' },
+            // Cost viewers see the stock value in place of the rack count.
+            costs ? { value: fmtQty(Math.round(stockValue)), label: 'Stock value', icon: 'grid' } : { value: String(racks), label: 'Racks and bays', icon: 'grid' },
           ]}
         />
         <div className="o-row" style={{ gap: 10, flexWrap: 'wrap' }}>
@@ -272,6 +291,12 @@ export const Stock: Screen = async ({ searchParams }) => {
                 { key: 'n', header: 'Item', render: (r) => <strong>{r.name}</strong> },
                 { key: 'w', header: 'Where it is', render: (r) => <><span className="o-imp-store production">Production store</span>{r.location ? <span className="faint" style={{ marginLeft: 8 }}>{r.location}</span> : null}</> },
                 { key: 'q', header: 'On hand', num: true, render: (r) => <strong>{`${fmtQty(r.onHand)} ${r.unit}`}</strong> },
+                ...(costs
+                  ? [
+                      { key: 'c', header: 'Cost / unit', num: true, render: (r: (typeof d.items)[number]) => <StockCostCell id={r.id} cost={r.unitCost} unit={r.unit} /> },
+                      { key: 'v', header: 'Value', num: true, render: (r: (typeof d.items)[number]) => (r.unitCost == null ? <span className="faint">-</span> : fmtQty(Math.round(Math.max(0, r.onHand) * r.unitCost * 100) / 100)) },
+                    ]
+                  : []),
                 { key: 's', header: '', render: (r) => <Chip tone={r.onHand > 0 ? 'ok' : 'bad'}>{r.onHand > 0 ? 'In stock' : 'Out of stock'}</Chip> },
               ]}
             />

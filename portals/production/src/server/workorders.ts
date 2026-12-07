@@ -9,9 +9,11 @@ import { OPEN_STATUSES, releaseApproversOf, roleLabel, WO_STATUS, type OpStatus,
 import { TRADES, tradeOf } from '../trades';
 import { customerDocuments, listDrawings } from './drawings';
 import { syncSalesOrder } from './sales-link';
-import { listMrs, supplyForWo, type MrRow, type WoSupply } from './mr';
+import { listMrs, pendingByMaterial, supplyForWo, type MrRow, type WoSupply } from './mr';
+import { availability, unitCosts } from './stock';
 import { MR_STATUS } from '../config';
 import { purchaseOn } from '@orbit/core/supply';
+import { costCurrency } from '@orbit/core/costing';
 import { hasRole, loadConfig, lockWo, logEvent, myRole, nextNumber, peopleById, requireRole, today, tradeChoices } from './shared';
 import { hiddenIds } from './scope';
 import { ownProjects, projectScope, salesOn } from '@orbit/core/teams';
@@ -235,8 +237,20 @@ export async function workOrderDetail(tx: Tx, ctx: SessionContext, id: string) {
   /** Material requests with lines and the purchase behind each (empty before migration 0027). */
   const supply = await tx.transaction((sp) => supplyForWo(sp, ctx, wo.id)).catch((): WoSupply[] => []);
   const purchaseUsed = await purchaseOn(tx, ctx.companyId).catch(() => false);
+  const seeCost = hasRole(me, 'manager', 'gm');
+  const avail = await availability(tx, ctx.companyId);
+  const cost = await unitCosts(tx, ctx.companyId);
+  const asked = await tx.transaction((sp) => pendingByMaterial(sp, wo.id)).catch(() => new Map<string, number>());
   return {
     me,
+    /** The production store keeper sees a store view: the header, materials and requests only. */
+    storeView: me === 'store',
+    /** Material cost and the approval route are shown to the production manager, GM and admin only. */
+    seeCost,
+    seeFlow: seeCost,
+    currency: seeCost ? await costCurrency(tx, ctx.companyId) : null,
+    /** Per material: in the production store now, asked on open requests, cost per unit (seeCost only). */
+    matStock: Object.fromEntries(mats.map((m) => [m.id, { inStock: avail(m.item, m.unit), asked: asked.get(m.id) ?? 0, unitCost: seeCost ? cost(m.item, m.unit) : null }])),
     cfg,
     trade: tradeOf(wo.trade),
     wo: { ...wo, status, createdByName: name(wo.createdBy), releasedByName: name(wo.releasedBy), salesOrder, late: !!wo.due && wo.due < today() && OPEN_STATUSES.includes(status) },

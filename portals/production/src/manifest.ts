@@ -2,6 +2,8 @@ import type { PortalManifest } from '@orbit/core/portals';
 import { PROD_ROLES } from './config';
 
 const ALL = PROD_ROLES.map((r) => r.id);
+/** The production store keeper works in the store pages only (My tasks and the Production store menu). */
+const NOT_STORE = ALL.filter((r) => r !== 'store');
 
 /** Portal module 4: Production. Each person has a production role (set by the company admin). */
 export const productionManifest: PortalManifest = {
@@ -10,13 +12,13 @@ export const productionManifest: PortalManifest = {
   workflowKind: 'production.work_order',
   defaultWorkflowKey: 'production.release',
   nav: [
-    { path: '', label: 'Dashboard', section: 'main', portalRoles: ALL },
+    { path: '', label: 'Dashboard', section: 'main', portalRoles: NOT_STORE },
     { path: 'queue', label: 'My tasks', section: 'main', portalRoles: ALL, badge: 'approvals' },
-    { path: 'orders', menu: 'Work orders', label: 'All work orders', section: 'main', portalRoles: ALL },
+    { path: 'orders', menu: 'Work orders', label: 'All work orders', section: 'main', portalRoles: NOT_STORE },
     { path: 'new', menu: 'Work orders', label: 'New work order', section: 'main', portalRoles: ['engineer', 'manager', 'admin'] },
-    { path: 'board', menu: 'Work orders', label: 'Shop-floor board', section: 'main', portalRoles: ALL },
+    { path: 'board', menu: 'Work orders', label: 'Shop-floor board', section: 'main', portalRoles: NOT_STORE },
     { path: 'report', menu: 'Shop floor', label: 'Daily production report', section: 'main', portalRoles: ['supervisor', 'manager', 'admin'] },
-    { path: 'output', menu: 'Shop floor', label: 'Output log', section: 'main', portalRoles: ALL },
+    { path: 'output', menu: 'Shop floor', label: 'Output log', section: 'main', portalRoles: NOT_STORE },
     { path: 'materials', menu: 'Production store', label: 'Material requests', section: 'main', portalRoles: ALL },
     { path: 'receipts', menu: 'Production store', label: 'Material received', section: 'main', portalRoles: ALL },
     { path: 'stock', menu: 'Production store', label: 'Production stock', section: 'main', portalRoles: ALL },

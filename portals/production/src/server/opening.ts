@@ -2,14 +2,15 @@ import { and, desc, eq, inArray, like, ne, sql } from 'drizzle-orm';
 import { audit, type ActionContext, type SessionContext } from '@orbit/core';
 import { importRowsInput, portalOn, type OpeningAction, type OpeningLine } from '@orbit/core/stock-bridge';
 import { duplicateProblems, importReference, isImportReference, itemKey, newImportBatch, summarise, type StockImportBatch, type StockImportResult } from '@orbit/core/stock-import';
-import { prodStock, prodStockMoves, type Tx } from '@orbit/db';
+import { procMoves, prodStock, prodStockMoves, type Tx } from '@orbit/db';
 import { fmtQty } from '../config';
 import { myRole, peopleById, requireRole } from './shared';
 import { r3, setUnitCosts } from './stock';
 
 // Opening stock for the production store: a new company loads what is on its shop-floor store
-// from Excel in one go. Used directly when the company has Production only; with Purchase too, the
-// upload is done once in Purchase and the production rows come here through @orbit/core/stock-bridge.
+// from Excel in one go. The production store keeper uploads here (with or without Purchase); with
+// Purchase, the Purchase upload can also send rows here through @orbit/core/stock-bridge. Those
+// imports belong to Purchase and are undone there, so one import is never half undone.
 // An item already in the store is set to the uploaded quantity (the difference is booked as an
 // adjustment); a new item is booked IN. Every ledger line carries the import reference, so the whole
 // import can be undone until stock moves.
@@ -182,11 +183,19 @@ export async function openingUndo(tx: Tx, ctx: ActionContext, reference: string)
   return { items: moves.length };
 }
 
-/** Production-only companies: import opening stock (dryRun shows what it would do). */
+/** References of opening imports made in Purchase (they carry production rows too, and are undone in Purchase). */
+async function purchaseImports(tx: Tx, companyId: string, references: string[]): Promise<Set<string>> {
+  if (!references.length || !(await portalOn(tx, companyId, PURCHASE))) return new Set();
+  const rows = await tx
+    .selectDistinct({ reference: procMoves.reference })
+    .from(procMoves)
+    .where(and(eq(procMoves.companyId, companyId), inArray(procMoves.reference, references)));
+  return new Set(rows.flatMap((r) => (r.reference ? [r.reference] : [])));
+}
+
+/** Import opening stock into the production store (dryRun shows what it would do). */
 export async function importOpeningStock(tx: Tx, ctx: ActionContext, input: { rows: unknown; dryRun: boolean }): Promise<StockImportResult> {
   requireRole(await myRole(tx, ctx), 'store', 'manager');
-  if (await portalOn(tx, ctx.companyId, PURCHASE))
-    throw new Error('Your company uses Purchase: upload opening stock once in Purchase → Stock → Import opening stock, and mark shop-floor rows "Production store".');
   const parsed = importRowsInput.parse(input.rows).map((r) => ({ ...r, store: 'production' as const }));
   // The same item twice would clash in the store: say which rows, save nothing.
   const dups = duplicateProblems(parsed);
@@ -217,9 +226,10 @@ export async function importOpeningStock(tx: Tx, ctx: ActionContext, input: { ro
   };
 }
 
-/** Undo a production store import (Production-only companies; Purchase undoes its own). */
+/** Undo a production store import made here (an import made in Purchase is undone in Purchase). */
 export async function undoOpeningStock(tx: Tx, ctx: ActionContext, input: { reference: string }) {
   requireRole(await myRole(tx, ctx), 'store', 'manager');
+  if ((await purchaseImports(tx, ctx.companyId, [input.reference])).size) throw new Error('This opening stock was uploaded in Purchase: undo it in Purchase → Stock → Import opening stock.');
   const done = await openingUndo(tx, ctx, input.reference);
   if (!done.items) throw new Error('Nothing left to undo');
   await audit(tx, {
@@ -254,9 +264,15 @@ export async function openingBatches(tx: Tx, ctx: SessionContext): Promise<Stock
     tx,
     rows.map((r) => r.by),
   );
+  // Imports made in Purchase are listed (and undone) in Purchase.
+  const fromPurchase = await purchaseImports(
+    tx,
+    ctx.companyId,
+    rows.flatMap((r) => (r.reference ? [r.reference] : [])),
+  );
   const out: StockImportBatch[] = [];
   for (const r of rows) {
-    if (!isImportReference(r.reference)) continue;
+    if (!isImportReference(r.reference) || fromPurchase.has(r.reference!)) continue;
     out.push({
       reference: r.reference!,
       at: new Date(r.at).toISOString(),

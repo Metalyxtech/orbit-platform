@@ -327,28 +327,27 @@ export const Stock: Screen = async ({ searchParams }) => {
 };
 
 /**
- * Opening stock from Excel. With Purchase too, opening stock is uploaded once in Purchase (its
- * Store column sends shop-floor rows here), so this page points there instead.
+ * Opening stock from Excel, straight into the production store. With Purchase too, the main store
+ * is loaded in Purchase (whose Store column can also send rows here); this page loads only the
+ * production store, so the production store keeper needs no Purchase role.
  */
 export const StockImportPage: Screen = async () => {
   const d = await query(async (tx, ctx) => {
     const purchase = await portalOn(tx, ctx.companyId, 'procurement');
-    return { purchase, batches: purchase ? [] : await opening.openingBatches(tx, ctx) };
+    return { purchase, batches: await opening.openingBatches(tx, ctx) };
   });
   return (
     <>
       <TopBar crumbs={['Production', 'Production store', 'Import opening stock']} />
       <div className="o-page">
         <PageHead title="Import opening stock" lead="Starting on SteelConnect360? Load what is in your shop-floor store from one Excel file." />
-        {d.purchase ? (
+        {d.purchase && (
           <div className="o-banner info">
-            <strong>Your company uses Purchase, so opening stock is uploaded once, there.</strong> In the file, mark material already on the shop floor as
-            &ldquo;Production store&rdquo; in the Store column and it comes into this store; the rest goes to the main store, where production requests it from.{' '}
-            <Link href="/procurement/stock/import">Go to Purchase → Import opening stock</Link>
+            <strong>Everything uploaded here goes into the production store.</strong> Stock for the main (purchase) store is uploaded in{' '}
+            <Link href="/procurement/stock/import">Purchase → Import opening stock</Link>. Upload each item in one place only, so it is not counted twice.
           </div>
-        ) : (
-          <StockImport target="production" stockHref="/production/stock" batches={d.batches} run={importOpeningStockAction} undo={undoOpeningStockAction} />
         )}
+        <StockImport target="production" stockHref="/production/stock" batches={d.batches} run={importOpeningStockAction} undo={undoOpeningStockAction} />
       </div>
     </>
   );

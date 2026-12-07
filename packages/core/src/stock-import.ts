@@ -5,7 +5,8 @@
 // Where the stock goes depends on the company's portals:
 //  - Purchase only: the Purchase (main) store.
 //  - Production only: the Production store.
-//  - Both: uploaded once in Purchase; a "Store" column sends rows to the Production store.
+//  - Both: uploaded in Purchase (a "Store" column sends rows to the Production store), or by the
+//    production store keeper straight into the Production store from Production.
 
 export type StockTarget = 'purchase' | 'production';
 export type StockStore = 'main' | 'production';

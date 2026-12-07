@@ -19,7 +19,7 @@ const RZ: Record<CustomCycle, { period: 'monthly' | 'yearly'; totalCount: number
 };
 
 async function razorpayCustomPlan(tx: Tx, companyId: string, cycle: CustomCycle, currency: Currency, amount: number, label: string) {
-  const key = `custom_${companyId}_${cycle}_${currency}`;
+  const key = await rz.planKey(`custom_${companyId}_${cycle}_${currency}`);
   const [row] = await tx.select().from(billingPlans).where(eq(billingPlans.key, key));
   if (row && row.amount === amount) return row.razorpayPlanId;
   const created = await rz.createPlan({ period: RZ[cycle].period, interval: 1, name: `SteelConnect360 ${label} (${RZ[cycle].label})`, amount, currency, description: 'Custom plan' });

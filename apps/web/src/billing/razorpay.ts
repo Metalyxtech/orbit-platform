@@ -1,5 +1,7 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { getSecret } from '@orbit/core/aws';
+import { findSecret, getSecret } from '@orbit/core/aws';
+import { demoSessionActive } from '@orbit/core/next';
 import type { Currency } from './plans';
 
 // Small Razorpay REST client (subscriptions). RAZORPAY_API_BASE lets tests point at a mock server.
@@ -11,7 +13,26 @@ export class PaymentsNotConfigured extends Error {
   }
 }
 
+// Demo space: its payments use Razorpay TEST mode (test keys, test cards, no real money). A demo
+// session switches it on; webhooks signed with the test secret run inside inTestMode(). A demo
+// never falls back to the live keys.
+const testScope = new AsyncLocalStorage<true>();
+export const inTestMode = <T>(fn: () => Promise<T>) => testScope.run(true, fn);
+export const isTestMode = async () => testScope.getStore() === true || (await demoSessionActive());
+
+/** Plans are cached by key; test-mode plans live apart from live ones. */
+export const planKey = async (key: string) => ((await isTestMode()) ? `test:${key}` : key);
+
+async function testKeys() {
+  const [id, secret] = await Promise.all([findSecret('razorpayTestKeyId'), findSecret('razorpayTestKeySecret')]);
+  if (!id?.trim() || !secret?.trim()) {
+    throw new Error('Demo payments are not set up yet: SteelConnect360 needs to add the Razorpay test keys.');
+  }
+  return { id: id.trim(), secret: secret.trim() };
+}
+
 async function keys() {
+  if (await isTestMode()) return testKeys();
   try {
     // Trim: a key pasted with a space or line break is otherwise rejected by Razorpay.
     return { id: (await getSecret('razorpayKeyId')).trim(), secret: (await getSecret('razorpayKeySecret')).trim() };
@@ -96,6 +117,14 @@ export async function verifyCheckoutSignature(paymentId: string, subscriptionId:
   const { secret } = await keys();
   const expected = createHmac('sha256', secret).update(`${paymentId}|${subscriptionId}`).digest('hex');
   return /^[0-9a-f]+$/i.test(signature) && sameHex(expected, signature);
+}
+
+/** Which Razorpay account signed a webhook: 'live', 'test' (demo space only) or null (neither). */
+export async function webhookMode(rawBody: string, signature: string | null): Promise<'live' | 'test' | null> {
+  if (await verifyWebhookSignature(rawBody, signature)) return 'live';
+  const secret = (await findSecret('razorpayTestWebhookSecret'))?.trim();
+  if (!secret || !signature || !/^[0-9a-f]+$/i.test(signature)) return null;
+  return sameHex(createHmac('sha256', secret).update(rawBody).digest('hex'), signature) ? 'test' : null;
 }
 
 /** Webhooks: X-Razorpay-Signature = HMAC_SHA256(raw body, webhook secret). */

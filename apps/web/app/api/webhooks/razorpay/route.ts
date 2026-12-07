@@ -1,12 +1,13 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { publishNow, type PlatformEvent } from '@orbit/core';
-import { getDb } from '@orbit/core/next';
-import { billingEvents, withTenant } from '@orbit/db';
+import { getDb, isDemoCompany } from '@orbit/core/next';
+import { billingEvents, companies, withTenant } from '@orbit/db';
+import { eq } from 'drizzle-orm';
 import { applyCrewAddonEvent, applySeatAddonEvent } from '@/billing/extra-seats';
 import { issueInvoice } from '@/billing/invoices';
 import { adoptPaidCheckout, applyRazorpay } from '@/billing/state';
 import { pendingCheckout } from '@/billing/switch';
-import { verifyWebhookSignature, type RzSubscription } from '@/billing/razorpay';
+import { inTestMode, webhookMode, type RzSubscription } from '@/billing/razorpay';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,9 +20,13 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
  */
 export async function POST(req: NextRequest) {
   const raw = await req.text();
-  if (!(await verifyWebhookSignature(raw, req.headers.get('x-razorpay-signature')))) {
-    return NextResponse.json({ ok: false }, { status: 401 });
-  }
+  const mode = await webhookMode(raw, req.headers.get('x-razorpay-signature'));
+  if (!mode) return NextResponse.json({ ok: false }, { status: 401 });
+  // Test-mode events (demo space) run with the test keys, and only ever for the demo company.
+  return mode === 'test' ? inTestMode(() => handle(raw, true)) : handle(raw, false);
+}
+
+async function handle(raw: string, test: boolean) {
   const evt = JSON.parse(raw) as {
     event: string;
     payload: { subscription?: { entity: RzSubscription }; payment?: { entity: { id: string; amount: number; currency?: string; status: string; created_at?: number } } };
@@ -31,6 +36,10 @@ export async function POST(req: NextRequest) {
   if (!sub || !companyId || !UUID.test(companyId)) return NextResponse.json({ ok: true, ignored: true });
   const db = await getDb();
   const scope = { companyId, userId: SYSTEM_USER };
+  if (test) {
+    const [c] = await withTenant(db, scope, (tx) => tx.select({ slug: companies.slug }).from(companies).where(eq(companies.id, companyId)));
+    if (!c || !isDemoCompany(c.slug)) return NextResponse.json({ ok: true, ignored: true });
+  }
   let invoiceEvent: PlatformEvent | null = null;
   await withTenant(db, scope, async (tx) => {
     // Extra seats and extra crew places are their own subscriptions; everything else is the company's main subscription.

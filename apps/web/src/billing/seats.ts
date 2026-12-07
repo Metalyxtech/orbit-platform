@@ -69,6 +69,7 @@ export async function headcount(tx: Tx, companyId: string) {
 async function planFor(tx: Tx, key: string, input: { name: string; description: string; amount: number; cycle: Cycle; currency: Currency }) {
   // With GST for Indian clients; a plan saved before GST had a lower amount, so a new one is made.
   const amount = chargeMinor(input.amount, input.currency);
+  key = await rz.planKey(key);
   const [row] = await tx.select().from(billingPlans).where(eq(billingPlans.key, key));
   if (row && row.amount === amount) return row.razorpayPlanId;
   const c = cycleOf(input.cycle);

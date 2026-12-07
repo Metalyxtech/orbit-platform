@@ -11,6 +11,10 @@ export type SecretName =
   | 'razorpayKeyId'
   | 'razorpayKeySecret'
   | 'razorpayWebhookSecret'
+  // Razorpay TEST-mode keys, used only by the demo space (no real money moves).
+  | 'razorpayTestKeyId'
+  | 'razorpayTestKeySecret'
+  | 'razorpayTestWebhookSecret'
   // Accounting connections: each provider's app keys, and the key that encrypts companies' tokens.
   | 'accountingTokenKey'
   | 'zohoClientId'
@@ -32,6 +36,9 @@ const ALL: SecretName[] = [
   'razorpayKeyId',
   'razorpayKeySecret',
   'razorpayWebhookSecret',
+  'razorpayTestKeyId',
+  'razorpayTestKeySecret',
+  'razorpayTestWebhookSecret',
   'accountingTokenKey',
   'zohoClientId',
   'zohoClientSecret',

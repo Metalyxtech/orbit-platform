@@ -88,7 +88,7 @@ export async function createDemoSpace(db: Db, superUserId: string) {
     adminTitle: DEMO_ADMIN.title,
     portals: INDUSTRY_PORTALS.manufacturing,
     trialDays: 90,
-    showPlans: false,
+    showPlans: true,
   });
   // Its own fixed slug marks it as the demo space; the name loses the uniqueness suffix.
   await db.update(companies).set({ slug: DEMO_SLUG, name: DEMO_NAME }).where(eq(companies.id, id));
@@ -99,7 +99,7 @@ export async function createDemoSpace(db: Db, superUserId: string) {
 
   await withTenant(db, { companyId: id, userId: superUserId }, async (tx) => {
     // Never runs out: ten years of free use, plans hidden.
-    await saveBillingSettings(tx, id, { currency: 'INR', showPlans: false, trialDays: 3650 });
+    await saveBillingSettings(tx, id, { currency: 'INR', showPlans: true, trialDays: 3650 });
     const [admin] = await tx
       .select({ m: memberships.id, u: users.id })
       .from(memberships)

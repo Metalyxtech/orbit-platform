@@ -60,3 +60,15 @@ export async function startDemoSession(user: { workosUserId: string; email: stri
   jar.set(SESSION_COOKIE, seal(identity, await getSecret('workosCookiePassword')), { httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: SESSION_HOURS * 3600 });
   jar.delete(COMPANY_COOKIE);
 }
+
+/** True when this request is signed in as a demo person (their payments use Razorpay test mode). */
+export async function demoSessionActive(): Promise<boolean> {
+  try {
+    const raw = (await cookies()).get(SESSION_COOKIE)?.value;
+    if (!raw) return false;
+    const id = unseal<AuthIdentity>(raw, await getSecret('workosCookiePassword'));
+    return !!id && isDemoIdentity(id.workosUserId) && id.exp > Date.now();
+  } catch {
+    return false; // no request (jobs, webhooks) or no cookie secret: not a demo session
+  }
+}

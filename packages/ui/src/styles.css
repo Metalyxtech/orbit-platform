@@ -509,6 +509,7 @@ p { margin: 0 0 12px; }
   .o-pv-step.now .o-pv-node { animation: none; }
 }
 .o-auth-card { width: 100%; max-width: 420px; }
+.o-auth-wide .o-auth-card { max-width: 620px; }
 .o-auth-card h1 { font-size: 24px; margin-bottom: 8px; }
 /* Sign-in form side */
 .o-auth-main { position: relative; background: radial-gradient(1200px 500px at 100% 0%, var(--steel-tint), transparent 60%), var(--sheet); }

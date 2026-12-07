@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
+import { PolicyLinks } from '@/legal/PolicyLinks';
 import { BundlePicker, CompanyTypeSwitch, CycleSwitch, SeatCalculator, seatRules, trustFor } from '@/billing/PlanCards';
 import { BUNDLES, CURRENCIES, SEAT_PRICE, TRIAL_DAYS, money, seatSavingPct, type Bundle, type CompanyType, type Currency, type Cycle } from '@/billing/plans';
 
@@ -93,7 +94,7 @@ export function PricingClient() {
           ))}
         </ul>
         <p className="faint" style={{ fontSize: 12, textAlign: 'center' }}>
-          <Link href="/legal/terms">Terms and Conditions</Link> · <Link href="/legal/privacy">Privacy Policy</Link>
+          <PolicyLinks />
         </p>
       </div>
     </main>

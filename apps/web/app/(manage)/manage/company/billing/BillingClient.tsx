@@ -1,6 +1,7 @@
 'use client';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { PolicyLinks } from '@/legal/PolicyLinks';
 import { Button, Chip, ConfirmDialog, DataTable, EmptyState, useToast } from '@orbit/ui';
 import { BundlePicker, CycleSwitch, SeatCalculator, seatRules, trustFor } from '@/billing/PlanCards';
 import { CREW_PRICE, FREE_VIEWERS, bundleFor, crewQuote, extraCrewQuote, roundMoney, withGst, bundleName as nameOfBundle, currencyWords, cycleOf, extraSeatsQuote, money, planOf, portalName, portalsOutside, seatQuote, taxNote, type Bundle, type Cycle } from '@/billing/plans';
@@ -460,6 +461,9 @@ export function BillingClient({
           <li key={t}>{t}</li>
         ))}
       </ul>
+      <p className="faint" style={{ fontSize: 12, textAlign: 'center', margin: 0 }}>
+        <PolicyLinks newTab />
+      </p>
         </>
       )}
 
@@ -501,6 +505,11 @@ export function BillingClient({
             ? ` Your current plan runs until ${date(state.currentPeriodEnd)}, which you have already paid for; the first charge for this plan is then.`
             : ' You pay now through Razorpay.'}{' '}
         Someone who leaves frees their seat for the next person; buy more seats any time. Cancel any time.
+        <p className="faint" style={{ fontSize: 12, margin: '10px 0 0' }}>
+          The plan renews automatically each {cycleOf(cycle).per} until you cancel. By continuing you agree to the{' '}
+          <a href="/legal/terms" target="_blank" rel="noreferrer">Terms and Conditions</a> and the{' '}
+          <a href="/legal/refunds" target="_blank" rel="noreferrer">Cancellation and Refund Policy</a>.
+        </p>
         {portalsOutside(`${bundle}_users`, used).length > 0 && (
           <p className="o-banner hivis" style={{ margin: '10px 0 0' }}>
             This plan does not include {portalsOutside(`${bundle}_users`, used).map(portalName).join(' and ')}. It will be paused for everyone in your

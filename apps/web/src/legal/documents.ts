@@ -11,6 +11,8 @@ export const LEGAL_PROVIDER = 'Metalyxtech';
 export const LEGAL_CONTACT = 'sales@metalyxtech.com';
 /** Registered office address. */
 export const LEGAL_ADDRESS = '';
+/** Phone for customers (shown on Contact us). */
+export const LEGAL_PHONE = '';
 /** GSTIN, shown so Indian customers can claim input tax credit. */
 export const LEGAL_GSTIN = '';
 /** City whose courts handle disputes, e.g. "Kochi". */
@@ -28,7 +30,8 @@ export interface LegalDocument {
   sections: { heading: string; body: string[] }[];
 }
 
-export const TERMS: LegalDocument = {
+/** Terms as signed from 6 November 2026 (kept unchanged for signed copies). */
+const TERMS_2026_11_06: LegalDocument = {
   id: 'terms',
   title: 'Terms and Conditions',
   version: '2026-11-06',
@@ -121,6 +124,121 @@ export const TERMS: LegalDocument = {
   ],
 };
 
+export const TERMS: LegalDocument = {
+  id: 'terms',
+  title: 'Terms and Conditions',
+  version: '2026-12-07',
+  effective: '7 December 2026',
+  intro: `These Terms and Conditions ("Terms") govern the use of SteelConnect360, the online business software for steel fabrication and manufacturing companies operated by ${LEGAL_PROVIDER} ("SteelConnect360", "we", "us"). By signing below you agree to these Terms. A company admin who signs also accepts them on behalf of their company ("Customer").`,
+  sections: [
+    {
+      heading: '1. The service',
+      body: [
+        'SteelConnect360 is software as a service: online portals for timesheets, purchasing, sales, production, quality and HR, with their approvals, reports and notifications, together with the Management workspace and Company admin tools (the "Service"). Nothing physical is sold or shipped.',
+        'We may improve or change features from time to time. We will not remove a core feature of a paid plan during a paid period without notice.',
+      ],
+    },
+    {
+      heading: '2. Accounts and access',
+      body: [
+        'Each person signs in with their own account and must keep their sign-in details private. Accounts must not be shared.',
+        'The Customer\'s company admin decides who may use the Service, which portals and roles they have, and removes people who leave. The Customer is responsible for the actions of everyone it gives access to.',
+        'Tell us straight away at ' + LEGAL_CONTACT + ' if you believe an account has been misused.',
+      ],
+    },
+    {
+      heading: '3. Customer data',
+      body: [
+        'Timesheets, purchase records, documents and other information entered into SteelConnect360 belong to the Customer ("Customer Data"). We use Customer Data only to provide, secure and support the Service, as described in the Privacy Policy.',
+        'The Customer is responsible for the accuracy and lawfulness of Customer Data and for having the right to enter personal information about its staff, suppliers and contacts.',
+        'Each company\'s data is kept separate from every other company\'s data.',
+      ],
+    },
+    {
+      heading: '4. Acceptable use',
+      body: [
+        'Do not use the Service for anything unlawful, to upload malicious code, to try to access another company\'s data, to overload or probe the Service, or to resell it without our written agreement.',
+        'We may suspend access that puts the Service, other customers or their data at risk, and will tell the Customer why.',
+      ],
+    },
+    {
+      heading: '5. Subscription plans and prices',
+      body: [
+        'New companies get a free trial for the period shown in Plan and billing. No payment is taken during the trial. After the trial, continued use needs a paid plan, unless SteelConnect360 has arranged the plan directly with the Customer.',
+        'Plans are priced per person (seat) per month for the portals chosen, with lower prices for larger teams and for longer billing cycles. The current prices are published on the SteelConnect360 pricing page and are shown again, with the total and taxes, before any payment.',
+        'Indian customers are billed in Indian rupees and GST at 18% is added and shown separately. Customers outside India are billed in US dollars or British pounds as shown at checkout. A GST invoice is emailed to the company after every payment.',
+        'The company admin can add seats or crew places at any time. Extra seats bought during a period are charged only for the rest of that period and then renew with the plan.',
+      ],
+    },
+    {
+      heading: '6. Payment and automatic renewal',
+      body: [
+        'Payments are processed by our payment partner, Razorpay, by card, UPI (including UPI AutoPay), net banking or other methods Razorpay offers. Card, UPI and bank details are entered directly with Razorpay and are not stored by SteelConnect360.',
+        'Plans are billed in advance for the chosen cycle (monthly, quarterly, half-yearly or yearly). By subscribing, the Customer authorises SteelConnect360, through Razorpay, to charge the chosen payment method at the start of each cycle until the subscription is cancelled. When a plan starts after a trial, the payment method is set up at checkout and the first charge is made when the trial ends; Razorpay may take a small refundable amount to verify the payment method.',
+        'A "Yearly, paid monthly" plan is a fixed 12-month term paid in 12 monthly payments; it ends by itself after the 12th payment and cannot be cancelled before then.',
+        'If a payment fails, Razorpay retries it. If it stays unpaid, we may limit the Service to read-only access until it is paid. No data is deleted because of a failed payment.',
+        'We may change prices for future cycles. We will tell the company admin by email at least 30 days before a new price applies; the price for a cycle already paid never changes.',
+      ],
+    },
+    {
+      heading: '7. Cancellation and refunds',
+      body: [
+        'The company admin can cancel a subscription at any time in Company admin, Plan and billing, or by writing to ' + LEGAL_CONTACT + '. Cancellation stops future charges; the plan stays active until the end of the period already paid and then does not renew.',
+        'Refunds are handled as set out in our Cancellation and Refund Policy, which forms part of these Terms. In short: fees for a period already started are not refunded, except for a duplicate charge, a charge made after cancellation, or a payment taken when the Service could not be provided; those are refunded in full to the original payment method within 5 to 7 working days of approval.',
+      ],
+    },
+    {
+      heading: '8. Delivery of the service',
+      body: [
+        'The Service is delivered online. Access starts as soon as the company account is created, and a paid plan applies as soon as Razorpay confirms the payment, usually within minutes. A confirmation and the invoice are sent by email. See our Shipping and Delivery Policy.',
+      ],
+    },
+    {
+      heading: '9. Availability and support',
+      body: [
+        'We work to keep the Service available and secure, including regular backups, but we do not promise it will be uninterrupted or error-free. Planned maintenance will be kept short and, where possible, outside working hours.',
+        'Support is provided by email at ' + LEGAL_CONTACT + ' and, on higher plans, by the channels listed on the pricing page.',
+      ],
+    },
+    {
+      heading: '10. Intellectual property',
+      body: [
+        'SteelConnect360, its software, design and documentation belong to ' + LEGAL_PROVIDER + '. The Customer receives a non-exclusive, non-transferable right to use the Service during its subscription.',
+        'Suggestions you send us may be used to improve the Service without any obligation to you.',
+      ],
+    },
+    {
+      heading: '11. Confidentiality',
+      body: ['Each party will keep the other\'s confidential information private and use it only for the purpose of these Terms.'],
+    },
+    {
+      heading: '12. Ending the service',
+      body: [
+        'The Customer may stop using the Service at any time by cancelling its plan. We may end the Service for serious or repeated breach of these Terms after notice.',
+        'After the Service ends, the company admin may ask for an export of Customer Data within 30 days. After that we may delete Customer Data, except where we must keep records by law.',
+      ],
+    },
+    {
+      heading: '13. Liability',
+      body: [
+        'The Service is provided on an "as is" and "as available" basis. To the extent the law allows, we are not liable for indirect or consequential loss, loss of profit or loss of data caused by events outside our reasonable control.',
+        'Our total liability in any 12 months is limited to the fees the Customer paid for the Service in those 12 months.',
+      ],
+    },
+    {
+      heading: '14. Changes to these Terms',
+      body: ['We may update these Terms. When the change matters, everyone is asked to read and sign the new version the next time they open SteelConnect360.'],
+    },
+    {
+      heading: '15. Law, disputes and contact',
+      body: [
+        `These Terms are governed by the laws of India, and the courts ${LEGAL_CITY ? `at ${LEGAL_CITY} have exclusive` : 'of India have'} jurisdiction, unless the Customer and SteelConnect360 agree otherwise in writing.`,
+        `Questions, billing problems or complaints: ${LEGAL_CONTACT}${LEGAL_PHONE ? `, phone ${LEGAL_PHONE}` : ''}. We reply within 2 working days.${office ? ` ${office}` : ''}`,
+      ],
+    },
+  ],
+};
+
 export const PRIVACY: LegalDocument = {
   id: 'privacy',
   title: 'Privacy Policy',
@@ -194,7 +312,7 @@ export const LEGAL_DOCS = [TERMS, PRIVACY];
  * Older versions. When you change a document and its version, move the old one here unchanged,
  * so signed copies made before the new copies existed can still be shown.
  */
-export const ARCHIVE: LegalDocument[] = [];
+export const ARCHIVE: LegalDocument[] = [TERMS_2026_11_06];
 
 /** The text of one document version, current or archived. */
 export const documentVersion = (id: string, version: string) => [...LEGAL_DOCS, ...ARCHIVE].find((d) => d.id === id && d.version === version);

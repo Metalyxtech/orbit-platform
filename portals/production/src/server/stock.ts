@@ -95,6 +95,26 @@ export async function setUnitCosts(tx: Tx, companyId: string, list: { id: string
   );
 }
 
+/**
+ * Material that came in at a known cost (from the main store, or bought): the item's cost becomes the
+ * average of what was already there and what came in. Call after stockIn. No cost known = unchanged.
+ */
+export async function blendCosts(tx: Tx, companyId: string, lines: { item: string; unit: string; qty: number; cost: number | null }[]) {
+  const priced = lines.filter((l) => l.cost != null && l.cost > 0 && l.qty > 0);
+  if (!priced.length) return;
+  const now = await unitCosts(tx, companyId);
+  const list: { id: string; cost: number }[] = [];
+  for (const l of priced) {
+    const row = await stockRow(tx, companyId, l.item, l.unit, false);
+    if (!row || row.onHand <= 0) continue;
+    const before = Math.max(0, r3(row.onHand - l.qty));
+    const old = now(l.item, l.unit);
+    const cost = old == null || before <= 0 ? l.cost! : (before * old + l.qty * l.cost!) / (before + l.qty);
+    list.push({ id: row.id, cost: Math.round(cost * 100) / 100 });
+  }
+  await setUnitCosts(tx, companyId, list);
+}
+
 /** Keeps the cost per unit an issue went out at, for the project cost report. */
 export async function priceIssue(tx: Tx, companyId: string, issueId: string, cost: number | null) {
   if (cost == null) return;

@@ -325,7 +325,22 @@ export async function log(tx: Tx, ctx: ActionContext, r: Req, text: string, extr
 async function tellOrigin(tx: Tx, ctx: ActionContext, r: Req, kind: 'issued' | 'received' | 'rejected' | 'po', qty: number[], note?: string | null, receivedAt?: ReceivedAt) {
   const o = originOf(r.header);
   if (!o) return;
-  await notifySupply(tx, ctx, { source: o.portal, sourceId: o.id, kind, ref: kind === 'po' || kind === 'received' ? (r.poNo ?? r.number) : r.number, qty, note: note ?? null, receivedAt });
+  const unitCost = kind === 'issued' || kind === 'received' ? await supplyCosts(tx, r, kind) : undefined;
+  await notifySupply(tx, ctx, { source: o.portal, sourceId: o.id, kind, ref: kind === 'po' || kind === 'received' ? (r.poNo ?? r.number) : r.number, qty, note: note ?? null, receivedAt, unitCost });
+}
+
+/**
+ * Cost of one unit per line of a request, for the store that receives it: stock from the main store
+ * at its average cost, bought goods at the awarded rate (else the estimate). 0 or unknown = null.
+ */
+async function supplyCosts(tx: Tx, r: Req, kind: 'issued' | 'received'): Promise<(number | null)[]> {
+  const lines = await linesOf(tx, r.id);
+  const known = (v: number | null | undefined) => (v != null && Number(v) > 0 ? Number(v) : null);
+  if (kind === 'received') return (await awardedRates(tx, r, lines)).map((v) => known(v));
+  const ids = [...new Set(lines.flatMap((l) => (l.itemId ? [l.itemId] : [])))];
+  const items = ids.length ? await tx.select({ id: procItems.id, avgCost: procItems.avgCost }).from(procItems).where(inArray(procItems.id, ids)) : [];
+  const cost = new Map(items.map((i) => [i.id, i.avgCost]));
+  return lines.map((l) => known(l.itemId ? cost.get(l.itemId) : null));
 }
 
 /** Where the last delivery of a request was received. */

@@ -3,6 +3,7 @@ import { canSeeProjectCosts, projectCostReport } from '@orbit/core/costing';
 import { getSession, query } from '@orbit/core/next';
 import { EmptyState } from '@orbit/ui';
 import { CostPanel } from '@/costing/CostPanel';
+import { CurrencyPicker } from '@/costing/CurrencyPicker';
 import { CostsClient } from './CostsClient';
 
 export const dynamic = 'force-dynamic';
@@ -16,6 +17,11 @@ export default async function ProjectCostsPage() {
     <>
       <header className="o-top">
         <strong>Project costs</strong>
+        {report.ready && (
+          <div style={{ marginLeft: 'auto' }}>
+            <CurrencyPicker currency={report.currency} />
+          </div>
+        )}
       </header>
       <div className="o-page">
         <p className="muted" style={{ fontSize: 13, margin: 0, maxWidth: '80ch' }}>

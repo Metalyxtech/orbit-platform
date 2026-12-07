@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm';
 import {
   companyBilling,
   costRates,
+  costSettings,
   memberships,
   procLines,
   procQuotes,
@@ -9,6 +10,7 @@ import {
   projectCostItems,
   projects,
   salesOrders,
+  timesheetCosts,
   timesheetEntries,
   timesheets,
   users,
@@ -16,6 +18,7 @@ import {
 } from '@orbit/db';
 import { z } from 'zod';
 import { audit } from './audit';
+import { COST_CURRENCY_CODES } from './costing-currencies';
 import { isNoLogin } from './no-login';
 import { readPortalRoles } from './portal-roles';
 import type { SessionContext } from './session';
@@ -23,7 +26,9 @@ import type { SessionContext } from './session';
 // Project costing (migration 0048).
 //   Labour:   hours on locked timesheets × each person's cost per hour (normal and overtime).
 //             An engineer or manager fills a missing rate; a timesheet cannot lock without it.
-//             Managers (and the GM) can change a rate later; the report follows the current rates.
+//             The last rate shows again each week; change it only when the cost per hour changed.
+//             Each locked week keeps the rate it locked at (migration 0049), so a new rate applies
+//             from then on; a manager can choose to re-price weeks already locked.
 //   Purchase: the value of every request that has a PO (awarded quote, or the estimate), before tax.
 //   Other:    what the GM adds by hand: managers' and engineers' time, transport, hire, overheads.
 // Every read here works before the migration has run (it reports "not ready" instead of failing).
@@ -32,7 +37,7 @@ type Who = Pick<SessionContext, 'companyId' | 'membershipId' | 'role'> & { reque
 
 const missing = (err: unknown) => {
   const code = (err as { code?: string; cause?: { code?: string } })?.code ?? (err as { cause?: { code?: string } })?.cause?.code;
-  return code === '42P01' || /cost_rates|project_cost_items/.test(String(err));
+  return code === '42P01' || /cost_rates|project_cost_items|cost_settings|timesheet_costs/.test(String(err));
 };
 
 /** Runs a read that needs migration 0048 in a savepoint; `fallback` when it has not run. */
@@ -101,7 +106,7 @@ const rateInput = z.object({
  * Saves one person's cost per hour. A missing rate can be filled by an engineer or manager, or by
  * whoever is approving that person's timesheet (`approver`); changing a set rate needs a manager.
  */
-export async function saveRate(tx: Tx, who: Who, raw: z.input<typeof rateInput>, opts: { approver?: boolean } = {}) {
+export async function saveRate(tx: Tx, who: Who, raw: z.input<typeof rateInput>, opts: { approver?: boolean; repriceLocked?: boolean } = {}) {
   const input = rateInput.parse(raw);
   const [person] = await tx
     .select({ id: memberships.id, name: users.name })
@@ -110,10 +115,12 @@ export async function saveRate(tx: Tx, who: Who, raw: z.input<typeof rateInput>,
     .where(and(eq(memberships.id, input.membershipId), eq(memberships.companyId, who.companyId)));
   if (!person) throw new Error('Person not found');
   const current = (await ratesOf(tx, who.companyId, [person.id]))?.get(person.id);
-  if (current ? !(await canEditRates(tx, who)) : !(opts.approver || (await canFillRates(tx, who)))) {
+  // The approver of the person's week may fill or update it there; elsewhere a set rate needs a manager.
+  if (!opts.approver && (current ? !(await canEditRates(tx, who)) : !(await canFillRates(tx, who)))) {
     throw new Error(current ? `Only a manager can change ${person.name}'s cost` : 'Only an engineer or manager can enter costs');
   }
   const rate = { hourly: r2(input.hourly), overtime: r2(input.overtime || input.hourly * 1.5) };
+  if (current && current.hourly === rate.hourly && current.overtime === rate.overtime && !opts.repriceLocked) return rate;
   await tx
     .insert(costRates)
     .values({ companyId: who.companyId, membershipId: person.id, ...rate, setBy: who.membershipId })
@@ -124,10 +131,41 @@ export async function saveRate(tx: Tx, who: Who, raw: z.input<typeof rateInput>,
     action: 'costing.rate',
     entity: 'cost_rates',
     entityId: person.id,
-    data: { summary: [`Cost of ${person.name}: ${rate.hourly} per hour, ${rate.overtime} per overtime hour${current ? ` (was ${current.hourly} / ${current.overtime})` : ''}`] },
+    data: { summary: [`Cost of ${person.name}: ${rate.hourly} per hour, ${rate.overtime} per overtime hour${current ? ` (was ${current.hourly} / ${current.overtime})` : ''}${opts.repriceLocked ? ', also for weeks already locked' : ''}`] },
     requestId: who.requestId,
   });
+  if (opts.repriceLocked) {
+    if (!(await canEditRates(tx, who))) throw new Error('Only a manager can re-price weeks already locked');
+    await safe(tx, (sp) => sp.update(timesheetCosts).set({ ...rate, setAt: new Date() }).where(and(eq(timesheetCosts.companyId, who.companyId), eq(timesheetCosts.membershipId, person.id))), undefined);
+  }
   return rate;
+}
+
+/** When a week locks: keep the rate it locked at, so a later change applies from then on (no-op before migration 0049). */
+export async function snapshotRate(tx: Tx, companyId: string, sheet: { id: string; membershipId: string }) {
+  const rate = (await ratesOf(tx, companyId, [sheet.membershipId]))?.get(sheet.membershipId);
+  if (!rate) return;
+  await safe(
+    tx,
+    (sp) =>
+      sp
+        .insert(timesheetCosts)
+        .values({ timesheetId: sheet.id, companyId, membershipId: sheet.membershipId, ...rate })
+        .onConflictDoUpdate({ target: timesheetCosts.timesheetId, set: { ...rate, setAt: new Date() } }),
+    undefined,
+  );
+}
+
+/** The rate each locked week kept; empty before migration 0049. */
+async function lockedRates(tx: Tx, companyId: string) {
+  return safe(
+    tx,
+    async (sp) => {
+      const rows = await sp.select({ id: timesheetCosts.timesheetId, hourly: timesheetCosts.hourly, overtime: timesheetCosts.overtime }).from(timesheetCosts).where(eq(timesheetCosts.companyId, companyId));
+      return new Map(rows.map((r) => [r.id, { hourly: Number(r.hourly), overtime: Number(r.overtime) }]));
+    },
+    new Map<string, Rate>(),
+  );
 }
 
 /** Thrown when a timesheet would lock without its person's cost (bulk approval skips these). */
@@ -279,10 +317,42 @@ async function purchaseByProject(tx: Tx, companyId: string, byCode: Map<string, 
   return out;
 }
 
-/** The company's billing currency: costs are entered and reported in it. */
+/** The currency costs are entered and reported in: the one the GM chose, else the billing currency. */
 export async function costCurrency(tx: Tx, companyId: string) {
+  const chosen = await safe(tx, async (sp) => (await sp.select({ c: costSettings.currency }).from(costSettings).where(eq(costSettings.companyId, companyId)))[0]?.c ?? null, null);
+  if (chosen) return chosen;
   const [billing] = await tx.select({ currency: companyBilling.currency }).from(companyBilling).where(eq(companyBilling.companyId, companyId));
   return billing?.currency ?? 'INR';
+}
+
+/** The GM picks the cost currency. Amounts already entered are not converted. */
+export async function setCostCurrency(tx: Tx, who: Who, raw: { currency: string }) {
+  if (!canSeeProjectCosts(who)) throw new Error('Only the GM can change the cost currency');
+  const currency = String(raw.currency ?? '').toUpperCase();
+  if (!COST_CURRENCY_CODES.has(currency)) throw new Error('Pick a currency from the list');
+  const was = await costCurrency(tx, who.companyId);
+  const saved = await safe(
+    tx,
+    async (sp) => {
+      await sp
+        .insert(costSettings)
+        .values({ companyId: who.companyId, currency, updatedBy: who.membershipId })
+        .onConflictDoUpdate({ target: costSettings.companyId, set: { currency, updatedBy: who.membershipId, updatedAt: new Date() } });
+      return true;
+    },
+    false,
+  );
+  if (!saved) throw new Error('The currency option needs a database update. Ask your admin to run the latest migration.');
+  await audit(tx, {
+    companyId: who.companyId,
+    actorId: who.membershipId,
+    action: 'costing.currency',
+    entity: 'cost_settings',
+    entityId: who.companyId,
+    data: { summary: [`Cost currency: ${currency} (was ${was})`] },
+    requestId: who.requestId,
+  });
+  return { currency };
 }
 
 export async function projectCostReport(tx: Tx, who: Pick<SessionContext, 'companyId'>): Promise<CostReport> {
@@ -302,17 +372,19 @@ export async function projectCostReport(tx: Tx, who: Pick<SessionContext, 'compa
     .select({
       projectId: timesheetEntries.projectId,
       personId: timesheets.membershipId,
+      sheetId: timesheets.id,
       hours: sql<number>`coalesce(sum(${timesheetEntries.hours}), 0)::float`,
       overtime: sql<number>`coalesce(sum(${timesheetEntries.hours} * ${timesheets.overtimeHours} / nullif(${timesheets.totalHours}, 0)), 0)::float`,
     })
     .from(timesheetEntries)
     .innerJoin(timesheets, eq(timesheets.id, timesheetEntries.timesheetId))
     .where(and(eq(timesheets.companyId, companyId), eq(timesheets.status, 'locked'), isNotNull(timesheetEntries.projectId)))
-    .groupBy(timesheetEntries.projectId, timesheets.membershipId);
+    .groupBy(timesheetEntries.projectId, timesheets.membershipId, timesheets.id);
+  const kept = await lockedRates(tx, companyId);
   const purchase = await purchaseByProject(tx, companyId, byCode);
   const items = await tx.select().from(projectCostItems).where(eq(projectCostItems.companyId, companyId)).orderBy(asc(projectCostItems.addedAt));
 
-  const noRate = [...new Set(hours.filter((h) => !rates.has(h.personId)).map((h) => h.personId))];
+  const noRate = [...new Set(hours.filter((h) => !kept.has(h.sheetId) && !rates.has(h.personId)).map((h) => h.personId))];
   const names = noRate.length
     ? new Map(
         (
@@ -331,7 +403,8 @@ export async function projectCostReport(tx: Tx, who: Pick<SessionContext, 'compa
     let labour = 0;
     const unpriced = new Map<string, number>();
     for (const h of hs) {
-      const rate = rates.get(h.personId);
+      // The rate the week locked at; weeks locked before 0049 use the current rate.
+      const rate = kept.get(h.sheetId) ?? rates.get(h.personId);
       if (!rate) {
         unpriced.set(h.personId, (unpriced.get(h.personId) ?? 0) + h.hours);
         continue;
@@ -372,7 +445,7 @@ export async function projectCostReport(tx: Tx, who: Pick<SessionContext, 'compa
   list.sort((a, b) => b.total - a.total || a.code.localeCompare(b.code));
   const sum = (f: (p: ProjectCost) => number) => r2(list.reduce((t, p) => t + f(p), 0));
   const missingRates = noRate
-    .map((id) => ({ id, name: names.get(id) ?? 'Someone', hours: r2(hours.filter((h) => h.personId === id).reduce((t, h) => t + h.hours, 0)) }))
+    .map((id) => ({ id, name: names.get(id) ?? 'Someone', hours: r2(hours.filter((h) => h.personId === id && !kept.has(h.sheetId)).reduce((t, h) => t + h.hours, 0)) }))
     .sort((a, b) => b.hours - a.hours);
   return {
     ready: true,

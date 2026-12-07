@@ -344,6 +344,13 @@
       "when": 1797836800000,
       "tag": "0048_project_costing",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797923200000,
+      "tag": "0049_cost_currency_snapshots",
+      "breakpoints": true
     }
   ]
 }

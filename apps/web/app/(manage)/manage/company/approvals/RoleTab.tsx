@@ -99,14 +99,6 @@ function RoleCard({ portal, role }: { portal: Portal; role: Portal['roles'][numb
       <div className="o-rt-add">
         <select className="o-select" value={pick} onChange={(e) => setPick(e.target.value)} aria-label={`Add a person as ${role.label}`}>
           <option value="">+ Add a person…</option>
-          {portal.candidates
-            .filter((c) => !holders.has(c.id))
-            .map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-                {c.on ? '' : ' (also gets this portal)'}
-              </option>
-            ))}
           {admins.length > 0 && (
             <optgroup label="Company admin (takes this role)">
               {admins.map((a) => (
@@ -116,6 +108,16 @@ function RoleCard({ portal, role }: { portal: Portal; role: Portal['roles'][numb
               ))}
             </optgroup>
           )}
+          <optgroup label="People">
+            {portal.candidates
+              .filter((c) => !holders.has(c.id))
+              .map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                  {c.on ? '' : ' (also gets this portal)'}
+                </option>
+              ))}
+          </optgroup>
         </select>
         <Button size="small" variant="primary" disabled={!pick || busy} onClick={add}>
           {busy ? 'Adding…' : 'Add'}

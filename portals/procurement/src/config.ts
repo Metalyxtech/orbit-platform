@@ -211,6 +211,15 @@ export const VIEW_ONLY_ROLES: ProcRole[] = ['gm'];
 /** Roles an approval level or a stage can be given to. */
 export const ACTING_ROLES = PROC_ROLES.filter((r) => r.id !== 'admin' && !VIEW_ONLY_ROLES.includes(r.id));
 
+/**
+ * Roles a purchase admin covers: what the company admin chose, or else every acting role nobody
+ * else holds (so no step waits on a role nobody has). `holders` are the purchase roles of the
+ * other people who can open Purchase.
+ */
+export function adminCoversFor(cfg: Pick<ProcConfig, 'covers'>, membershipId: string, holders: string[]): ProcRole[] {
+  return cfg.covers?.[membershipId] ?? ACTING_ROLES.map((r) => r.id).filter((r) => !holders.includes(r));
+}
+
 /** A saved configuration with view-only roles taken out of approvals and stages (older companies had a GM level). */
 export function withoutViewOnly(cfg: ProcConfig): ProcConfig {
   const stageCfg = Object.fromEntries(Object.entries(cfg.stageCfg ?? {}).map(([k, v]) => [k, v && v.role && VIEW_ONLY_ROLES.includes(v.role) ? { ...v, role: undefined } : v]));

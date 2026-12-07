@@ -1,4 +1,5 @@
 import type { ApprovalFlow, ApproverRef } from '@orbit/core/portals';
+import { qualityOn } from '@orbit/core/quality';
 import type { Tx } from '@orbit/db';
 import { mrApproversOf, releaseApproversOf, roleLabel } from '../config';
 import { loadConfig } from './shared';
@@ -9,6 +10,8 @@ const role = (portal: string, r: string): ApproverRef => ({ kind: 'portal_role',
 export async function approvalFlows(tx: Tx, companyId: string): Promise<ApprovalFlow[]> {
   const cfg = await loadConfig(tx, companyId);
   const edit = { href: '/production/admin/settings', label: 'Production settings' };
+  // Final QC is done in the Quality portal: without it, nothing waits before dispatch.
+  const finalQc = cfg.requireFinalQc && (await qualityOn(tx, companyId));
   return [
     {
       id: 'production.release',
@@ -34,9 +37,9 @@ export async function approvalFlows(tx: Tx, companyId: string): Promise<Approval
       id: 'production.final_qc',
       name: 'Dispatch',
       start: 'Work is finished on the floor',
-      steps: cfg.requireFinalQc ? ['Final QC passed'] : [],
-      who: cfg.requireFinalQc ? [[role('quality', 'manager')]] : [],
-      note: cfg.requireFinalQc ? 'Nothing dispatches before the final QC report passes.' : 'Final QC before dispatch is switched off.',
+      steps: finalQc ? ['Final QC passed'] : [],
+      who: finalQc ? [[role('quality', 'manager')]] : [],
+      note: finalQc ? 'Nothing dispatches before the final QC report passes.' : cfg.requireFinalQc ? 'No Quality portal: finished work dispatches straight away.' : 'Final QC before dispatch is switched off.',
       edit,
     },
   ];

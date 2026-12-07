@@ -64,14 +64,20 @@ function ViewOnly({ part, label, readOnly }: { part: Part; label: string; readOn
   if (!part.viewOnly.length)
     return (
       <p className="o-lk-view">
-        <Icon name="search" size={12} /> View only: no {label} yet. Add your GM, CEO or owner in <Link href="/manage/company/people">People and portals</Link> as {label}: they see everything and can
-        stop any process with a comment. The first {FREE_VIEWERS} are free and use no seat.
+        <Icon name="search" size={12} />
+        <span>
+          View only: no {label} yet. Add your GM, CEO or owner in <Link href="/manage/company/people">People and portals</Link> as {label}: they see everything and can stop any process with a
+          comment. The first {FREE_VIEWERS} are free and use no seat.
+        </span>
       </p>
     );
   return (
     <p className="o-lk-view">
-      <Icon name="search" size={12} /> View only: {label} ({part.viewOnly.join(', ')}). Sees everything, can stop any process and comment. Does not approve. Up to {FREE_VIEWERS} people in this role
-      (for example GM, CEO or owner) are free and use no seat.
+      <Icon name="search" size={12} />
+      <span>
+        View only: {label} ({part.viewOnly.join(', ')}). Sees everything, can stop any process and comment. Does not approve. Up to {FREE_VIEWERS} people in this role (for example GM, CEO or
+        owner) are free and use no seat.
+      </span>
     </p>
   );
 }

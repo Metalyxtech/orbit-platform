@@ -87,7 +87,10 @@ export async function buildFlows(tx: Tx, ctx: SessionContext, data: PeopleData) 
   for (const portal of data.portals.filter((p) => p.roles && p.id !== 'hr')) {
     const mod = portalModules[portal.id];
     const flows = mod.approvalFlows ? await tx.transaction((sp) => mod.approvalFlows!(sp, ctx.companyId)).catch(() => []) : [];
-    const ids = [...new Set(flows.flatMap((f) => (f.who ?? []).flat()).flatMap((r: ApproverRef) => (r.kind === 'portal_role' && r.portal === portal.id ? [r.role] : [])))];
+    const own = (refs: ApproverRef[]) => [...new Set(refs.flatMap((r) => (r.kind === 'portal_role' && r.portal === portal.id ? [r.role] : [])))];
+    const ids = own(flows.flatMap((f) => (f.who ?? []).flat()));
+    // Roles that do the work before the approvals (plans the work order, asks for material): listed too, so an admin can take them.
+    const cards = own([...flows.flatMap((f) => (f.doers ?? []).flatMap((d) => d.who)), ...flows.flatMap((f) => (f.who ?? []).flat())]);
     const held = active.filter((p) => p.role !== 'company_admin' && p.access[portal.id] === 'on').flatMap((p) => p.portalRole[portal.id] ?? []);
     coversBy.set(
       portal.id,
@@ -103,7 +106,7 @@ export async function buildFlows(tx: Tx, ctx: SessionContext, data: PeopleData) 
       id: portal.id,
       name: portal.name,
       settings: flows.find((f) => f.edit)?.edit?.href ?? null,
-      roles: ids.map((rid) => ({
+      roles: cards.map((rid) => ({
         id: rid,
         label: portal.roles!.find((r) => r.id === rid)?.label ?? rid,
         people: [

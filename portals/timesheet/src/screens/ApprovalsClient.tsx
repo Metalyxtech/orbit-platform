@@ -28,11 +28,16 @@ export function ApprovalsClient({ rows }: { rows: InboxRow[] }) {
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [detail, setDetail] = useState<Detail | null>(null);
   const [comment, setComment] = useState('');
+  const [hourly, setHourly] = useState('');
+  const [otRate, setOtRate] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmBulk, setConfirmBulk] = useState(false);
   const [search, setSearch] = useState('');
 
   useEffect(() => {
+    // A cost typed for one person must never carry over to the next.
+    setHourly('');
+    setOtRate('');
     if (!selected) return setDetail(null);
     let alive = true;
     taskDetailAction({ taskId: selected }).then((res) => alive && res.ok && setDetail(res.data));
@@ -48,13 +53,23 @@ export function ApprovalsClient({ rows }: { rows: InboxRow[] }) {
   async function decide(action: 'approve' | 'return' | 'reject') {
     if (!detail) return;
     if (action !== 'approve' && !comment.trim()) return toast('Add a comment so the employee knows what to fix.', 'bad');
+    const askCost = action === 'approve' && detail.cost.needed;
+    if (askCost && detail.cost.lastStep && !(Number(hourly) > 0)) return toast(`Enter ${detail.employee}'s cost per hour to lock this week.`, 'bad');
     setBusy(true);
     // The expected status makes a double click harmless: the second call gets a conflict.
-    const res = await decideAction({ taskId: detail.taskId, action, comment: comment || undefined, expectedStatus: 'pending' });
+    const res = await decideAction({
+      taskId: detail.taskId,
+      action,
+      comment: comment || undefined,
+      expectedStatus: 'pending',
+      cost: askCost && Number(hourly) > 0 ? { hourly: Number(hourly), overtime: Number(otRate) > 0 ? Number(otRate) : undefined } : undefined,
+    });
     setBusy(false);
     if (!res.ok) return toast(res.error, 'bad');
     toast(action === 'approve' ? `Approved ${detail.employee}, week ${detail.week}.` : action === 'return' ? 'Returned for correction.' : 'Rejected.');
     setComment('');
+    setHourly('');
+    setOtRate('');
     const next = rows.find((r) => r.taskId !== detail.taskId);
     setSelected(next?.taskId ?? null);
     router.refresh();
@@ -66,7 +81,12 @@ export function ApprovalsClient({ rows }: { rows: InboxRow[] }) {
     const res = await decideBulkAction({ taskIds: [...checked] });
     setBusy(false);
     if (!res.ok) return toast(res.error, 'bad');
-    toast(`Approved ${res.data.approved} timesheets.${res.data.skipped ? ` ${res.data.skipped} skipped.` : ''}`);
+    toast(
+      `Approved ${res.data.approved} timesheets.${res.data.skipped ? ` ${res.data.skipped} skipped.` : ''}${
+        res.data.needCost ? ` ${res.data.needCost} need a cost per hour first: open them one by one.` : ''
+      }`,
+      res.data.needCost ? 'bad' : undefined,
+    );
     setChecked(new Set());
     router.refresh();
   }
@@ -221,6 +241,37 @@ export function ApprovalsClient({ rows }: { rows: InboxRow[] }) {
                     state: s.status === 'approved' ? 'done' : s.status === 'pending' ? 'current' : 'next',
                   }))}
                 />
+              )}
+              {detail.cost.needed && (
+                <div className="o-banner hivis">
+                  <strong>Cost per hour for {detail.employee}</strong>
+                  <p style={{ margin: '4px 0 8px', fontSize: 13 }}>
+                    {detail.cost.lastStep
+                      ? 'Needed before this week can be locked: it prices their hours in the project cost report.'
+                      : 'Not set yet. You can enter it now; it is needed before the last approver locks the week.'}{' '}
+                    Entered once per person; a manager can change it later in Cost rates.
+                  </p>
+                  <div className="o-row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                    <label className="o-field" style={{ margin: 0 }}>
+                      Cost per hour
+                      <input className="o-input" type="number" min={0} step="0.01" inputMode="decimal" style={{ width: 130 }} value={hourly} onChange={(e) => setHourly(e.target.value)} />
+                    </label>
+                    <label className="o-field" style={{ margin: 0 }}>
+                      Overtime per hour
+                      <input
+                        className="o-input"
+                        type="number"
+                        min={0}
+                        step="0.01"
+                        inputMode="decimal"
+                        style={{ width: 130 }}
+                        placeholder={Number(hourly) > 0 ? (Number(hourly) * 1.5).toFixed(2) : '×1.5'}
+                        value={otRate}
+                        onChange={(e) => setOtRate(e.target.value)}
+                      />
+                    </label>
+                  </div>
+                </div>
               )}
               <label className="o-field">
                 Comment (required to return or reject)

@@ -25,6 +25,10 @@ export type WorkspaceCounts = {
 
 const PORTAL_ICON: Record<string, string> = { timesheet: 'calendar', procurement: 'cart', sales: 'trend', production: 'wrench', quality: 'badge', hr: 'team' };
 
+// Who sees Cost rates (the same people costing.canFillRates lets fill one).
+const COST_ROLES = new Set(['project_manager', 'management', 'company_admin']);
+const COST_PRODUCTION = new Set(['engineer', 'manager', 'gm', 'admin']);
+
 const section = (title: string | undefined, entries: (MenuEntry | false | undefined)[]): MenuSection => ({ title, entries: entries.filter(Boolean) as MenuEntry[] });
 
 export function workspaceModules(ctx: SessionContext, ws: Workspace, portals: string[], c: WorkspaceCounts, tr: (label: string) => string = (l) => l): WorkspaceModule[] {
@@ -55,7 +59,13 @@ export function workspaceModules(ctx: SessionContext, ws: Workspace, portals: st
         // Management reads the change history here; company admins find it under Company admin.
         ctx.role === 'management' && { href: '/manage/company/history', label: tr('Change history') },
       ]),
-      section(tr('Projects'), [control && { href: '/manage/teams', label: tr('Project teams') }, docs]),
+      section(tr('Projects'), [
+        control && { href: '/manage/teams', label: tr('Project teams') },
+        // Project costing: the GM's report, and the cost rates engineers and managers fill in.
+        control && { href: '/manage/costs', label: tr('Project costs') },
+        (COST_ROLES.has(ctx.role) || COST_PRODUCTION.has(c.roles.production ?? '')) && { href: '/manage/cost-rates', label: tr('Cost rates') },
+        docs,
+      ]),
       section(
         tr('Not in your plan'),
         (control ? (c.locked ?? []) : []).filter((p) => portalModules[p]).map((p) => ({ href: `/manage/locked?portal=${p}`, label: portalModules[p].manifest.name, icon: 'lock' })),

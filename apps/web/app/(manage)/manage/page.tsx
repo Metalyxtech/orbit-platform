@@ -1,8 +1,10 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { canSeeProjectCosts, projectCostReport } from '@orbit/core/costing';
 import { getSession, query } from '@orbit/core/next';
 import { DataTable, Icon, menuIcon } from '@orbit/ui';
 import { inboxItems } from '@/inbox';
+import { CostPanel } from '@/costing/CostPanel';
 import { CompanyGlance } from '@/management/CompanyGlance';
 import { PortalCards } from '@/management/PortalCards';
 import { companyGlance } from '@/management/glance';
@@ -26,6 +28,8 @@ export default async function Overview() {
     inbox: await listMessages(tx, ctx, 'inbox'),
   }));
   const glance = await query(async (tx, ctx) => companyGlance(tx, ctx, d.portals));
+  // GM and company admins: project costs right under the company glance.
+  const costs = canSeeProjectCosts(s.ctx) ? await query((tx, ctx) => projectCostReport(tx, ctx)) : null;
   const unread = d.inbox.data.filter((m) => !m.readAt);
   const urgent = d.tasks.filter((t) => t.urgent).length;
   const late = glance.rows.reduce((n, r) => n + r.late, 0);
@@ -86,6 +90,7 @@ export default async function Overview() {
             })}
         />
         <CompanyGlance labels={glance.labels} rows={glance.rows} waiting={d.tasks.length} />
+        {costs?.ready && <CostPanel report={costs} />}
         <div className="o-half">
           <div className="o-panel flush">
             <div className="o-panel-head" style={{ padding: '12px 16px 0' }}>

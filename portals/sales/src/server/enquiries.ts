@@ -205,6 +205,16 @@ export async function sendToCosting(tx: Tx, ctx: ActionContext, raw: { id: strin
   return { ok: true as const };
 }
 
+/** The estimator picks up a new enquiry for costing without waiting for sales to send it. */
+export async function startCosting(tx: Tx, ctx: ActionContext, raw: { id: string }) {
+  requireRole(await myRole(tx, ctx), 'estimator');
+  const r = await lockEnquiry(tx, ctx, z.uuid().parse(raw.id));
+  if (r.stage !== 'enquiry') throw new Error('This enquiry is already past the enquiry step');
+  await tx.update(salesEnquiries).set({ stage: 'costing', updatedAt: new Date() }).where(eq(salesEnquiries.id, r.id));
+  await logEvent(tx, ctx, r.id, 'Estimator started costing', 'sales.enquiry.costing');
+  return { ok: true as const };
+}
+
 /** The estimator finishes pricing: costs are in, the project locks, the quotation gets its number. */
 export async function pricingDone(tx: Tx, ctx: ActionContext, raw: { id: string }) {
   requireRole(await myRole(tx, ctx), 'estimator');
@@ -584,6 +594,8 @@ export async function enquiryDetail(tx: Tx, ctx: SessionContext, id: string) {
       seeCost,
       discount: sales && !!e.pricingDoneAt && open && !inApproval(e.quoteStatus),
       sendToCosting: sales && e.stage === 'enquiry',
+      /** The estimator can pick up a new enquiry straight away. */
+      startCosting: hasRole(me, 'estimator') && e.stage === 'enquiry',
       pricingDone: hasRole(me, 'estimator') && e.stage === 'costing',
       reopen: hasRole(me, 'manager') && ['quoted', 'negotiation'].includes(e.stage) && !inApproval(e.quoteStatus),
       askApproval: sales && !!e.pricingDoneAt && open && ['draft', 'rejected'].includes(e.quoteStatus),

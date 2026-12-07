@@ -26,6 +26,10 @@ export async function saveCostingAction(input: In<typeof enquiries.saveCosting>)
 export async function setDiscountAction(input: { id: string; discount: number }) {
   return runPortalAction(PORTAL, (tx, ctx) => enquiries.setDiscount(tx, ctx, input));
 }
+export async function startCostingAction(input: { id: string }) {
+  return runPortalAction(PORTAL, (tx, ctx) => enquiries.startCosting(tx, ctx, input));
+}
+
 export async function sendToCostingAction(input: { id: string }) {
   return runPortalAction(PORTAL, (tx, ctx) => enquiries.sendToCosting(tx, ctx, input));
 }

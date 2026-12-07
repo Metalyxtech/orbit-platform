@@ -71,7 +71,8 @@ p { margin: 0 0 12px; }
 .o-side { background: var(--graphite); color: #cfd5da; display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #3a424b transparent; }
 .o-side :focus-visible { outline-color: #9cc0e2; }
 .o-brand { display: flex; gap: 12px; align-items: center; padding: 20px 18px 16px; }
-.o-brand > div:last-child { min-width: 0; }
+/* The name block shrinks (ellipsis) so the bell after it always stays in view. */
+.o-brand > div:not(.o-brand-mark) { min-width: 0; flex: 1; }
 .o-brand-mark { width: 40px; height: 40px; flex: none; border-radius: 9px; background: #fff url('/logo-mark.png') center / 32px 32px no-repeat; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); }
 .o-brand-mark.dark { background-color: transparent; background-size: contain; box-shadow: none; }
 .o-brand-name { color: #fff; font-weight: 600; font-size: 15px; line-height: 1.2; letter-spacing: 0.01em; }

@@ -2297,3 +2297,5 @@ a.o-hd-file:hover { border-color: var(--steel); color: var(--steel); }
 .o-hd-toast .o-btn { align-self: flex-start; margin-top: 6px; }
 @media (max-width: 640px) { .o-hd-fab-label { display: none; } .o-hd-fab { padding: 12px; } .o-hd-panel { right: 12px; left: 12px; width: auto; bottom: 72px; } }
 @media print { .o-hd-fab, .o-hd-panel, .o-hd-toast { display: none; } }
+.o-hd-billing { margin: 0 0 6px; padding: 8px 10px; font-size: 12.5px; line-height: 1.45; color: var(--ink-2); background: var(--warn-tint); border-radius: var(--radius-sm); }
+.o-hd-newbox .o-hd-billing { margin: 12px 12px auto; }

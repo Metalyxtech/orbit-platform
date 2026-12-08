@@ -1,4 +1,4 @@
-import { LEGAL_ADDRESS, LEGAL_CONTACT, LEGAL_GSTIN, LEGAL_PHONE, LEGAL_PROVIDER, type LegalDocument } from './documents';
+import { BILLING_CONTACT, LEGAL_ADDRESS, LEGAL_CONTACT, LEGAL_GSTIN, LEGAL_PHONE, LEGAL_PROVIDER, type LegalDocument } from './documents';
 
 // Public business policies (Razorpay and customers read these before paying). Unlike the Terms and
 // Privacy Policy nobody signs them, so changing the text needs no new version for people to sign.
@@ -21,7 +21,7 @@ export const REFUNDS: PolicyDocument = {
     {
       heading: '2. How to cancel',
       body: [
-        'The company admin can cancel at any time in Company admin, Plan and billing, Cancel subscription, or by emailing ' + LEGAL_CONTACT + ' from the company\'s registered email address.',
+        'The company admin can cancel at any time in Company admin, Plan and billing, Cancel subscription, or by emailing ' + BILLING_CONTACT + ' from the company\'s registered email address.',
         'Cancellation stops all future charges, including UPI AutoPay and card mandates. The plan stays active until the end of the period already paid, and the company can keep using SteelConnect360 until then.',
         'A plan cancelled during its free trial is never charged.',
         'A "Yearly, paid monthly" plan is a fixed 12-month term and ends by itself after the 12th payment; it cannot be cancelled earlier.',
@@ -37,7 +37,7 @@ export const REFUNDS: PolicyDocument = {
     {
       heading: '4. How refunds are paid',
       body: [
-        `Ask for a refund by emailing ${LEGAL_CONTACT} with the company name and the payment reference from the invoice or the Billing history. We reply within 2 working days.`,
+        `Ask for a refund by emailing ${BILLING_CONTACT} with the company name and the payment reference from the invoice or the Billing history. We reply within 2 working days.`,
         'Approved refunds are paid to the original payment method through Razorpay within 5 to 7 working days. Your bank or card issuer may take a few more days to show it.',
       ],
     },
@@ -71,7 +71,7 @@ export const DELIVERY: PolicyDocument = {
     {
       heading: '3. If something does not arrive',
       body: [
-        `If a plan is not active within 24 hours of a successful payment, or an expected email does not arrive, contact us at ${LEGAL_CONTACT}. We will activate the plan or refund the payment in full, as set out in the Cancellation and Refund Policy.`,
+        `If a plan is not active within 24 hours of a successful payment, or an expected email does not arrive, contact us at ${BILLING_CONTACT}. We will activate the plan or refund the payment in full, as set out in the Cancellation and Refund Policy.`,
       ],
     },
     {
@@ -99,6 +99,7 @@ export const CONTACT: PolicyDocument = {
       heading: 'Reach us',
       body: [
         `Email: ${LEGAL_CONTACT}.`,
+        `Billing, payments, invoices and refunds: ${BILLING_CONTACT}.`,
         ...(LEGAL_PHONE ? [`Phone: ${LEGAL_PHONE}.`] : []),
         'We reply to every email within 2 working days.',
       ],

@@ -9,6 +9,8 @@ export type LegalDoc = 'terms' | 'privacy';
 export const LEGAL_PROVIDER = 'Metalyxtech';
 /** Email for legal, privacy and account questions. */
 export const LEGAL_CONTACT = 'sales@metalyxtech.com';
+/** Email for billing, payments, invoices, refunds and cancellations. */
+export const BILLING_CONTACT = 'billing@metalyxtech.com';
 /** Registered office address. */
 export const LEGAL_ADDRESS = '';
 /** Phone for customers (shown on Contact us). */
@@ -124,7 +126,8 @@ const TERMS_2026_11_06: LegalDocument = {
   ],
 };
 
-export const TERMS: LegalDocument = {
+/** Terms as signed from 7 December 2026 (kept unchanged for signed copies). */
+const TERMS_2026_12_07: LegalDocument = {
   id: 'terms',
   title: 'Terms and Conditions',
   version: '2026-12-07',
@@ -239,6 +242,44 @@ export const TERMS: LegalDocument = {
   ],
 };
 
+/**
+ * Terms from 8 December 2026: the 7 December text plus SteelConnect360 support access to the
+ * company admin account (section 2), the Help chat and the billing email (sections 6, 7, 9, 15).
+ */
+const TERMS_ADDED: Record<string, { add?: string[]; replace?: [string, string][] }> = {
+  '2. Accounts and access': {
+    add: [
+      'SteelConnect360 support access: for initial setup, and to check and fix any issue found or reported, a SteelConnect360 Super Admin may connect to the Customer\'s company with company admin access. Each such access is recorded with the time and the person and ends by itself after at most 4 hours. Changes made during it are real and are made only for setup or to resolve the issue. The Customer can ask us at any time, at ' + LEGAL_CONTACT + ', not to use this access except to resolve an issue the Customer reports.',
+    ],
+  },
+  '6. Payment and automatic renewal': {
+    add: ['Billing questions, payment problems and invoice corrections: email ' + BILLING_CONTACT + ' with the company name and the payment reference.'],
+  },
+  '7. Cancellation and refunds': { replace: [['by writing to ' + LEGAL_CONTACT, 'by writing to ' + BILLING_CONTACT]] },
+  '9. Availability and support': {
+    replace: [
+      [
+        'Support is provided by email at ' + LEGAL_CONTACT + ' and, on higher plans, by the channels listed on the pricing page.',
+        'Support is provided through the Help chat in SteelConnect360 (for company admins), by email at ' + LEGAL_CONTACT + ' and, on higher plans, by the channels listed on the pricing page. Billing and payment questions go to ' + BILLING_CONTACT + '.',
+      ],
+    ],
+  },
+  '15. Law, disputes and contact': { replace: [['Questions, billing problems or complaints: ' + LEGAL_CONTACT, 'Questions or complaints: ' + LEGAL_CONTACT + '. Billing and payment problems: ' + BILLING_CONTACT]] },
+};
+
+export const TERMS: LegalDocument = {
+  ...TERMS_2026_12_07,
+  version: '2026-12-08',
+  effective: '8 December 2026',
+  sections: TERMS_2026_12_07.sections.map((sec) => {
+    const change = TERMS_ADDED[sec.heading];
+    if (!change) return sec;
+    let body = sec.body;
+    for (const [from, to] of change.replace ?? []) body = body.map((p) => p.replace(from, to));
+    return { ...sec, body: [...body, ...(change.add ?? [])] };
+  }),
+};
+
 export const PRIVACY: LegalDocument = {
   id: 'privacy',
   title: 'Privacy Policy',
@@ -312,7 +353,7 @@ export const LEGAL_DOCS = [TERMS, PRIVACY];
  * Older versions. When you change a document and its version, move the old one here unchanged,
  * so signed copies made before the new copies existed can still be shown.
  */
-export const ARCHIVE: LegalDocument[] = [TERMS_2026_11_06];
+export const ARCHIVE: LegalDocument[] = [TERMS_2026_12_07, TERMS_2026_11_06];
 
 /** The text of one document version, current or archived. */
 export const documentVersion = (id: string, version: string) => [...LEGAL_DOCS, ...ARCHIVE].find((d) => d.id === id && d.version === version);

@@ -4,6 +4,18 @@ import { Icon } from '@orbit/ui';
 import { helpConfirmAction, helpOpenAction, helpPollAction, helpSendAction, helpStatusAction } from './actions';
 import { Composer, MessageList } from './Conversation';
 import type { ThreadDetail, ThreadRow } from './data';
+import { BILLING_CONTACT } from '@/legal/documents';
+
+/** Billing questions go by email, not the chat. */
+function BillingNote() {
+  return (
+    <p className="o-hd-billing">
+      <strong>Billing or payment issue?</strong> Email{' '}
+      <a href={`mailto:${BILLING_CONTACT}?subject=${encodeURIComponent('SteelConnect360 billing')}`}>{BILLING_CONTACT}</a> with your company name and the payment
+      reference.
+    </p>
+  );
+}
 
 // Company admin's help chat: a button at the bottom right of every page. Conversations with
 // SteelConnect360 support, new questions with files, replies. Polls for replies (every 20 seconds
@@ -79,7 +91,7 @@ export function HelpChat({ initialUnread = 0 }: { initialUnread?: number }) {
             )}
             <div style={{ flex: 1, minWidth: 0 }}>
               <strong className="o-hd-title">{thread ? thread.thread.subject : view === 'new' ? 'New question' : 'SteelConnect360 Support'}</strong>
-              <div className="o-hd-sub">{thread ? (thread.thread.status === 'closed' ? 'Solved' : 'Open') : 'Ask anything: setup, approvals, billing. Attach screenshots or files.'}</div>
+              <div className="o-hd-sub">{thread ? (thread.thread.status === 'closed' ? 'Solved' : 'Open') : 'Ask about setup, approvals or any problem. Attach screenshots or files.'}</div>
             </div>
             <button type="button" className="o-hd-back" aria-label="Close" onClick={() => setOpen(false)}>
               ×
@@ -97,6 +109,7 @@ export function HelpChat({ initialUnread = 0 }: { initialUnread?: number }) {
               <button type="button" className="o-btn primary o-hd-new" onClick={() => setView('new')}>
                 <Icon name="plus" size={14} /> Ask a new question
               </button>
+              <BillingNote />
               {threads === null && <p className="faint o-hd-empty">Loading…</p>}
               {threads?.length === 0 && <p className="faint o-hd-empty">No conversations yet. Ask us anything; we reply here.</p>}
               {threads?.map((t) => (
@@ -119,6 +132,7 @@ export function HelpChat({ initialUnread = 0 }: { initialUnread?: number }) {
 
           {view === 'new' && (
             <div className="o-hd-newbox">
+              <BillingNote />
               <Composer
                 withSubject
                 autoFocus

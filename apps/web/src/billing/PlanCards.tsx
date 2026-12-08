@@ -266,6 +266,9 @@ export function CycleSwitch({ cycle, onChange }: { cycle: Cycle; onChange: (c: C
   );
 }
 
+/** Digits typed in a seat or crew box as a whole number from 0 to 100,000 (no leading zeros). */
+const wholeNumber = (typed: string) => Math.min(100000, Number(typed.replace(/\D/g, '').slice(0, 6)) || 0);
+
 /**
  * Step 3: the bill, worked out for the number of people. `onSeats` makes the number editable
  * (public pricing page); without it the number is the company's own and fixed.
@@ -329,12 +332,11 @@ export function SeatCalculator({
             {onSeats ? (
               <input
                 className="o-input"
-                type="number"
+                type="text"
                 inputMode="numeric"
-                min={0}
-                max={100000}
-                value={seats}
-                onChange={(e) => onSeats(Math.max(0, Math.min(100000, Math.floor(Number(e.target.value) || 0))))}
+                pattern="[0-9]*"
+                value={String(seats)}
+                onChange={(e) => onSeats(wholeNumber(e.target.value))}
               />
             ) : (
               <strong style={{ fontSize: 22 }}>{q.seats}</strong>
@@ -354,12 +356,11 @@ export function SeatCalculator({
               {onCrew ? (
                 <input
                   className="o-input"
-                  type="number"
+                  type="text"
                   inputMode="numeric"
-                  min={0}
-                  max={100000}
-                  value={crew}
-                  onChange={(e) => onCrew(Math.max(0, Math.min(100000, Math.floor(Number(e.target.value) || 0))))}
+                  pattern="[0-9]*"
+                  value={String(crew)}
+                  onChange={(e) => onCrew(wholeNumber(e.target.value))}
                 />
               ) : (
                 <strong style={{ fontSize: 22 }}>{cq.crew}</strong>
@@ -436,7 +437,8 @@ export function SeatCalculator({
             <tbody>
               <tr>
                 <td>GST 18%</td>
-                <td>{m(roundMoney(withGst(total, currency) - total, currency))}</td>
+                {/* To the paisa: the same GST Razorpay charges and the invoice shows. */}
+                <td>{m(Math.round((withGst(total, currency) - total) * 100) / 100)}</td>
               </tr>
             </tbody>
           </table>

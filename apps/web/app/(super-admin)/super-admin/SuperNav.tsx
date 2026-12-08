@@ -4,6 +4,7 @@ import { usePathname } from 'next/navigation';
 import { Icon, menuIcon } from '@orbit/ui';
 
 const items = [
+  { href: '/super-admin/helpdesk', label: 'Helpdesk' },
   { href: '/super-admin/requests', label: 'Requests' },
   { href: '/super-admin', label: 'Companies' },
   { href: '/super-admin/subscriptions', label: 'Subscriptions' },
@@ -15,7 +16,7 @@ const items = [
   { href: '/super-admin/demo', label: 'Demo space' },
 ];
 
-export function SuperNav({ requests, payments = 0, custom = 0 }: { requests: number; payments?: number; custom?: number }) {
+export function SuperNav({ requests, payments = 0, custom = 0, helpdesk = 0 }: { requests: number; payments?: number; custom?: number; helpdesk?: number }) {
   const pathname = usePathname();
   const active = (href: string) =>
     href === '/super-admin' ? pathname === href || pathname.startsWith('/super-admin/companies') : pathname.startsWith(href);
@@ -25,6 +26,11 @@ export function SuperNav({ requests, payments = 0, custom = 0 }: { requests: num
         <Link key={i.href} href={i.href} aria-current={active(i.href) ? 'page' : undefined}>
           <Icon name={menuIcon(i.label)} />
           <span>{i.label}</span>
+          {i.href.endsWith('/helpdesk') && helpdesk > 0 ? (
+            <span className="o-badge" title="Conversations waiting for a reply">
+              {helpdesk}
+            </span>
+          ) : null}
           {i.href.endsWith('/requests') && requests > 0 ? <span className="o-badge">{requests}</span> : null}
           {i.href.endsWith('/custom') && custom > 0 ? (
             <span className="o-badge" title="New custom requests and approved prices">

@@ -16,6 +16,11 @@ export interface SessionContext {
   membershipId: string;
   role: MemberRole;
   title: string | null;
+  /**
+   * Set while a Super Admin works inside this company through support access: they act with the
+   * company admin access of `adminName` (membershipId and role are that admin's).
+   */
+  support?: { adminName: string };
 }
 
 export interface ActionContext extends SessionContext {

@@ -102,6 +102,14 @@ export async function readIdentity(): Promise<AuthIdentity | null> {
 /** The company a person chose to work in (people in several companies). Cleared at sign-out. */
 export const COMPANY_COOKIE = 'orbit_company';
 
+/**
+ * Super Admin support access: the company a Super Admin has entered (Super Admin > company >
+ * Enter company as admin). Honoured only for a real Super Admin; expires after SUPPORT_HOURS and
+ * is cleared by "Leave company" and at sign-out.
+ */
+export const SUPPORT_COOKIE = 'orbit_support';
+export const SUPPORT_HOURS = 4;
+
 /** Clears our cookie and returns the WorkOS logout URL (ends the AuthKit session too). */
 export async function signOutUrl(): Promise<string> {
   const identity = await readIdentity();
@@ -113,6 +121,7 @@ export async function signOutUrl(): Promise<string> {
   jar.set(DEV_COOKIE, '', gone);
   // Someone in several companies is asked again which one to open at the next sign-in.
   jar.set(COMPANY_COOKIE, '', gone);
+  jar.set(SUPPORT_COOKIE, '', gone);
   if (identity?.sessionId && !devAuthEnabled()) {
     const w = await getWorkOS();
     return w.userManagement.getLogoutUrl({ sessionId: identity.sessionId, returnTo: process.env.APP_BASE_URL });

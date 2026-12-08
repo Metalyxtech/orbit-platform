@@ -8,7 +8,7 @@ import { Effects } from '../effects';
 import { uuidv7 } from '../events';
 import type { ActionContext, SessionContext } from '../session';
 import { WorkflowConflictError } from '../workflow/types';
-import { COMPANY_COOKIE, devAuthEnabled, readIdentity } from './auth';
+import { COMPANY_COOKIE, devAuthEnabled, readIdentity, SUPPORT_COOKIE } from './auth';
 import { getDb } from './db';
 import { isDemoCompany, isDemoIdentity } from './demo';
 
@@ -49,6 +49,12 @@ export const getSession = cache(async (): Promise<SessionState> => {
   }
   if (!user) return { state: 'signed_out' };
   if (demo) user = { ...user, isSuperAdmin: false };
+
+  // A Super Admin who entered a company (support access) works there as its company admin.
+  if (user.isSuperAdmin) {
+    const support = await supportSession(db, user);
+    if (support) return support;
+  }
 
   // RLS lets a user see their own memberships in any company (app.user_id).
   const all = await withTenant(db, { companyId: NO_COMPANY, userId: user.id }, (tx) =>
@@ -97,6 +103,50 @@ export const getSession = cache(async (): Promise<SessionState> => {
     },
   };
 });
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Support access: the company in the Super Admin's support cookie, entered with the access of its
+ * longest-standing active company admin (their membership, so every portal and setting works).
+ * The Super Admin stays themselves (user id, name), so the audit trail shows who did it.
+ * Null when there is no cookie, or the company is not active or has no active admin.
+ */
+async function supportSession(db: Awaited<ReturnType<typeof getDb>>, user: typeof users.$inferSelect): Promise<SessionState | null> {
+  const companyId = (await cookies()).get(SUPPORT_COOKIE)?.value;
+  if (!companyId || !UUID.test(companyId)) return null;
+  const [row] = await withTenant(db, { companyId, userId: user.id }, (tx) =>
+    tx
+      .select({ m: memberships, c: companies, admin: users.name })
+      .from(memberships)
+      .innerJoin(companies, eq(companies.id, memberships.companyId))
+      .innerJoin(users, eq(users.id, memberships.userId))
+      .where(and(eq(memberships.companyId, companyId), eq(memberships.role, 'company_admin'), eq(memberships.status, 'active'), eq(companies.status, 'active')))
+      .orderBy(memberships.createdAt)
+      .limit(1),
+  );
+  if (!row) return null;
+  const h = await headers();
+  return {
+    state: 'ok',
+    companies: [{ id: row.c.id, name: row.c.name, role: row.m.role }],
+    ctx: {
+      requestId: h.get('x-amzn-trace-id') ?? h.get('x-vercel-id') ?? uuidv7(),
+      userId: user.id,
+      email: user.email,
+      name: user.name,
+      isSuperAdmin: true,
+      companyId: row.c.id,
+      companyName: row.c.name,
+      companyStage: row.c.stage,
+      timezone: row.c.timezone,
+      membershipId: row.m.id,
+      role: row.m.role,
+      title: 'Super Admin (support)',
+      support: { adminName: row.admin },
+    },
+  };
+}
 
 /** For pages: sends people to sign-in, registration or the pending screen as needed. */
 export async function requireSession(): Promise<SessionContext> {

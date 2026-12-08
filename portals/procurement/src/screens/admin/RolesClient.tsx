@@ -47,7 +47,7 @@ export function RolesClient({ team, needed, names = {} }: { team: TeamMember[]; 
           <div>
             <h1>Purchase roles</h1>
             <p>
-              A person&apos;s purchase role decides their menu and which workflow steps they act on. A purchase admin can also cover roles nobody holds;
+              A person&apos;s purchase role decides their menu and which workflow steps they act on. A company admin can also be picked for any role;
               they then get only those roles&apos; approvals and tasks.
             </p>
           </div>

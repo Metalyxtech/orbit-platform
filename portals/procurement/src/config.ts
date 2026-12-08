@@ -101,7 +101,7 @@ export interface ProcConfig {
   levels: ApprovalLevel[];
   money: { currency: string; taxName: string; taxRate: number; tolerance: number };
   numbering: { prPrefix: string; poPrefix: string };
-  /** Roles a purchase admin also covers (membershipId -> roles), when nobody else holds them. */
+  /** Roles a purchase admin also covers (membershipId -> roles). Not set = none. */
   covers?: Record<string, ProcRole[]>;
 }
 
@@ -212,12 +212,13 @@ export const VIEW_ONLY_ROLES: ProcRole[] = ['gm'];
 export const ACTING_ROLES = PROC_ROLES.filter((r) => r.id !== 'admin' && !VIEW_ONLY_ROLES.includes(r.id));
 
 /**
- * Roles a purchase admin covers: what the company admin chose, or else every acting role nobody
- * else holds (so no step waits on a role nobody has). `holders` are the purchase roles of the
- * other people who can open Purchase.
+ * Roles a purchase admin covers: only what the company admin picked (Approval workflows). An admin
+ * is never put on a role by default; a role nobody holds shows "Nobody yet" there to be filled.
+ * `holders` (the roles others hold) is kept for callers and no longer changes the answer.
  */
 export function adminCoversFor(cfg: Pick<ProcConfig, 'covers'>, membershipId: string, holders: string[]): ProcRole[] {
-  return cfg.covers?.[membershipId] ?? ACTING_ROLES.map((r) => r.id).filter((r) => !holders.includes(r));
+  void holders;
+  return cfg.covers?.[membershipId] ?? [];
 }
 
 /** A saved configuration with view-only roles taken out of approvals and stages (older companies had a GM level). */

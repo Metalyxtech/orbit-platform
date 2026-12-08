@@ -9,8 +9,8 @@ import { FlowChain, type Linked } from './FlowChain';
 
 // A portal that approves by role (Purchase, Sales, Production, Quality): who holds each approving
 // role. Add a person (they get the portal too), or take one off. A manager working in two portals
-// is simply added in both. A company admin can take any role too (they cover it), and by default
-// covers the roles nobody holds.
+// is simply added in both. A company admin can take any role too (they cover it), but only
+// when picked: never by default.
 type Portal = RolePortal;
 
 function RoleCard({ portal, role }: { portal: Portal; role: Portal['roles'][number] }) {

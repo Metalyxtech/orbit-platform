@@ -2147,7 +2147,7 @@ tr.o-ch-dirty td { background: #fffbeb; }
 .o-lk-label { font-size: 13px; font-weight: 600; }
 .o-lk-names { font-size: 12px; color: var(--ink-2); }
 .o-lk-names { display: inline-flex; flex-direction: column; align-items: flex-start; }
-.o-lk-none { font-size: 12px; color: var(--bad, #b42318); }
+.o-lk-none { font-size: 12px; font-weight: 550; color: var(--hivis, #d95f14); }
 .o-lk-change { border: 0; background: none; color: var(--steel); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; padding: 0 2px; }
 .o-lk-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
 .o-lk-head h2 { margin: 0; }
@@ -2200,3 +2200,10 @@ tr.o-ch-dirty td { background: #fffbeb; }
 /* Project teams > Team sets: a role the team has nobody for. */
 .o-ts-gap { margin: 8px 0 0; padding: 6px 8px; border-radius: 8px; background: #fff7ed; color: #9a3412; font-size: 12px; display: flex; gap: 6px; align-items: flex-start; }
 .o-ts-card .o-chip { margin-left: 6px; vertical-align: middle; }
+
+/* Super Admin support access bar (inside a company) */
+.o-support-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-radius: 0; position: sticky; top: 0; z-index: 30; }
+.o-sa-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 640px) { .o-sa-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .o-sa-kpis .o-kpi:nth-child(2) { border-right: 0; } .o-sa-kpis .o-kpi:nth-child(-n + 2) { border-bottom: 1px solid var(--line-2); } }
+.o-dl.o-sa-roles { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.o-sa-support { border-left: 3px solid var(--steel); }

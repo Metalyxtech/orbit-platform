@@ -12,7 +12,7 @@ export const roleLabel = (r: string) => QC_ROLES.find((x) => x.id === r)?.label 
 
 /** Quality settings kept in qc_settings.config. */
 export interface QcConfig {
-  /** Roles each company admin also covers (membershipId -> roles). Not set = roles nobody else holds. */
+  /** Roles each company admin also covers (membershipId -> roles). Not set = none. */
   adminCovers?: Record<string, QcRole[]>;
   /** Who gives final approval of a report, in order (Company admin > Approval workflows). Not set = the QC manager. */
   finalApprovers?: FinalApprover[];
@@ -27,9 +27,10 @@ export function finalApproversOf(cfg: Pick<QcConfig, 'finalApprovers'>): FinalAp
 }
 /** Roles with tasks a quality admin can also cover: they then get those inspections in My tasks. */
 export const COVER_ROLES: QcRole[] = ['inspector', 'manager'];
-/** What the company admin chose, or else every role nobody else holds. */
+/** Only what the company admin picked: an admin is never put on a role by default. */
 export function adminCoversFor(cfg: QcConfig, membershipId: string, holders: string[]): QcRole[] {
-  return cfg.adminCovers?.[membershipId] ?? COVER_ROLES.filter((r) => !holders.includes(r));
+  void holders;
+  return cfg.adminCovers?.[membershipId] ?? [];
 }
 
 export type QcStatus = 'pending' | 'submitted' | 'approved' | 'cancelled';

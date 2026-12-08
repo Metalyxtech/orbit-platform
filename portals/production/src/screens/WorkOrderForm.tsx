@@ -8,6 +8,8 @@ import { createWorkOrderAction, submitForReleaseAction, updateWorkOrderAction } 
 import { drawingProblem, uploadDrawings } from './Drawings';
 import { PageHead } from './ui';
 import { useRun } from './useRun';
+import { needsCheck, StockPick } from './StockPick';
+import { sameStock, stockChoices } from '../stock-match';
 
 // New work order (or editing a draft): choose the trade, fill its form, the bill of materials and
 // the operations (prefilled from the trade, editable), then save a draft or send for release.
@@ -23,7 +25,7 @@ export interface WoFormValue {
   priority: Priority;
   fields: Record<string, string>;
   notes: string;
-  materials: { item: string; qty: string; unit: string }[];
+  materials: { item: string; qty: string; unit: string; different?: boolean }[];
   operations: { name: string }[];
 }
 
@@ -72,6 +74,9 @@ export function WorkOrderForm({
     return mine ? { ...blank, trade: mine.id, ...fromTrade(mine), ...job } : { ...blank, ...job };
   });
   const trade = v.trade ? tradeOf(v.trade) : null;
+  // Store stock, one entry per item: materials are picked from it.
+  const choices = useMemo(() => stockChoices(stockItems), [stockItems]);
+  const unchecked = v.materials.some((m) => needsCheck(choices, m));
   // Drawings chosen here are uploaded right after the work order is saved.
   const [files, setFiles] = useState<File[]>([]);
   const [progress, setProgress] = useState<string | null>(null);
@@ -278,27 +283,18 @@ export function WorkOrderForm({
                     Add material
                   </Button>
                 </div>
-                <datalist id="trade-materials">
-                  {stockItems.map((m) => (
-                    <option key={`${m.store}|${m.name}|${m.unit}`} value={m.name} label={`${m.available} ${m.unit} in ${m.store === 'main' ? 'main store' : 'production store'}`} />
-                  ))}
-                  {trade.materials
-                    .filter((m) => !stockItems.some((x) => x.name.toLowerCase() === m.toLowerCase()))
-                    .map((m) => (
-                      <option key={m} value={m} />
-                    ))}
-                </datalist>
-                {v.materials.length === 0 && <p className="faint" style={{ fontSize: 12, margin: 0 }}>No materials yet. The store issues against this list.</p>}
+                {v.materials.length === 0 && <p className="faint" style={{ fontSize: 12, margin: 0 }}>No materials yet. Pick them from the store stock: the store issues against this list.</p>}
                 <div className="o-stack" style={{ gap: 6 }}>
                   {v.materials.map((m, i) => (
-                    <div key={i} className="o-row">
-                      <input className="o-input" list="trade-materials" value={m.item} placeholder="Item" aria-label={`Material ${i + 1}`} onChange={(e) => {
-                          // Picking a stock item also takes its unit, so the store can issue against it.
-                          const hit = stockItems.find((x) => x.name.toLowerCase() === e.target.value.trim().toLowerCase());
-                          set({ materials: v.materials.map((x, j) => (j === i ? { ...x, item: e.target.value, unit: hit ? hit.unit : x.unit } : x)) });
-                        }} />
+                    <div key={i} className="o-row" style={{ alignItems: 'flex-start' }}>
+                      <StockPick
+                        line={m}
+                        choices={choices}
+                        label={`Material ${i + 1}`}
+                        onChange={(p) => set({ materials: v.materials.map((x, j) => (j === i ? { ...x, item: p.item, unit: p.unit, different: p.different } : x)) })}
+                      />
                       <input className="o-input" type="number" min={0} step="any" value={m.qty} placeholder="Qty" style={{ width: 90 }} aria-label={`Material ${i + 1} quantity`} onChange={(e) => set({ materials: v.materials.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)) })} />
-                      <input className="o-input" value={m.unit} style={{ width: 70 }} aria-label={`Material ${i + 1} unit`} onChange={(e) => set({ materials: v.materials.map((x, j) => (j === i ? { ...x, unit: e.target.value } : x)) })} />
+                      <input className="o-input" value={m.unit} style={{ width: 70 }} disabled={!!sameStock(choices, m.item)} title={sameStock(choices, m.item) ? 'The store keeps this item in this unit' : undefined} aria-label={`Material ${i + 1} unit`} onChange={(e) => set({ materials: v.materials.map((x, j) => (j === i ? { ...x, unit: e.target.value } : x)) })} />
                       <Button size="small" onClick={() => set({ materials: v.materials.filter((_, j) => j !== i) })} aria-label={`Remove material ${i + 1}`}>
                         ×
                       </Button>
@@ -384,11 +380,16 @@ export function WorkOrderForm({
               </label>
             </div>
 
+            {unchecked && (
+              <div className="o-banner" role="alert">
+                A material looks like an item already in the store. Use the store item, or confirm it is a different one (section 4).
+              </div>
+            )}
             <div className="o-row">
-              <Button disabled={busy || !!progress} onClick={() => save(false)}>
+              <Button disabled={busy || !!progress || unchecked} onClick={() => save(false)}>
                 Save draft
               </Button>
-              <Button variant="primary" disabled={busy || !!progress} onClick={() => save(true)}>
+              <Button variant="primary" disabled={busy || !!progress || unchecked} onClick={() => save(true)}>
                 Save and send for release
               </Button>
             </div>

@@ -10,7 +10,8 @@ import { TRADES, tradeOf } from '../trades';
 import { customerDocuments, listDrawings } from './drawings';
 import { syncSalesOrder } from './sales-link';
 import { listMrs, pendingByMaterial, supplyForWo, type MrRow, type WoSupply } from './mr';
-import { availability, unitCosts } from './stock';
+import { availability, storeItems, unitCosts } from './stock';
+import { asStockNames } from '../stock-match';
 import { MR_STATUS } from '../config';
 import { purchaseOn } from '@orbit/core/supply';
 import { costCurrency } from '@orbit/core/costing';
@@ -46,7 +47,9 @@ function assertForm(trade: string, fields: Record<string, string>) {
 async function writeLines(tx: Tx, ctx: ActionContext, woId: string, v: z.output<typeof woInput>) {
   await tx.delete(prodMaterials).where(eq(prodMaterials.workOrderId, woId));
   await tx.delete(prodOperations).where(eq(prodOperations.workOrderId, woId));
-  const mats = v.materials.filter((m) => m.item.trim());
+  // A typed name that is a stock item written differently is saved as the store writes it.
+  const typed = v.materials.filter((m) => m.item.trim());
+  const mats = typed.length ? asStockNames(await storeItems(tx, ctx), typed) : typed;
   if (mats.length) await tx.insert(prodMaterials).values(mats.map((m, i) => ({ companyId: ctx.companyId, workOrderId: woId, position: i, item: m.item, qty: m.qty, unit: m.unit })));
   await tx.insert(prodOperations).values(v.operations.map((o, i) => ({ companyId: ctx.companyId, workOrderId: woId, position: i, name: o.name })));
 }

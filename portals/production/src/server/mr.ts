@@ -7,7 +7,8 @@ import { itemKey } from '@orbit/core/stock-import';
 import { deliverToProduction, purchaseOn, purchaseStatus, raisePurchase, type SupplyUpdate } from '@orbit/core/supply';
 import { prodIssues, prodMaterials, prodMatRequests, prodReceipts, prodWorkOrders, type MrLine, type MrStatus, type Tx } from '@orbit/db';
 import { fmtQty, MR_STATUS, mrApproversOf, roleLabel, type MrApprover } from '../config';
-import { availability, blendCosts, priceIssue, r3, stockIn, stockOut, unitCosts } from './stock';
+import { availability, blendCosts, priceIssue, r3, stockIn, stockOut, storeItems, unitCosts } from './stock';
+import { asStockNames } from '../stock-match';
 import { hiddenIds, projectOfWo } from './scope';
 import { hasRole, loadConfig, lockWo, logEvent, myRole, peopleById, requireRole, today } from './shared';
 
@@ -60,8 +61,12 @@ export async function createMr(tx: Tx, ctx: ActionContext, raw: z.input<typeof c
   if (!['released', 'in_progress'].includes(wo.status)) throw new Error('Material is requested for a released work order');
   const mats = await tx.select().from(prodMaterials).where(eq(prodMaterials.workOrderId, wo.id));
   for (const l of v.lines) if (l.materialId && !mats.some((m) => m.id === l.materialId)) throw new Error('Material not found on this work order');
-  const mr = await newMr(tx, ctx, wo.id, v.lines, v.note || null);
-  await logEvent(tx, ctx, wo.id, `${mr.number}: material requested from the production store (${v.lines.map((l) => `${l.item} ${fmtQty(l.qty)} ${l.unit}`).join(', ')})`, 'production.mr.create');
+  // Lines typed by hand (not from the work order's list) are saved as the store writes the item.
+  const free = v.lines.filter((l) => !l.materialId);
+  const named = free.length ? asStockNames(await storeItems(tx, ctx), free) : [];
+  const lines = v.lines.map((l) => (l.materialId ? l : named[free.indexOf(l)]));
+  const mr = await newMr(tx, ctx, wo.id, lines, v.note || null);
+  await logEvent(tx, ctx, wo.id, `${mr.number}: material requested from the production store (${lines.map((l) => `${l.item} ${fmtQty(l.qty)} ${l.unit}`).join(', ')})`, 'production.mr.create');
   return mr;
 }
 

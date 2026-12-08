@@ -7,6 +7,7 @@ const money = (cur: string, v: number) => `${cur}${Math.round(v).toLocaleString(
 const levels = (cfg: ProcConfig, kind: 'pr' | 'po') => cfg.levels.filter((l: ApprovalLevel) => l[kind]).sort((a, b) => a.min - b.min);
 const levelSteps = (cfg: ProcConfig, kind: 'pr' | 'po') => levels(cfg, kind).map((l) => (l.min > 0 ? `${l.name} (from ${money(cfg.money.currency, l.min)})` : l.name));
 const levelWho = (cfg: ProcConfig, kind: 'pr' | 'po'): ApproverRef[][] => levels(cfg, kind).map((l) => [{ kind: 'portal_role', portal: 'procurement', role: l.role }]);
+const role = (r: string): ApproverRef => ({ kind: 'portal_role', portal: 'procurement', role: r });
 
 /** Purchase's approval routes, for Company admin > Approval workflows. */
 export async function approvalFlows(tx: Tx, companyId: string): Promise<ApprovalFlow[]> {
@@ -20,6 +21,7 @@ export async function approvalFlows(tx: Tx, companyId: string): Promise<Approval
       id: 'procurement.pr',
       name: 'Material requisition',
       start: 'Site engineer asks for material',
+      doers: [{ label: 'Site engineer (raises the request)', who: [role('requester')] }],
       steps: pr ? levelSteps(cfg, 'pr') : [],
       who: pr ? levelWho(cfg, 'pr') : [],
       note: pr ? note : 'Requisition approval is switched off in Purchase workflow.',
@@ -29,6 +31,7 @@ export async function approvalFlows(tx: Tx, companyId: string): Promise<Approval
       id: 'procurement.po',
       name: 'Purchase order',
       start: 'Purchase engineer picks the supplier',
+      doers: [{ label: 'Purchase engineer (quotes and supplier)', who: [role('buyer')] }],
       steps: po ? levelSteps(cfg, 'po') : [],
       who: po ? levelWho(cfg, 'po') : [],
       note: po ? note : 'PO approval is switched off in Purchase workflow.',

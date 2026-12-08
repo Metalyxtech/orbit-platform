@@ -25,9 +25,11 @@ describe('per-user pricing', () => {
     expect(bundleFor(['timesheet', 'hr'])).toBe('hr_timesheet');
   });
 
-  it('bills at least 5 people', () => {
-    expect(seatQuote('timesheet', 2, 'monthly', 'INR').total).toBe(149 * MIN_SEATS);
-    expect(billableSeats(1)).toBe(MIN_SEATS);
+  it('has no minimum number of seats', () => {
+    expect(MIN_SEATS).toBe(0);
+    expect(seatQuote('timesheet', 2, 'monthly', 'INR').total).toBe(149 * 2);
+    expect(seatQuote('timesheet', 0, 'monthly', 'INR').total).toBe(0);
+    expect(billableSeats(1)).toBe(1);
   });
 
   it('lets 2 management viewers use it free', () => {

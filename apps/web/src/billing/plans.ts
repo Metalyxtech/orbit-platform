@@ -242,7 +242,7 @@ export function portalsOutside(id: string, inUse: string[]) {
 }
 
 /** Amount charged each cycle, in the client's currency (per-user plans: for `seats` people). */
-export function priceFor(b: Bundle, t: PlanTier, cycle: Cycle, cur: Currency = 'INR', seats = MIN_SEATS) {
+export function priceFor(b: Bundle, t: PlanTier, cycle: Cycle, cur: Currency = 'INR', seats = 1) {
   if (t === 'users') return seatQuote(b, seats, cycle, cur).total;
   const c = cycleOf(cycle);
   return Math.round(monthly(b, t, cur) * c.months * (1 - c.discount));
@@ -348,8 +348,8 @@ export function suiteCovering(portals: string[], cur: Currency, limit: number): 
     .sort((a, b) => SEAT_PRICE[a.id][cur] - SEAT_PRICE[b.id][cur])[0]?.id;
 }
 
-/** Smallest number of people a company pays for. */
-export const MIN_SEATS = 5;
+/** Smallest number of seats a company can choose: no minimum, a company pays for the people it has. */
+export const MIN_SEATS = 0;
 /** People with the management role (GM, directors) who use SteelConnect360 free: they view, hold and comment. */
 export const FREE_VIEWERS = 2;
 /** Bigger teams pay less per person: each band is priced at its own rate (like tax bands). */
@@ -362,8 +362,8 @@ export const VOLUME_BANDS: { from: number; to: number; discount: number; label: 
 /** Whole rupees; pence and cents to 2 decimals. */
 export const roundMoney = (v: number, cur: Currency) => (cur === 'INR' ? Math.round(v) : Math.round(v * 100) / 100);
 
-/** People billed: everyone active who signs in, less up to FREE_VIEWERS management viewers, and never fewer than MIN_SEATS. */
-export const billableSeats = (activePeople: number, managementPeople = 0) => Math.max(MIN_SEATS, activePeople - Math.min(FREE_VIEWERS, managementPeople));
+/** People billed: everyone active who signs in, less up to FREE_VIEWERS management viewers, with no minimum. */
+export const billableSeats = (activePeople: number, managementPeople = 0) => Math.max(MIN_SEATS, 0, activePeople - Math.min(FREE_VIEWERS, managementPeople));
 
 // ---------------------------------------------------------------------------------------------
 // Crew places: workers without a login (their supervisor enters their hours on the crew sheet).

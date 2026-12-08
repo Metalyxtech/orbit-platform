@@ -5,7 +5,6 @@ import {
   CREW_PRICE,
   crewQuote,
   FREE_VIEWERS,
-  MIN_SEATS,
   SEAT_PRICE,
   TRIAL_DAYS,
   bundleDesc,
@@ -277,7 +276,7 @@ export function SeatCalculator({
   currency,
   seats,
   onSeats,
-  minSeats = 1,
+  minSeats = 0,
   peopleNote,
   action,
   companyType = 'manufacturing',
@@ -332,19 +331,19 @@ export function SeatCalculator({
                 className="o-input"
                 type="number"
                 inputMode="numeric"
-                min={minSeats}
+                min={0}
                 max={100000}
                 value={seats}
-                onChange={(e) => onSeats(Math.max(1, Math.min(100000, Math.floor(Number(e.target.value) || 1))))}
+                onChange={(e) => onSeats(Math.max(0, Math.min(100000, Math.floor(Number(e.target.value) || 0))))}
               />
             ) : (
               <strong style={{ fontSize: 22 }}>{q.seats}</strong>
             )}
           </label>
           {peopleNote && <p className="faint" style={{ fontSize: 12, margin: '6px 0 0' }}>{peopleNote}</p>}
-          {seats < MIN_SEATS && (
-            <p className="faint" style={{ fontSize: 12, margin: '6px 0 0' }}>
-              The smallest plan is {MIN_SEATS} people.
+          {onSeats && seats < minSeats && (
+            <p role="alert" style={{ fontSize: 12, margin: '6px 0 0', color: 'var(--bad)' }}>
+              {minSeats} {minSeats === 1 ? 'person uses' : 'people use'} SteelConnect360 today: choose at least {minSeats} seats, or remove people first.
             </p>
           )}
         </div>
@@ -357,15 +356,20 @@ export function SeatCalculator({
                   className="o-input"
                   type="number"
                   inputMode="numeric"
-                  min={minCrew}
+                  min={0}
                   max={100000}
                   value={crew}
-                  onChange={(e) => onCrew(Math.max(minCrew, Math.min(100000, Math.floor(Number(e.target.value) || 0))))}
+                  onChange={(e) => onCrew(Math.max(0, Math.min(100000, Math.floor(Number(e.target.value) || 0))))}
                 />
               ) : (
                 <strong style={{ fontSize: 22 }}>{cq.crew}</strong>
               )}
             </label>
+            {onCrew && crew < minCrew && (
+              <p role="alert" style={{ fontSize: 12, margin: '6px 0 0', color: 'var(--bad)' }}>
+                You have {minCrew} crew {minCrew === 1 ? 'member' : 'members'} today: choose at least {minCrew}, or remove crew members first.
+              </p>
+            )}
             <p className="faint" style={{ fontSize: 12, margin: '6px 0 0' }}>
               {crewNote ?? (
                 <>
@@ -444,10 +448,11 @@ export function SeatCalculator({
             per {c.per} · {taxNote(currency)}
           </span>
         </div>
-        {c.months > 1 && (
+        {c.months > 1 && q.seats + cq.crew > 0 && (
           <p className="faint" style={{ fontSize: 12, margin: '4px 0 0' }}>
-            That is {m(roundMoney(q.total / c.months / q.seats, currency))} per seat
-            {cq.crew > 0 && <> and {m(roundMoney(cq.total / c.months / cq.crew, currency))} per crew member</>} a month.
+            That is {q.seats > 0 && <>{m(roundMoney(q.total / c.months / q.seats, currency))} per seat</>}
+            {q.seats > 0 && cq.crew > 0 && ' and '}
+            {cq.crew > 0 && <>{m(roundMoney(cq.total / c.months / cq.crew, currency))} per crew member</>} a month.
           </p>
         )}
         <div className="b-cta" style={{ marginTop: 14 }}>
@@ -460,7 +465,7 @@ export function SeatCalculator({
 
 /** How per-user billing works, shown under the calculator. */
 export const seatRules = (currency: Currency) => [
-  `Buy a seat for each person who uses SteelConnect360 (at least ${MIN_SEATS})`,
+  'Buy a seat for each person who uses SteelConnect360, no minimum',
   `${FREE_VIEWERS} management viewers free: your GM and a director can view, hold and comment at no cost`,
   `Crew members without a login: only ${money(CREW_PRICE[currency], currency)} each per month, whatever the portals. Their supervisor enters their hours`,
   'Bigger teams pay less: 15% off seats 26 to 100, 25% off from the 101st',

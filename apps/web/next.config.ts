@@ -41,7 +41,9 @@ const buildId = (process.env.AWS_COMMIT_ID || process.env.GITHUB_SHA || String(D
 
 const config: NextConfig = {
   reactStrictMode: true,
-  env: { NEXT_PUBLIC_BUILD_ID: buildId },
+  // APP_BASE_URL is built in because Amplify does not pass its environment variables to the
+  // middleware at run time, so the redirect from the Amplify address to the site never fired.
+  env: { NEXT_PUBLIC_BUILD_ID: buildId, ...(process.env.APP_BASE_URL ? { APP_BASE_URL: process.env.APP_BASE_URL } : {}) },
   transpilePackages: ['@orbit/core', '@orbit/db', '@orbit/ui', '@orbit/portal-timesheet', '@orbit/portal-procurement', '@orbit/portal-sales', '@orbit/portal-production', '@orbit/portal-quality', '@orbit/portal-hr', '@orbit/portal-custom-1'],
   poweredByHeader: false,
   // Opening stock imports send up to 5,000 rows in one action.

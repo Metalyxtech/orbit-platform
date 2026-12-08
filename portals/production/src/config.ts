@@ -84,7 +84,7 @@ export interface ProdConfig {
   requireRelease: boolean;
   /** Final QC must pass before dispatch. */
   requireFinalQc: boolean;
-  /** Roles each company admin also covers (membershipId -> roles). Not set = roles nobody else holds. */
+  /** Roles each company admin also covers (membershipId -> roles). Not set = none. */
   adminCovers?: Record<string, ProdRole[]>;
   /** Who approves buying on a material request, in order, before it goes to Purchase. Not set = engineer, then manager. */
   mrApprovers?: MrApprover[];
@@ -116,11 +116,13 @@ export const DEFAULT_CONFIG: ProdConfig = { trades: [], overrunPct: 5, requireRe
 export const COVER_ROLES: ProdRole[] = ['engineer', 'manager', 'supervisor', 'store'];
 
 /**
- * Roles this admin covers: what the company admin chose, or else every role nobody else holds
- * (so no task is left without someone). `holders` are the roles of people with Production access.
+ * Roles this admin covers: only what the company admin picked (Approval workflows). An admin is
+ * never put on a role by default; a role nobody holds shows "Nobody yet" there to be filled.
+ * `holders` (the roles others hold) is kept for callers and no longer changes the answer.
  */
 export function adminCoversFor(cfg: Pick<ProdConfig, 'adminCovers'>, membershipId: string, holders: string[]): ProdRole[] {
-  return cfg.adminCovers?.[membershipId] ?? COVER_ROLES.filter((r) => !holders.includes(r));
+  void holders;
+  return cfg.adminCovers?.[membershipId] ?? [];
 }
 
 export const fmtQty = (v: number) => Number(v || 0).toLocaleString('en-IN', { maximumFractionDigits: 3 });

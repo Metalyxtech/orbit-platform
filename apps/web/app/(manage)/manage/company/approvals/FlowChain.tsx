@@ -24,14 +24,13 @@ const MAX_TOTAL = 24;
 function Names({ names, n, role, onAdd }: { names: string[]; n?: number; role?: string; onAdd?: () => void }) {
   const add = onAdd && (
     <button type="button" className="o-lk-add" onClick={onAdd}>
-      + Add {names.length ? 'another' : 'a person'}
-      {role ? ` ${role.toLowerCase()}` : ''}
+      {role ? `+ Add ${names.length ? 'another' : /^[aeiou]/i.test(role) ? 'an' : 'a'} ${role.toLowerCase()}` : `+ Add ${names.length ? 'another' : 'a person'}`}
     </button>
   );
   if (!names.length)
     return (
       <span className="o-lk-names">
-        <span className="o-lk-none">Nobody yet</span>
+        <span className="o-lk-none">{onAdd ? 'Nobody yet: work waits here until you pick someone' : 'Nobody yet'}</span>
         {add}
       </span>
     );

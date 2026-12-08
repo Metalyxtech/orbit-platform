@@ -12,7 +12,7 @@ export interface TeamMember {
   title: string | null;
   companyRole: SessionContext['role'];
   purchaseRole: ProcRole;
-  /** Extra roles a purchase admin covers (chosen, or else the roles nobody else holds). */
+  /** Extra roles a purchase admin covers (only those picked). */
   covers: ProcRole[];
   /** on = can open the Purchase portal; requested = waiting for SteelConnect360; off = no access. */
   access: 'on' | 'requested' | 'off';

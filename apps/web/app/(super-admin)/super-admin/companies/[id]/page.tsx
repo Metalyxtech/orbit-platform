@@ -31,11 +31,12 @@ import { TradeFormsPanel } from './TradeFormsPanel';
 import { companyTrades } from '@orbit/portal-production/server';
 import { companyCustomWork } from '../../custom-data';
 import { addCompanyAdminAction } from '../../billing-actions';
+import { enterCompanyAction } from '@/support-actions';
 import { MAX_COMPANY_ADMINS } from '../../new-company';
 import { shownEmail } from '@orbit/core/no-login';
 
 /** Super Admin > Companies > one company: profile, portals and people. */
-export default async function CompanyPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ added?: string; adminAdded?: string; adminError?: string; freeError?: string }> }) {
+export default async function CompanyPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ added?: string; adminAdded?: string; adminError?: string; freeError?: string; supportError?: string }> }) {
   const me = await requireSuperAdminPage();
   const id = z.uuid().safeParse((await params).id);
   if (!id.success) notFound();
@@ -101,6 +102,11 @@ export default async function CompanyPage({ params, searchParams }: { params: Pr
               Approve company
             </button>
           )}
+          {c.status === 'active' && currentAdmins.length > 0 && (
+            <button className="o-btn small primary" formAction={enterCompanyAction.bind(null, c.id)}>
+              Enter company as admin
+            </button>
+          )}
           {c.status === 'active' && (
             <button className="o-btn small danger" formAction={setCompanyBlockedAction.bind(null, c.id, true)}>
               Block company
@@ -127,6 +133,7 @@ export default async function CompanyPage({ params, searchParams }: { params: Pr
         {c.status === 'pending' && <div className="o-banner">This company is waiting for your approval. Approving it activates its first admin and the Timesheet portal.</div>}
 
         <div className="o-split">
+          <div className="o-stack" style={{ gap: 16 }}>
           <div className="o-panel">
             <div className="o-panel-head">
               <h2>Company details</h2>
@@ -140,8 +147,165 @@ export default async function CompanyPage({ params, searchParams }: { params: Pr
               ))}
             </dl>
           </div>
+            <div className="o-kpis o-sa-kpis" aria-label="People at a glance">
+              <div className="o-kpi">
+                <div className="v">{active.length}</div>
+                <div className="l">Active people</div>
+              </div>
+              <div className="o-kpi">
+                <div className="v">{admins.length}</div>
+                <div className="l">Company admins</div>
+              </div>
+              <div className="o-kpi">
+                <div className="v">{people.filter((p) => p.status === 'pending').length}</div>
+                <div className="l">Waiting to join</div>
+              </div>
+              <div className="o-kpi">
+                <div className="v">{portalStates.filter((p) => p.state === 'on').length}</div>
+                <div className="l">Portals on</div>
+              </div>
+            </div>
+            <div className="o-panel">
+              <div className="o-panel-head">
+                <h2>People by role</h2>
+              </div>
+              <dl className="o-dl o-sa-roles">
+                {Object.entries(ROLE_LABEL).map(([role, label]) => (
+                  <div key={role}>
+                    <dt>{label === 'Management' ? label : `${label}s`}</dt>
+                    <dd>{active.filter((p) => p.role === role).length}</dd>
+                  </div>
+                ))}
+                <div>
+                  <dt>Waiting to join</dt>
+                  <dd>{people.filter((p) => p.status === 'pending').length}</dd>
+                </div>
+                <div>
+                  <dt>Blocked</dt>
+                  <dd>{people.filter((p) => p.status === 'disabled').length}</dd>
+                </div>
+              </dl>
+            </div>
+            <div className="o-panel">
+              <div className="o-panel-head">
+                <h2>Portals</h2>
+              </div>
+              <div className="o-stack" style={{ gap: 10 }}>
+                {portalStates.map((p) => {
+                  const wf = portals.find((x) => x.portal === p.id);
+                  return (
+                    <form key={p.id} className="o-row" style={{ justifyContent: 'space-between' }}>
+                      <div>
+                        <strong>{p.name}</strong>{' '}
+                        <span className={`o-chip ${p.state === 'on' ? 'ok' : p.state === 'requested' ? 'warn' : ''}`}>
+                          {p.state === 'on' ? 'On' : p.state === 'requested' ? 'Requested' : 'Not requested'}
+                        </span>
+                        {wf?.workflow && p.state === 'on' && <div className="faint" style={{ fontSize: 12 }}>{wf.workflow} (v{wf.version})</div>}
+                      </div>
+                      {p.state === 'on' ? (
+                        <button className="o-btn small" formAction={setPortalEnabledAction.bind(null, c.id, p.id, false)}>
+                          Turn off
+                        </button>
+                      ) : (
+                        <button className="o-btn small ok" formAction={setPortalEnabledAction.bind(null, c.id, p.id, true)}>
+                          {p.state === 'requested' ? 'Approve' : 'Turn on'}
+                        </button>
+                      )}
+                    </form>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="o-panel flush" id="people">
+              <div className="o-panel-head" style={{ padding: '12px 16px 0' }}>
+                <h2>
+                  People <span className="faint" style={{ fontSize: 12, fontWeight: 400 }}>{people.length}</span>
+                </h2>
+              </div>
+              <div className="o-scroll">
+              <table className="o-table">
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Role</th>
+                    <th>Portals</th>
+                    <th>Status</th>
+                    <th>Joined</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {people.map((m) => (
+                    <tr key={m.id}>
+                      <td>
+                        {m.name}
+                        {m.title && <div className="faint" style={{ fontSize: 11 }}>{m.title}</div>}
+                      </td>
+                      <td>{shownEmail(m.email)}</td>
+                      <td>{ROLE_LABEL[m.role]}</td>
+                      <td>
+                        <MemberPortals
+                          companyId={c.id}
+                          membershipId={m.id}
+                          role={m.role}
+                          memberStatus={m.status}
+                          companyPortals={portalStates}
+                          rows={memberPortalRows}
+                        />
+                      </td>
+                      <td>
+                        <StatusChip status={memberStatusChip(m.status)} />
+                      </td>
+                      <td>{fmtDate(m.joinedAt)}</td>
+                      <td>
+                        <form className="o-row" style={{ justifyContent: 'flex-end' }}>
+                          {m.status === 'pending' && c.status === 'active' && (
+                            <button className="o-btn small ok" formAction={approveMemberAction.bind(null, c.id, m.id)}>
+                              Approve
+                            </button>
+                          )}
+                          {m.status === 'disabled' ? (
+                            <button className="o-btn small" formAction={setMemberBlockedAction.bind(null, c.id, m.id, false)}>
+                              Unblock
+                            </button>
+                          ) : (
+                            <button className="o-btn small danger" formAction={setMemberBlockedAction.bind(null, c.id, m.id, true)}>
+                              Block
+                            </button>
+                          )}
+                          <RemoveMemberButton companyId={c.id} membershipId={m.id} name={m.name} company={c.name} />
+                        </form>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              </div>
+              {people.length === 0 && <div className="o-empty">Nobody has joined yet.</div>}
+            </div>
+          </div>
 
           <div className="o-stack" style={{ gap: 16 }}>
+            <div className="o-panel o-sa-support">
+              <div className="o-panel-head">
+                <h2>Support access</h2>
+              </div>
+              {sp.supportError && (
+                <div className="o-banner bad" role="alert">
+                  This company has no active company admin yet (or is not active), so it can&apos;t be opened. Approve it or add an admin first.
+                </div>
+              )}
+              <p className="faint" style={{ fontSize: 12.5, marginTop: 0 }}>
+                Open {c.name} with company admin access to set it up or help them. You stay signed in as yourself and can leave any time from the bar at the
+                top. Changes are real and recorded.
+              </p>
+              <form action={enterCompanyAction.bind(null, c.id)}>
+                <button className="o-btn primary" type="submit" disabled={c.status !== 'active' || currentAdmins.length === 0}>
+                  Enter company as admin
+                </button>
+              </form>
+            </div>
             <div className="o-panel">
               <div className="o-panel-head">
                 <h2>
@@ -268,128 +432,9 @@ export default async function CompanyPage({ params, searchParams }: { params: Pr
                 Sandbox only emails verified test addresses and can be reset.
               </p>
             </div>
-            <div className="o-panel">
-              <div className="o-panel-head">
-                <h2>People</h2>
-              </div>
-              <dl className="o-dl two">
-                {Object.entries(ROLE_LABEL).map(([role, label]) => (
-                  <div key={role}>
-                    <dt>{label === 'Management' ? label : `${label}s`}</dt>
-                    <dd>{active.filter((p) => p.role === role).length}</dd>
-                  </div>
-                ))}
-                <div>
-                  <dt>Waiting to join</dt>
-                  <dd>{people.filter((p) => p.status === 'pending').length}</dd>
-                </div>
-                <div>
-                  <dt>Blocked</dt>
-                  <dd>{people.filter((p) => p.status === 'disabled').length}</dd>
-                </div>
-              </dl>
-            </div>
-            <div className="o-panel">
-              <div className="o-panel-head">
-                <h2>Portals</h2>
-              </div>
-              <div className="o-stack" style={{ gap: 10 }}>
-                {portalStates.map((p) => {
-                  const wf = portals.find((x) => x.portal === p.id);
-                  return (
-                    <form key={p.id} className="o-row" style={{ justifyContent: 'space-between' }}>
-                      <div>
-                        <strong>{p.name}</strong>{' '}
-                        <span className={`o-chip ${p.state === 'on' ? 'ok' : p.state === 'requested' ? 'warn' : ''}`}>
-                          {p.state === 'on' ? 'On' : p.state === 'requested' ? 'Requested' : 'Not requested'}
-                        </span>
-                        {wf?.workflow && p.state === 'on' && <div className="faint" style={{ fontSize: 12 }}>{wf.workflow} (v{wf.version})</div>}
-                      </div>
-                      {p.state === 'on' ? (
-                        <button className="o-btn small" formAction={setPortalEnabledAction.bind(null, c.id, p.id, false)}>
-                          Turn off
-                        </button>
-                      ) : (
-                        <button className="o-btn small ok" formAction={setPortalEnabledAction.bind(null, c.id, p.id, true)}>
-                          {p.state === 'requested' ? 'Approve' : 'Turn on'}
-                        </button>
-                      )}
-                    </form>
-                  );
-                })}
-              </div>
-            </div>
           </div>
         </div>
 
-        <div className="o-panel flush">
-          <div className="o-panel-head" style={{ padding: '12px 16px 0' }}>
-            <h2>
-              People <span className="faint" style={{ fontSize: 12, fontWeight: 400 }}>{people.length}</span>
-            </h2>
-          </div>
-          <div className="o-scroll">
-          <table className="o-table">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Email</th>
-                <th>Role</th>
-                <th>Portals</th>
-                <th>Status</th>
-                <th>Joined</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {people.map((m) => (
-                <tr key={m.id}>
-                  <td>
-                    {m.name}
-                    {m.title && <div className="faint" style={{ fontSize: 11 }}>{m.title}</div>}
-                  </td>
-                  <td>{shownEmail(m.email)}</td>
-                  <td>{ROLE_LABEL[m.role]}</td>
-                  <td>
-                    <MemberPortals
-                      companyId={c.id}
-                      membershipId={m.id}
-                      role={m.role}
-                      memberStatus={m.status}
-                      companyPortals={portalStates}
-                      rows={memberPortalRows}
-                    />
-                  </td>
-                  <td>
-                    <StatusChip status={memberStatusChip(m.status)} />
-                  </td>
-                  <td>{fmtDate(m.joinedAt)}</td>
-                  <td>
-                    <form className="o-row" style={{ justifyContent: 'flex-end' }}>
-                      {m.status === 'pending' && c.status === 'active' && (
-                        <button className="o-btn small ok" formAction={approveMemberAction.bind(null, c.id, m.id)}>
-                          Approve
-                        </button>
-                      )}
-                      {m.status === 'disabled' ? (
-                        <button className="o-btn small" formAction={setMemberBlockedAction.bind(null, c.id, m.id, false)}>
-                          Unblock
-                        </button>
-                      ) : (
-                        <button className="o-btn small danger" formAction={setMemberBlockedAction.bind(null, c.id, m.id, true)}>
-                          Block
-                        </button>
-                      )}
-                      <RemoveMemberButton companyId={c.id} membershipId={m.id} name={m.name} company={c.name} />
-                    </form>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          </div>
-          {people.length === 0 && <div className="o-empty">Nobody has joined yet.</div>}
-        </div>
       </div>
     </>
   );

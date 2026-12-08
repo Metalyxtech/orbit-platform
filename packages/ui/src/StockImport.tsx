@@ -46,8 +46,10 @@ const blank = (store: Draft['store']): Draft => ({ id: nextId++, from: null, cod
 async function readFile(file: File): Promise<Sheet> {
   if (/\.csv$/i.test(file.name) || file.type === 'text/csv') return parseCsv(await file.text());
   if (!/\.xlsx$/i.test(file.name)) throw new Error('Upload an Excel file (.xlsx) or a CSV file. Old .xls files: open in Excel and save as .xlsx.');
-  const { readSheet } = await import('read-excel-file/browser');
-  return (await readSheet(file)) as Sheet;
+  const { default: readAll } = await import('read-excel-file/browser');
+  // A workbook with several sheets (e.g. our client setup file): the "Opening stock" sheet, else the first.
+  const sheets = await readAll(file);
+  return ((sheets.find((x) => /opening\s*stock/i.test(x.sheet)) ?? sheets[0])?.data ?? []) as Sheet;
 }
 
 const fmt = (v: number) => new Intl.NumberFormat('en-US', { maximumFractionDigits: 3 }).format(v);

@@ -6,6 +6,7 @@ import { AppShell, LanguageProvider, WorkspaceMenu } from '@orbit/ui';
 import { approvals } from '@orbit/portal-timesheet/server';
 import { canControl, heldCount } from '@orbit/core/holds';
 import { BillingBanner } from '@/billing/BillingBanner';
+import { SupportBanner } from '@/SupportBanner';
 import { SubscriptionGate } from '@/billing/lock';
 import { unreadCount } from '@/messages';
 import { isManager, workspaceFor } from '@/management/workspaces';
@@ -83,7 +84,8 @@ export default async function PortalLayout({ children, params }: { children: Rea
       search={canSearch(ctx) ? <GlobalSearch /> : undefined}
       menu={<WorkspaceMenu modules={modules} />}
     >
-      <BillingBanner role={ctx.role} />
+      <SupportBanner />
+        <BillingBanner role={ctx.role} />
       {ctx.companyStage === 'sandbox' && (
         <div className="o-banner info" style={{ borderRadius: 0 }}>
           Sandbox company: emails only go to verified test addresses.

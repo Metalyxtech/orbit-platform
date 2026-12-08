@@ -226,7 +226,7 @@ export async function removeIndustryCheck(tx: Tx, ctx: ActionContext, raw: { id:
   return { ok: true as const };
 }
 
-/** Roles a purchase admin also covers, when nobody else in the company holds them. */
+/** Roles a purchase admin also covers (picked by the company admin). */
 export async function setAdminCovers(tx: Tx, ctx: ActionContext, raw: { membershipId: string; roles: string[] }) {
   requireAdmin(ctx);
   const input = z.object({ membershipId: z.uuid(), roles: z.array(z.enum(roleIds)).max(8) }).parse(raw);

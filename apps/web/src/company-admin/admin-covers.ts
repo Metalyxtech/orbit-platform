@@ -10,7 +10,7 @@ import { ACTING_ROLES as PROC_ACTING, adminCoversFor as procCoversFor } from '@o
 import { admin as procAdmin, loadConfig as procConfig, team as procTeam } from '@orbit/portal-procurement/server';
 
 // A company admin can take any approving role in a portal: they "cover" it. Each portal keeps its
-// own list of what its admins cover (and by default covers what nobody holds); this file only
+// own list of what its admins cover (nothing until picked); this file only
 // reads and changes those lists for the Approval workflows page, through each portal's own server.
 
 type Api = {

@@ -79,7 +79,7 @@ export async function buildFlows(tx: Tx, ctx: SessionContext, data: PeopleData) 
     admins: { id: string; name: string }[];
     coverable: string[];
   }[] = [];
-  // Company admins take roles nobody else holds (or any role they are put on): they cover them.
+  // Company admins take only the roles they are picked for: they cover them.
   const admins = active.filter((p) => p.role === 'company_admin');
   const coversBy = new Map<string, Map<string, string[]>>();
   const covering = (portal: string, role: string) => admins.filter((a) => coversBy.get(portal)?.get(a.membershipId)?.includes(role));

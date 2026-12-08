@@ -116,8 +116,8 @@ export const DEFAULT_CONFIG: SalesConfig = {
   gmApproval: 'always',
   adminCovers: {},
 };
-/** What a sales admin's task list covers when the company admin has not chosen. */
-export const DEFAULT_ADMIN_COVERS: SalesRole[] = ['manager', 'accounts'];
+/** What a sales admin's task list covers when the company admin has not picked: nothing. */
+export const DEFAULT_ADMIN_COVERS: SalesRole[] = [];
 
 /** Unit cost of a line from its breakdown. */
 export const unitCost = (l: { material: number; labour: number; other: number }) => (l.material || 0) + (l.labour || 0) + (l.other || 0);

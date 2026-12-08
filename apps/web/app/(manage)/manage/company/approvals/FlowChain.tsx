@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Button, Icon, useToast } from '@orbit/ui';
 import type { ApprovalSetup } from '@/company-admin/approval-chains';
 import { saveLinkedFlowAction } from './actions';
+import { AddToRole, type RolePortal } from './AddToRole';
 
 // One approval flow card: its parts (one per portal step), each with its steps and the people in
 // each role. "Set flow" turns the editable parts into boxes: each box is a role, in order, + adds a
@@ -85,9 +86,24 @@ function ViewOnly({ part, label, readOnly }: { part: Part; label: string; readOn
 /** The role in a step label: "Production engineer (plans the work order)" -> "Production engineer". */
 const roleName = (label: string) => label.replace(/\s*\(.*\)$/, '').replace(/ confirms$/, '');
 
-/** One flow as boxes. `readOnly` (Home > Approval flows): no editor and no admin prompts. */
-export function FlowChain({ l, open, viewOnlyLabel, readOnly }: { l: Linked; open: (portal: string) => void; viewOnlyLabel: string; readOnly?: boolean }) {
+/**
+ * One flow as boxes. `readOnly` (Home > Approval flows): no editor and no admin prompts. With
+ * `portals`, "+ Add" on a box opens a picker right there (company admins first); else it opens
+ * the portal's tab.
+ */
+export function FlowChain({ l, open, viewOnlyLabel, readOnly, portals }: { l: Linked; open: (portal: string) => void; viewOnlyLabel: string; readOnly?: boolean; portals?: RolePortal[] }) {
   const toast = useToast();
+  const [adding, setAdding] = useState<string | null>(null);
+  /** "+ Add" on a box: a picker in the box for that role, or the portal's tab when there is none. */
+  const addTo = (key: string, portalId: string | null, role: string | null) => {
+    if (readOnly || !portalId) return undefined;
+    const pt = role ? portals?.find((p) => p.id === portalId) : undefined;
+    return pt ? () => setAdding(adding === key ? null : key) : () => open(portalId);
+  };
+  const picker = (key: string, portalId: string | null, role: string | null, label: string) => {
+    const pt = adding === key && role ? portals?.find((p) => p.id === portalId) : undefined;
+    return pt && role ? <AddToRole portal={pt} role={role} label={label} autoFocus onDone={() => setAdding(null)} /> : null;
+  };
   const start = () => Object.fromEntries(l.parts.flatMap((p) => (p.edit ? [[p.edit.key, [...p.edit.roles]]] : []))) as Record<string, string[]>;
   const [draft, setDraft] = useState<Record<string, string[]> | null>(null);
   const [busy, setBusy] = useState(false);
@@ -119,7 +135,8 @@ export function FlowChain({ l, open, viewOnlyLabel, readOnly }: { l: Linked; ope
         <b>{++n}</b>
         <span>
           <span className="o-lk-label">{s.label}</span>
-          <Names names={s.names} n={n} role={roleName(s.label)} onAdd={s.roleTab && !readOnly ? () => open(s.roleTab!) : undefined} />
+          <Names names={s.names} n={n} role={roleName(s.label)} onAdd={addTo(`${l.id}|${part.flow}|d${i}`, s.roleTab, s.role)} />
+          {picker(`${l.id}|${part.flow}|d${i}`, s.roleTab, s.role, roleName(s.label))}
         </span>
         {s.roleTab && !readOnly && (
           <button type="button" className="o-lk-change" onClick={() => open(s.roleTab!)}>
@@ -187,7 +204,8 @@ export function FlowChain({ l, open, viewOnlyLabel, readOnly }: { l: Linked; ope
                               </option>
                             ))}
                           </select>
-                          {opt && <Names names={opt.names} n={n} role={opt.label} onAdd={() => open(part.portal)} />}
+                          {opt && <Names names={opt.names} n={n} role={opt.label} onAdd={addTo(`${l.id}|${part.flow}|e${i}`, part.portal, opt.id)} />}
+                          {opt && picker(`${l.id}|${part.flow}|e${i}`, part.portal, opt.id, opt.label)}
                         </span>
                         {boxes.length > e.min && (
                           <button type="button" className="o-pf-minus" aria-label={`Remove box ${n}`} onClick={() => set(boxes.filter((_, j) => j !== i))}>
@@ -226,7 +244,8 @@ export function FlowChain({ l, open, viewOnlyLabel, readOnly }: { l: Linked; ope
                       <b>{++n}</b>
                       <span>
                         <span className="o-lk-label">{s.label}</span>
-                        <Names names={s.names} n={n} role={roleName(s.label)} onAdd={s.roleTab && !readOnly ? () => open(s.roleTab!) : undefined} />
+                        <Names names={s.names} n={n} role={roleName(s.label)} onAdd={addTo(`${l.id}|${part.flow}|s${i}`, s.roleTab, s.role)} />
+                        {picker(`${l.id}|${part.flow}|s${i}`, s.roleTab, s.role, roleName(s.label))}
                       </span>
                       {s.roleTab && (
                         <button type="button" className="o-lk-change" onClick={() => open(s.roleTab!)}>

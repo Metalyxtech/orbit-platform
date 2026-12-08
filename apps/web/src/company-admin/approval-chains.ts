@@ -33,7 +33,7 @@ const LINKED: { id: string; name: string; end: string; flows: string[] }[] = [
     flows: ['sales.quote', 'sales.order', 'production.release', 'production.mr', 'procurement.pr', 'procurement.po', 'quality.inspection', 'production.final_qc'],
   },
 ];
-export type LinkedStep = { portal: string; portalName: string; flow: string; label: string; names: string[]; roleTab: string | null };
+export type LinkedStep = { portal: string; portalName: string; flow: string; label: string; names: string[]; roleTab: string | null; role: string | null };
 
 function requireAdmin(ctx: Pick<SessionContext, 'role'>) {
   if (ctx.role !== 'company_admin') throw new Error('Only a company admin can change approval workflows');
@@ -139,13 +139,13 @@ export async function buildFlows(tx: Tx, ctx: SessionContext, data: PeopleData) 
     const steps: LinkedStep[] = f.flow.steps.map((label, i) => {
       const refs = f.flow.who?.[i] ?? [];
       const tab = refs.find((r) => r.kind === 'portal_role');
-      return { portal: f.portal, portalName: f.portalName, flow: f.flow.name, label, names: refs.flatMap(holders), roleTab: tab && tab.kind === 'portal_role' ? tab.portal : null };
+      return { portal: f.portal, portalName: f.portalName, flow: f.flow.name, label, names: refs.flatMap(holders), roleTab: tab && tab.kind === 'portal_role' ? tab.portal : null, role: tab && tab.kind === 'portal_role' ? tab.role : null };
     });
     const inPortal = (role: string) => holders({ kind: 'portal_role', portal: f.portal, role });
     // Who does the work before the approvals: numbered boxes ahead of them, never edited here.
     const doers: LinkedStep[] = (f.flow.doers ?? []).map((d) => {
       const tab = d.who.find((r) => r.kind === 'portal_role');
-      return { portal: f.portal, portalName: f.portalName, flow: f.flow.name, label: d.label, names: d.who.flatMap(holders), roleTab: tab && tab.kind === 'portal_role' ? tab.portal : null };
+      return { portal: f.portal, portalName: f.portalName, flow: f.flow.name, label: d.label, names: d.who.flatMap(holders), roleTab: tab && tab.kind === 'portal_role' ? tab.portal : null, role: tab && tab.kind === 'portal_role' ? tab.role : null };
     });
     return {
       portal: f.portal,
@@ -158,8 +158,16 @@ export async function buildFlows(tx: Tx, ctx: SessionContext, data: PeopleData) 
       viewOnly: [...new Set([...viewers, ...(f.roles.some((r) => r.id === 'gm') ? inPortal('gm') : [])])],
     };
   };
+  // In the journey, a requisition after Production's material request is raised by Production itself:
+  // no "site engineer raises it" box there.
+  const RAISED_BY_PRODUCTION = new Set(['procurement.pr']);
   const linked = LINKED.map((l) => {
-    const parts = l.flows.flatMap((id) => partOf(id) ?? []);
+    const parts = l.flows.flatMap((id, i) => {
+      const part = partOf(id);
+      if (!part) return [];
+      const afterProduction = l.flows.slice(0, i).some((f) => f === 'production.mr' && flowById.has(f));
+      return [afterProduction && RAISED_BY_PRODUCTION.has(id) ? { ...part, doers: [] } : part];
+    });
     // Starts where the first part the company has starts.
     const first = l.flows.map((id) => flowById.get(id)).find(Boolean);
     return { id: l.id, name: l.name, start: first?.flow.start ?? '', end: l.end, parts };

@@ -23,6 +23,11 @@ export function ApprovalsClient({ setup, size }: { setup: ApprovalSetup; size: S
   ];
   const [tab, setTab] = useState(tabs[0]?.id ?? '');
   const portal = setup.roleBased.find((p) => p.id === tab);
+  // "Change" on a box: that portal's tab, scrolled to who holds each role (also when already on it).
+  const open = (id: string) => {
+    setTab(id);
+    setTimeout(() => document.getElementById('o-rt-roles')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+  };
   return (
     <>
       <header className="o-top">
@@ -54,8 +59,8 @@ export function ApprovalsClient({ setup, size }: { setup: ApprovalSetup; size: S
             </nav>
             {tab === 'people' && <ChainsTab key="people" setup={setup} />}
             {tab === 'crew' && <ChainsTab key="crew" setup={setup} crew />}
-            {tab === 'linked' && <LinkedTab setup={setup} open={setTab} />}
-            {portal && <RoleTab key={portal.id} portal={portal} flows={setup.portalFlows[portal.id] ?? []} open={setTab} viewOnlyLabel={setup.viewOnlyLabel} />}
+            {tab === 'linked' && <LinkedTab setup={setup} open={open} />}
+            {portal && <RoleTab key={portal.id} portal={portal} flows={setup.portalFlows[portal.id] ?? []} open={open} viewOnlyLabel={setup.viewOnlyLabel} />}
             {/* The flow sets the roles in order; teams put people in them for each project. */}
             <div className="o-panel o-row" style={{ justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', borderLeft: '3px solid var(--steel)' }}>
               <span>

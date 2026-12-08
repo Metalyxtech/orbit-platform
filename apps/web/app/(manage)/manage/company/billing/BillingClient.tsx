@@ -2,6 +2,7 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { PolicyLinks } from '@/legal/PolicyLinks';
+import { BILLING_CONTACT } from '@/legal/documents';
 import { Button, Chip, ConfirmDialog, DataTable, EmptyState, useToast } from '@orbit/ui';
 import { BundlePicker, CycleSwitch, SeatCalculator, seatRules, trustFor } from '@/billing/PlanCards';
 import { CREW_PRICE, FREE_VIEWERS, bundleFor, crewQuote, extraCrewQuote, roundMoney, withGst, bundleName as nameOfBundle, currencyWords, cycleOf, extraSeatsQuote, money, planOf, portalName, portalsOutside, seatQuote, taxNote, type Bundle, type Cycle } from '@/billing/plans';
@@ -224,7 +225,10 @@ export function BillingClient({
       <div className="o-page-head">
         <div>
           <h1>Plan and billing</h1>
-          <p>Choose the plan for {company}. Payments are handled securely by Razorpay.</p>
+          <p>
+            Choose the plan for {company}. Payments are handled securely by Razorpay. Billing or payment issue? Email{' '}
+            <a href={`mailto:${BILLING_CONTACT}?subject=${encodeURIComponent(`SteelConnect360 billing: ${company}`)}`}>{BILLING_CONTACT}</a>.
+          </p>
         </div>
       </div>
 

@@ -448,7 +448,7 @@ export function BillingClient({
               </Button>
             ) : (
               <Button block variant="primary" disabled={busy || tooFew} onClick={() => setPick(true)}>
-                {paid ? `Switch to ${bundleName}` : `Subscribe: ${m(total)} per ${cycleOf(cycle).per}`}
+                {paid ? `Switch to ${bundleName}` : `Subscribe: ${m(withGst(total, cur))} per ${cycleOf(cycle).per}${cur === 'INR' ? ' with GST' : ''}`}
               </Button>
             )
           }

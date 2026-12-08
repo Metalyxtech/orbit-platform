@@ -107,6 +107,8 @@ export function BillingClient({
   const crewQ = crewQuote(crew, cycle, cur);
   const total = roundMoney(quote.total + crewQ.total, cur);
   const bundleName = nameOfBundle(bundle, companyType);
+  // Fewer seats or crew places than the company uses today, or nothing at all: fix the numbers first.
+  const tooFew = seats < state.billable || crew < state.crewPeople || seats + crew === 0;
   const onThisPlan = paid && !state.cancelAtPeriodEnd && state.plan === `${bundle}_users` && state.cycle === cycle && state.seats === quote.seats && (state.crewPlaces ?? 0) === crewQ.crew;
   const freeViewers = Math.min(FREE_VIEWERS, state.managementPeople);
   const peopleNote = (
@@ -427,11 +429,11 @@ export function BillingClient({
           currency={cur}
           companyType={companyType}
           seats={seats}
-          onSeats={(n) => setSeats(Math.max(state.billable, n))}
+          onSeats={setSeats}
           minSeats={state.billable}
           peopleNote={peopleNote}
           crew={crew}
-          onCrew={(n) => setCrew(Math.max(state.crewPeople, n))}
+          onCrew={setCrew}
           minCrew={state.crewPeople}
           crewNote={
             <>
@@ -445,7 +447,7 @@ export function BillingClient({
                 Current plan
               </Button>
             ) : (
-              <Button block variant="primary" disabled={busy} onClick={() => setPick(true)}>
+              <Button block variant="primary" disabled={busy || tooFew} onClick={() => setPick(true)}>
                 {paid ? `Switch to ${bundleName}` : `Subscribe: ${m(total)} per ${cycleOf(cycle).per}`}
               </Button>
             )

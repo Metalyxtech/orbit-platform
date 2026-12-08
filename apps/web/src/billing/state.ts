@@ -182,8 +182,8 @@ const startInput = z.object({
   /** A fixed bundle, or the company's own mix of portals ("mix-quality-sales"). */
   bundle: z.string().max(120).refine(isBundle, 'Choose a plan').transform((b) => b as Bundle),
   cycle: z.enum(CYCLES.map((c) => c.id) as [Cycle, ...Cycle[]]),
-  /** Seats to buy; at least the people in the company today (and the minimum). */
-  seats: z.number().int().min(1).max(100_000).optional(),
+  /** Seats to buy; at least the people in the company today (no other minimum). */
+  seats: z.number().int().min(0).max(100_000).optional(),
   /** Crew places to buy (workers without a login); at least the crew in the company today. */
   crew: z.number().int().min(0).max(100_000).optional(),
 });
@@ -201,8 +201,11 @@ export async function startCheckout(tx: Tx, ctx: ActionContext, raw: z.input<typ
   const id = planId(input.bundle, 'users');
   const plan = planOf(id)!;
   const { billable, crew: crewNow } = await headcount(tx, ctx.companyId);
-  const seats = Math.max(billable, input.seats ?? state.seats ?? billable);
-  const crew = Math.max(crewNow, input.crew ?? state.crewPlaces ?? crewNow);
+  const seats = input.seats ?? Math.max(billable, state.seats ?? billable);
+  const crew = input.crew ?? Math.max(crewNow, state.crewPlaces ?? crewNow);
+  if (seats < billable) throw new Error(`${billable} ${billable === 1 ? 'person uses' : 'people use'} SteelConnect360 today: choose at least ${billable} seats, or remove people first.`);
+  if (crew < crewNow) throw new Error(`You have ${crewNow} crew members today: choose at least ${crewNow} crew places, or remove crew members first.`);
+  if (seats + crew === 0) throw new Error('Choose at least one seat or crew place.');
   // A plan without a portal the company uses is allowed: that portal is paused once payment is confirmed.
   if (state.status === 'active' && !state.cancelAtPeriodEnd && state.plan === id && state.cycle === input.cycle && state.seats === seats && (state.crewPlaces ?? 0) === crew) {
     throw new Error('You are already on this plan.');

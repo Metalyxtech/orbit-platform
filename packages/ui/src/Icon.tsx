@@ -1,6 +1,19 @@
 import type { ReactNode } from 'react';
 
 const PATHS = {
+  chat: (
+    <>
+      <path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 4v-4h0A1.5 1.5 0 0 1 4 14.5z" />
+      <path d="M8 9h8M8 12h5" />
+    </>
+  ),
+  clip: <path d="m20 11.5-7.8 7.8a5 5 0 0 1-7.1-7.1l8.1-8.1a3.3 3.3 0 0 1 4.7 4.7l-8.1 8.1a1.7 1.7 0 0 1-2.4-2.4l7.4-7.4" />,
+  send: (
+    <>
+      <path d="M21 3 10 14" />
+      <path d="M21 3 14.5 21l-4-7-7-4z" />
+    </>
+  ),
   calendar: (
     <>
       <rect x="3.5" y="5" width="17" height="15.5" rx="2" />
@@ -206,6 +219,7 @@ const MENU_ICONS: [RegExp, IconName][] = [
   [/management/, 'building'],
   [/process control/, 'shield'],
   [/approval|task/, 'check'],
+  [/helpdesk|help/, 'chat'],
   [/message/, 'mail'],
   [/terms|privacy/, 'shield'],
   [/history|ledger|log/, 'clock'],

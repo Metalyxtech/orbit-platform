@@ -5,6 +5,7 @@ import { approvals } from '@orbit/portal-timesheet/server';
 import { NotificationCenter, SideFoot, WorkspaceMenu } from '@orbit/ui';
 import { BillingBanner } from '@/billing/BillingBanner';
 import { SupportBanner } from '@/SupportBanner';
+import { HelpChatMount } from '@/helpdesk/HelpChatMount';
 import { SubscriptionGate } from '@/billing/lock';
 import { unreadCount } from '@/messages';
 import { accessiblePortals, lockedPortals } from '@/portal-access';
@@ -65,13 +66,14 @@ export default async function ManageLayout({ children }: { children: ReactNode }
       </aside>
       <div className="o-main">
         <SupportBanner />
-        <BillingBanner role={ctx.role} />
+      <BillingBanner role={ctx.role} />
         {ctx.companyStage === 'sandbox' && (
           <div className="o-banner info" style={{ borderRadius: 0 }}>
             Sandbox company: emails only go to verified test addresses.
           </div>
         )}
         <SubscriptionGate role={ctx.role}>{children}</SubscriptionGate>
+        <HelpChatMount />
       </div>
     </div>
   );

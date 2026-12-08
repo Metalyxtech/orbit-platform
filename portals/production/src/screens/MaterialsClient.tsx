@@ -21,12 +21,14 @@ import { itemKey } from '@orbit/core/stock-import';
 import type { MrDetail, MrRow } from '../server';
 import { mrHref } from './ui';
 import { useRun } from './useRun';
+import { needsCheck, StockPick } from './StockPick';
+import { sameStock, stockChoices } from '../stock-match';
 
 // Production store and material requests: the client parts (forms and buttons).
 
 export const MrChip = ({ status, plain = false }: { status: MrRow['status']; plain?: boolean }) => <Chip tone={MR_STATUS[status].tone}>{mrLabel(status, plain)}</Chip>;
 
-type Line = { materialId: string | null; item: string; unit: string; qty: string };
+type Line = { materialId: string | null; item: string; unit: string; qty: string; different?: boolean };
 
 /** Work order page: its material requests and "Request material" for the supervisor. */
 export function WoMaterialRequests({
@@ -57,6 +59,9 @@ export function WoMaterialRequests({
   if (!mrs.length && !canRequest) return null;
   const set = (i: number, p: Partial<Line>) => setLines(lines.map((l, j) => (j === i ? { ...l, ...p } : l)));
   const ready = lines.filter((l) => l.item.trim() && Number(l.qty) > 0);
+  // Store stock, one entry per item: hand-added lines are picked from it.
+  const choices = stockChoices(stockItems);
+  const unchecked = lines.some((l) => !l.materialId && needsCheck(choices, l));
   return (
     <div className="o-panel flush">
       <div className="o-panel-head" style={{ padding: '12px 16px 0' }}>
@@ -106,35 +111,24 @@ export function WoMaterialRequests({
           <span className="muted" style={{ fontSize: 12 }}>
             The production store keeper issues what is in the production store and asks Purchase for the rest.
           </span>
-          <datalist id="mr-stock-items">
-            {[...new Map(stockItems.map((x) => [x.name.toLowerCase(), x])).values()].map((x) => (
-              <option key={x.name} value={x.name} />
-            ))}
-          </datalist>
           {lines.map((l, i) => (
             <div key={i} className="o-stack" style={{ gap: 4 }}>
-              <div className="o-row" style={{ gap: 6, alignItems: 'flex-end' }}>
-                <label className="o-field" style={{ flex: 3 }}>
+              <div className="o-row" style={{ gap: 6, alignItems: 'flex-start' }}>
+                <div className="o-field" style={{ flex: 3 }}>
                   Item
-                  <input
-                    className="o-input"
-                    list="mr-stock-items"
-                    value={l.item}
-                    disabled={!!l.materialId}
-                    onChange={(e) => {
-                      // Picking a stock item also takes its unit, so the store can issue it.
-                      const hit = stockItems.find((x) => x.name.toLowerCase() === e.target.value.trim().toLowerCase());
-                      set(i, { item: e.target.value, ...(hit ? { unit: hit.unit } : {}) });
-                    }}
-                  />
-                </label>
+                  {l.materialId ? (
+                    <input className="o-input" value={l.item} disabled />
+                  ) : (
+                    <StockPick line={l} choices={choices} label={`Item ${i + 1}`} onChange={(p) => set(i, { item: p.item, unit: p.unit, different: p.different })} />
+                  )}
+                </div>
                 <label className="o-field" style={{ flex: 1 }}>
                   Qty
                   <input className="o-input num" type="number" min={0} step="any" value={l.qty} onChange={(e) => set(i, { qty: e.target.value })} />
                 </label>
                 <label className="o-field" style={{ flex: 1 }}>
                   Unit
-                  <input className="o-input" value={l.unit} disabled={!!l.materialId} onChange={(e) => set(i, { unit: e.target.value })} />
+                  <input className="o-input" value={l.unit} disabled={!!l.materialId || !!sameStock(choices, l.item)} onChange={(e) => set(i, { unit: e.target.value })} />
                 </label>
                 <Button size="small" aria-label="Remove line" onClick={() => setLines(lines.filter((_, j) => j !== i))}>
                   ×
@@ -156,7 +150,7 @@ export function WoMaterialRequests({
             <Button onClick={() => setOpen(false)}>Cancel</Button>
             <Button
               variant="primary"
-              disabled={busy || !ready.length}
+              disabled={busy || !ready.length || unchecked}
               onClick={async () => {
                 const res = await run(
                   () => createMrAction({ workOrderId, note, lines: ready.map((l) => ({ materialId: l.materialId, item: l.item, unit: l.unit, qty: Number(l.qty) })) }),

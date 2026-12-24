@@ -6,6 +6,7 @@ import { DEFAULT_PLAN, isBoss, normalizePhone } from '../config';
 import { myRole, requireRole, sellers, settings, team, today, zoned } from './shared';
 import { visitsDone } from './tasks';
 import { page as portalsPage } from './portals';
+import { creditUse } from './credits';
 import { templates, verifyToken } from './whatsapp';
 
 const pct = z.coerce.number().min(0).max(30);
@@ -72,7 +73,7 @@ export async function connectPage(tx: Tx, ctx: SessionContext) {
   requireRole(await myRole(tx, ctx), 'admin');
   const cfg = await settings(tx, ctx.companyId);
   const seen = await tx.select({ source: crmLeads.source, n: sql<number>`count(*)::int`, last: sql<string>`max(${crmLeads.createdAt})` }).from(crmLeads).where(and(eq(crmLeads.companyId, ctx.companyId), eq(crmLeads.isSample, false))).groupBy(crmLeads.source);
-  return { companyId: ctx.companyId, company: ctx.companyName, portals: await portalsPage(tx, ctx), leadSecret: cfg.leadSecret, verifyToken: verifyToken(cfg.leadSecret), waConnected: !!cfg.waPhoneId, waPhoneId: cfg.waPhoneId, seen, templates: await templates(tx, ctx) };
+  return { companyId: ctx.companyId, company: ctx.companyName, portals: await portalsPage(tx, ctx), leadSecret: cfg.leadSecret, verifyToken: verifyToken(cfg.leadSecret), waConnected: !!cfg.waPhoneId, waPhoneId: cfg.waPhoneId, credits: await creditUse(tx, ctx.companyId), seen, templates: await templates(tx, ctx) };
 }
 export type ConnectPage = Awaited<ReturnType<typeof connectPage>>;
 

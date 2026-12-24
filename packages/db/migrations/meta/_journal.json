@@ -379,6 +379,13 @@
       "when": 1798182500000,
       "tag": "0053_crm_plans",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1798182600000,
+      "tag": "0054_crm_whatsapp",
+      "breakpoints": true
     }
   ]
 }

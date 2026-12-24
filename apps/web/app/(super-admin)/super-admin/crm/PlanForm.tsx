@@ -62,7 +62,7 @@ export function PlanForm({ companyId, p }: { companyId: string; p: CrmPlanForAdm
         <p className="sa-price">
           <strong>{money(q.monthly)}</strong> a month or <strong>{money(q.yearly)}</strong> a year + GST
           <br />
-          {quoteName(q)}. Includes {q.people} people and {sitesText(q.sites)}. The client can change this plan themselves.
+          {quoteName(q)}. Includes {q.people} people, {sitesText(q.sites)} and {q.credits.toLocaleString('en-IN')} WhatsApp messages a month. The client can change this plan themselves.
         </p>
       ) : (
         <>

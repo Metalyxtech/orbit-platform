@@ -1,5 +1,5 @@
 import { PRODUCT } from '../config';
-import { DEFAULT_PICK, EXTRA_PERSON, EXTRA_SITE, PACKAGES } from '../packages';
+import { DEFAULT_PICK, EXTRA_PERSON, EXTRA_SITE, MARKETING_CREDITS, PACKAGES } from '../packages';
 import { PlanPicker } from './PlanPicker';
 
 const inr = (n: number) => `₹${n.toLocaleString('en-IN')}`;
@@ -39,10 +39,11 @@ export function Landing({ trialDays, legal }: { trialDays: number; legal: React.
 
       <section className="crm-sec" id="packages"><div className="wrap"><h2>Pay for the size of your team</h2><p>Say how many people will use it and where you advertise. We work out the cheapest plan. The first {trialDays} days are free.</p>
         <PlanPicker mode="link" start={DEFAULT_PICK} />
-        <div className="crm-prices"><table><caption>All prices, GST extra</caption><thead><tr><th scope="col">Plan</th><th scope="col">People</th><th scope="col">Property sites</th><th scope="col">Monthly</th><th scope="col">Yearly</th></tr></thead>
-          <tbody>{PACKAGES.map((p) => <tr key={p.id}><th scope="row">{p.name}</th><td>{p.users}</td><td>{p.sites ?? 'All'}</td><td>{inr(p.monthly)}</td><td>{inr(p.yearly)}</td></tr>)}
-            <tr><th scope="row">Each extra person</th><td>1</td><td /><td>{inr(EXTRA_PERSON.monthly)}</td><td>{inr(EXTRA_PERSON.yearly)}</td></tr><tr><th scope="row">Each extra site</th><td /><td>1</td><td>{inr(EXTRA_SITE.monthly)}</td><td>{inr(EXTRA_SITE.yearly)}</td></tr></tbody></table></div>
-        <p>Connecting property sites is included. You pay the sites themselves for your adverts, and Meta for WhatsApp messages sent through the API.</p></div></section>
+        <div className="crm-prices"><table><caption>All prices, GST extra</caption><thead><tr><th scope="col">Plan</th><th scope="col">People</th><th scope="col">Property sites</th><th scope="col">WhatsApp a month</th><th scope="col">Monthly</th><th scope="col">Yearly</th></tr></thead>
+          <tbody>{PACKAGES.map((p) => <tr key={p.id}><th scope="row">{p.name}</th><td>{p.users}</td><td>{p.sites ?? 'All'}</td><td>{p.credits.toLocaleString('en-IN')}</td><td>{inr(p.monthly)}</td><td>{inr(p.yearly)}</td></tr>)}
+            <tr><th scope="row">Each extra person</th><td>1</td><td /><td>{EXTRA_PERSON.credits}</td><td>{inr(EXTRA_PERSON.monthly)}</td><td>{inr(EXTRA_PERSON.yearly)}</td></tr><tr><th scope="row">Each extra site</th><td /><td>1</td><td /><td>{inr(EXTRA_SITE.monthly)}</td><td>{inr(EXTRA_SITE.yearly)}</td></tr></tbody></table></div>
+        <p>Connecting property sites is included. You pay the sites themselves for your adverts.</p>
+        <p>The free WhatsApp messages go out from a business number we set up with you, to Indian numbers. A reply or an update counts as 1, a marketing message as {MARKETING_CREDITS}. Unused messages do not move to the next month. Opening a chat in your own WhatsApp is always free and has no limit.</p></div></section>
 
       <footer className="crm-foot"><div className="wrap"><span>{PRODUCT} by SteelConnect360. <a href="/start">Manufacturing or production company?</a></span><span>{legal}</span></div></footer>
     </div>

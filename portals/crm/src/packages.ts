@@ -4,16 +4,22 @@
 
 export type PackageId = 'starter' | 'professional' | 'enterprise';
 export type PayCycle = 'monthly' | 'yearly';
-/** sites: property sites included; null = all of them. */
-export interface CrmPackage { id: PackageId; name: string; users: number; sites: number | null; monthly: number; yearly: number }
+/** sites: property sites included; null = all of them. credits: WhatsApp messages included each month. */
+export interface CrmPackage { id: PackageId; name: string; users: number; sites: number | null; monthly: number; yearly: number; credits: number }
 
 export const PACKAGES: CrmPackage[] = [
-  { id: 'starter', name: 'Starter', users: 3, sites: 1, monthly: 1849, yearly: 18499 },
-  { id: 'professional', name: 'Professional', users: 8, sites: 3, monthly: 3699, yearly: 36999 },
-  { id: 'enterprise', name: 'Enterprise', users: 20, sites: null, monthly: 6849, yearly: 68499 },
+  { id: 'starter', name: 'Starter', users: 3, sites: 1, monthly: 1849, yearly: 18499, credits: 500 },
+  { id: 'professional', name: 'Professional', users: 8, sites: 3, monthly: 3699, yearly: 36999, credits: 1500 },
+  { id: 'enterprise', name: 'Enterprise', users: 20, sites: null, monthly: 6849, yearly: 68499, credits: 5000 },
 ];
-export const EXTRA_PERSON = { monthly: 370, yearly: 3700 };
+export const EXTRA_PERSON = { monthly: 370, yearly: 3700, credits: 100 };
 export const EXTRA_SITE = { monthly: 300, yearly: 3000 };
+/**
+ * One credit is one reply or one update; Meta charges about 7.5 times as much for a marketing message
+ * (₹0.86 against ₹0.115 plus GST in late 2026), so that takes 8. Used up in full, the credits cost
+ * SteelConnect360 about ₹70, ₹205 and ₹680 a month. Check Meta's rate card before raising them.
+ */
+export const MARKETING_CREDITS = 8;
 export const MAX_PEOPLE = 500;
 export const MAX_SITES = 20;
 
@@ -29,7 +35,7 @@ export const PROPERTY_SITES: { id: string; name: string; collect?: boolean }[] =
 ];
 
 export interface PlanSize { people: number; sites: number | null }
-export interface Quote extends PlanSize { pkg: CrmPackage; extraPeople: number; extraSites: number; monthly: number; yearly: number }
+export interface Quote extends PlanSize { pkg: CrmPackage; extraPeople: number; extraSites: number; credits: number; monthly: number; yearly: number }
 const whole = (n: number, min: number, max: number) => Math.min(max, Math.max(min, Math.floor(Number(n) || 0)));
 
 /**
@@ -43,7 +49,7 @@ export function quote(people: number, sites: number | null): Quote {
     const extraPeople = Math.max(0, p - pkg.users);
     const extraSites = pkg.sites === null ? 0 : Math.max(0, s! - pkg.sites);
     const price = (c: PayCycle) => pkg[c] + extraPeople * EXTRA_PERSON[c] + extraSites * EXTRA_SITE[c];
-    return { pkg, extraPeople, extraSites, monthly: price('monthly'), yearly: price('yearly'), people: pkg.users + extraPeople, sites: pkg.sites === null ? null : pkg.sites + extraSites };
+    return { pkg, extraPeople, extraSites, credits: pkg.credits + extraPeople * EXTRA_PERSON.credits, monthly: price('monthly'), yearly: price('yearly'), people: pkg.users + extraPeople, sites: pkg.sites === null ? null : pkg.sites + extraSites };
   });
   // Same price: the bigger package, which includes more.
   return all.reduce((best, x) => (x.yearly <= best.yearly ? x : best));

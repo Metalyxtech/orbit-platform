@@ -12,6 +12,11 @@ describe('the best plan for a team', () => {
     expect(quote(17, 3)).toMatchObject({ people: 20, sites: null, yearly: 68499 });
     expect(quote(25, 0)).toMatchObject({ people: 25, sites: null, yearly: 68499 + 5 * 3700 });
   });
+  it('includes WhatsApp messages that cost far less than the plan', () => {
+    expect([quote(3, 1), quote(8, 3), quote(20, null), quote(25, null)].map((q) => q.credits)).toEqual([500, 1500, 5000, 5500]);
+    // ₹0.115 a credit plus 18% GST, all of them used.
+    for (let p = 1; p <= 500; p++) expect(quote(p, 0).credits * 0.115 * 1.18).toBeLessThan((quote(p, 0).yearly / 12) * 0.12);
+  });
   it('never charges less for more, never gives less than asked, and keeps its price when asked again', () => {
     for (let people = 1; people <= 60; people++)
       for (let sites = 0; sites <= 12; sites++) {

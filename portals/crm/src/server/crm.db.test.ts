@@ -5,7 +5,7 @@ import { getDb, runAsSystem } from '@orbit/core/next';
 import { companies, companyPortals, crmPlans, customPlans, memberships, users, withTenant, type Tx } from '@orbit/db';
 import { captureLead, submitEnquiry, verifyWebhook, whatsappEvent } from './capture';
 import { quote } from '../packages';
-import { admin, bookings, leads, portals, queue, units, whatsapp } from './index';
+import { admin, bookings, credits, leads, platform, portals, queue, units, whatsapp } from './index';
 import { settings } from './shared';
 
 // Runs against a real, migrated Postgres (local only): CRM_TEST_DB=1 with the app's database settings.
@@ -90,6 +90,59 @@ describe.skipIf(!process.env.CRM_TEST_DB)('CRM on a real database', () => {
     for (let i = 0; i < 2; i++) expect((await whatsappEvent(companyId, raw, sign(secret))).status).toBe(200);
     const box = await as('boss', async (tx, ctx) => { const i = await whatsapp.inbox(tx, ctx); return whatsapp.inbox(tx, ctx, i.chats[0].id); });
     expect(box.messages.map((m) => m.body)).toEqual(['Is 2BHK available?']);
+  });
+
+  it('counts the free WhatsApp messages by what Meta bills, and stops at the plan', async () => {
+    const boss = <T,>(fn: (tx: Tx, ctx: SessionContext) => Promise<T>) => as('boss', fn);
+    const system = platform.platformCtx({ id: companyId, name: 'x', timezone: 'Asia/Kolkata' });
+    const use = async () => (await boss((tx) => credits.creditUse(tx, companyId)))!;
+    const mk = async (phone: string) => (await boss((tx, ctx) => leads.create(tx, ctx, { name: 'Wa Buyer', phone, source: 'Phone', ownerId: '', projectId: '', requirement: '', budget: '', email: '' }))).id;
+    const leadId = await mk('9847111222');
+    const { id: templateId } = await boss(async (tx, ctx) => { const t = (await whatsapp.templates(tx, ctx))[0]; await whatsapp.saveTemplate(tx, ctx, { id: t.id, name: t.name, body: t.body, metaName: 'first_reply' }); return t; });
+    const send = (id = leadId) => boss((tx, ctx) => whatsapp.prepare(tx, ctx, { leadId: id, templateId }));
+
+    // The client's own Meta account: Meta bills the client, nothing is counted.
+    await send();
+    expect(await use()).toMatchObject({ hosted: false, used: 0 });
+
+    const phoneId = `${Date.now()}`;
+    const keys = { phoneId, token: 'EAA'.padEnd(40, 'x'), appSecret: 'a'.repeat(32) };
+    await boss((tx) => whatsapp.connect(tx, system, keys));
+    await expect(boss((tx, ctx) => whatsapp.connect(tx, ctx, keys))).rejects.toThrow('SteelConnect360 runs this number');
+    await expect(boss((tx, ctx) => whatsapp.disconnect(tx, ctx))).rejects.toThrow('SteelConnect360 runs this number');
+    await boss((tx) => credits.setCredits(tx, companyId, 10));
+
+    const status = (id: string, status: string, pricing?: { billable: boolean; category: string }) => boss((tx, ctx) => whatsapp.receive(tx, ctx, { entry: [{ changes: [{ value: { metadata: { phone_number_id: phoneId }, statuses: [{ id, status, pricing }] } }] }] }));
+    const a = await send();
+    expect((await use()).used).toBe(8); // unknown template: set aside as marketing
+    await expect(send()).rejects.toThrow('Not enough WhatsApp messages left');
+    await boss((tx, ctx) => whatsapp.finish(tx, ctx, a.id, { waId: `wamid.a${tag}` }));
+    await status(`wamid.a${tag}`, 'delivered', { billable: true, category: 'utility' });
+    expect(await use()).toMatchObject({ used: 1, left: 9 });
+
+    // Now known as an update: 1 each. One Meta refuses, and one it cannot deliver, cost nothing.
+    const b = await send();
+    expect((await use()).used).toBe(2);
+    await boss((tx, ctx) => whatsapp.finish(tx, ctx, b.id, { error: 'refused' }));
+    expect((await use()).used).toBe(1);
+    const c = await send();
+    await boss((tx, ctx) => whatsapp.finish(tx, ctx, c.id, { waId: `wamid.c${tag}` }));
+    await status(`wamid.c${tag}`, 'failed');
+    expect((await use()).used).toBe(1);
+    // Meta moved the template to marketing.
+    const d = await send();
+    await boss((tx, ctx) => whatsapp.finish(tx, ctx, d.id, { waId: `wamid.d${tag}` }));
+    await status(`wamid.d${tag}`, 'sent', { billable: true, category: 'marketing' });
+    expect((await use()).used).toBe(9);
+    await expect(send(await mk('+971501234567'))).rejects.toThrow('Indian numbers');
+
+    // Two people sending the last message at once: one goes.
+    await boss((tx) => credits.setCredits(tx, companyId, 17));
+    expect((await Promise.allSettled([send(), send()])).filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect((await use()).left).toBe(0);
+    await boss((tx) => credits.setCredits(tx, companyId, null));
+    await boss((tx) => whatsapp.disconnect(tx, system));
+    expect((await use()).hosted).toBe(false);
   });
 
   it('connects a property site: test, first lead, project match, plan limit, and its own key', async () => {

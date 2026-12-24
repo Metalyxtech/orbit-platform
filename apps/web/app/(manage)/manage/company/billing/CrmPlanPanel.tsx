@@ -27,6 +27,7 @@ export function CrmPlanPanel({ crm, busy, periodEnd, trialEndsAt, ending, onPay 
       <h2 style={{ margin: 0 }}>{crm.cycle ? 'Change your plan' : 'Choose your plan'}</h2>
       <p className="muted" style={{ fontSize: 13, margin: '6px 0 14px' }}>
         You use {crm.usedPeople} {crm.usedPeople === 1 ? 'person' : 'people'} and {crm.usedSites} property {crm.usedSites === 1 ? 'site' : 'sites'} today. Your plan includes {crm.people} people and {sitesText(crm.sites)}.
+        {crm.messages && ` It also includes ${crm.messages.limit.toLocaleString('en-IN')} free WhatsApp messages a month${crm.messages.hosted ? `; ${crm.messages.used.toLocaleString('en-IN')} used this month` : ''}.`}
       </p>
       <PlanPicker mode="count" start={{ people: crm.people, sites: [], siteCount: crm.sites ?? Math.max(crm.usedSites, 1) }} minPeople={Math.max(1, crm.usedPeople)} minSites={crm.usedSites} cycle={crm.cycle ?? 'yearly'}>
         {({ people, sites, cycle, quote: q }) => {

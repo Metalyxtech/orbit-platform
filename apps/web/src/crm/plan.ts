@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { ActionContext } from '@orbit/core';
 import { companySubscriptions, crmPortals, type Tx } from '@orbit/db';
 import { DEFAULT_PICK, knownSites, MAX_PEOPLE, MAX_SITES, planChange, planLabel, PROPERTY_SITES, quote, type PayCycle } from '@orbit/portal-crm/packages';
+import { credits } from '@orbit/portal-crm/server';
 import { saveBillingSettings } from '../billing/admin';
 import { razorpayCustomPlan } from '../billing/custom-checkout';
 import { chargeMinor, withGst, type Currency } from '../billing/plans';
@@ -54,6 +55,7 @@ export async function crmBilling(tx: Tx, companyId: string, state: BillingState)
   return {
     selfServe: plan.selfServe && plan.ready && state.currency === 'INR',
     ...plan.current, label: planLabel(q), monthly: q.monthly, yearly: q.yearly, cycle, usedPeople: state.usage.users, usedSites: n,
+    messages: await credits.creditUse(tx, companyId),
     upcoming: plan.upcoming ? { label: planLabel(plan.upcoming), from: plan.upcoming.from } : null,
     credit: live ? unusedValue({ paid: plan.paid, rzStatus: state.razorpayStatus, cycle, price: cycle ? q[cycle] : null, periodEnd: state.currentPeriodEnd }) : 0,
   };

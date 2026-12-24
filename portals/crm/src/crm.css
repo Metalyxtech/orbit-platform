@@ -239,6 +239,7 @@
 .crm-journey ol { list-style: none; margin: 34px 0 0; padding: 0; display: grid; }
 .crm-journey li { display: grid; grid-template-columns: 200px minmax(0, 1fr) 200px; gap: 28px; padding: 22px 0; border-top: 1px solid #cbd8d4; }
 .crm-journey li strong { font-size: 19px; } .crm-journey li p { margin: 0; max-width: 58ch; } .crm-journey li span { color: #55655f; font-size: 14.5px; }
+.crm-picker .answer .each { margin: 2px 0 0; font-size: 14px; }
 .crm-prices { overflow-x: auto; margin: 34px 0 14px; } .crm-prices table { border-collapse: collapse; width: 100%; min-width: 560px; font-size: 15px; }
 .crm-prices caption { text-align: left; font-weight: 600; padding-bottom: 8px; } .crm-prices th, .crm-prices td { text-align: left; padding: 11px 12px 11px 0; border-top: 1px solid #cbd8d4; font-weight: 400; } .crm-prices tbody th { font-weight: 600; } .crm-prices thead th { color: #55655f; font-size: 13.5px; }
 .crm-foot { border-top: 1px solid #d5dfdc; padding: 28px 0; font-size: 14px; color: #55655f; } .crm-foot .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
@@ -284,10 +285,11 @@
 .o-types a.crm-type > span:first-child { background: #0f5c50; }
 .o-types strong { display: block; font-size: 16px; } .o-types small { color: var(--ink-2); font-size: 13px; }
 @media (max-width: 860px) {
-  .crm-prices table { min-width: 0; font-size: 13.5px; } .crm-prices th, .crm-prices td { padding-right: 8px; } .crm-prices thead th { font-size: 12.5px; vertical-align: bottom; }
+  .crm-prices table { min-width: 0; font-size: 12.5px; } .crm-prices th, .crm-prices td { padding-right: 5px; } .crm-prices thead th { font-size: 11px; vertical-align: bottom; }
   .crm-picker { grid-template-columns: minmax(0, 1fr); } .crm-picker .ask, .crm-picker .answer { padding: 18px; } .crm-picker .answer { border-radius: 0 0 8px 8px; }
   .crm-hero .wrap, .crm-ways, .crm-login { grid-template-columns: minmax(0, 1fr); }
   .crm-hero .wrap { padding-top: 48px; gap: 0; } .crm-hero .copy { padding-bottom: 40px; }
   .crm-journey li { grid-template-columns: minmax(0, 1fr); gap: 6px; } .crm-sec { padding: 52px 0; } .crm-site h2 { font-size: 28px; }
   .crm-top nav a:not(.btn) { display: none; } .crm-login > aside { padding: 24px; position: static; height: auto; } .crm-login > aside h2, .crm-login > aside p { display: none; } .crm-login { align-content: start; }
 }
+@media (max-width: 380px) { .crm-prices table { font-size: 11.5px; } .crm-prices thead th { font-size: 10px; } .crm-prices th, .crm-prices td { padding-right: 3px; } }

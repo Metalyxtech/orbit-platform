@@ -2,6 +2,8 @@ import { and, asc, count, eq, gte, max } from 'drizzle-orm';
 import type { SessionContext } from '@orbit/core';
 import { crmLeads, crmPortals, crmProjects, type Tx } from '@orbit/db';
 import { siteStatus } from '../config';
+import { creditUse } from './credits';
+import { verifyToken } from './whatsapp';
 import { notReady, settings, SYSTEM } from './shared';
 
 // What SteelConnect360's Super Admin sees and sets for a CRM client. Never a buyer's details, and never
@@ -47,3 +49,16 @@ export async function platformSettings(tx: Tx, companyId: string) {
   }
 }
 export type PlatformSettings = NonNullable<Awaited<ReturnType<typeof platformSettings>>>;
+
+/** The client's WhatsApp number and its messages this month; null before the CRM's migrations. Never its keys. */
+export async function platformWhatsApp(tx: Tx, companyId: string) {
+  try {
+    const s = await tx.transaction((sp) => settings(sp as unknown as Tx, companyId));
+    const use = await creditUse(tx, companyId);
+    return use && { ...use, connected: !!s.waPhoneId, phoneId: s.waPhoneId, verifyToken: verifyToken(s.leadSecret) };
+  } catch (err) {
+    if (notReady(err)) return null;
+    throw err;
+  }
+}
+export type PlatformWhatsApp = NonNullable<Awaited<ReturnType<typeof platformWhatsApp>>>;

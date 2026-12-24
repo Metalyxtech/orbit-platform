@@ -53,8 +53,9 @@ export function PlanPicker({ mode, start, minPeople = 1, minSites = 0, cycle: fi
         <div aria-live="polite">
           <p className="best">Best plan for you: <strong>{quoteName(q)}</strong></p>
           <p className="price">{rupees(q[cycle])} <small>a {cycle === 'yearly' ? 'year' : 'month'} + GST</small></p>
+          <p className="each">{rupees(Math.round(q[cycle] / (cycle === 'yearly' ? 12 : 1) / q.people))} per person a month</p>
           <p className="save">{cycle === 'yearly' ? `${rupees(saved)} less than paying monthly` : `Pay yearly and save ${rupees(saved)}`}</p>
-          <ul><li>{q.people} people</li><li>{sitesText(q.sites)[0].toUpperCase() + sitesText(q.sites).slice(1)}, connection included</li><li>Every CRM feature, unlimited leads and projects</li></ul>
+          <ul><li>{q.people} people</li><li>{sitesText(q.sites)[0].toUpperCase() + sitesText(q.sites).slice(1)}, connection included</li><li>{q.credits.toLocaleString('en-IN')} WhatsApp messages a month, free</li><li>Every CRM feature, unlimited leads and projects</li></ul>
         </div>
         {mode === 'link' && <a className="btn main" href={`/crm/start?mode=new&plan=${encodePick({ people, sites: ticked })}`}>Start free with this plan</a>}
         {children?.({ people: q.people, sites, cycle, quote: q })}

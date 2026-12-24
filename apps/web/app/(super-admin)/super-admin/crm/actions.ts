@@ -7,7 +7,7 @@ import { audit, companyIndustry } from '@orbit/core';
 import { getDb } from '@orbit/core/next';
 import { companies, withTenant, type Tx } from '@orbit/db';
 import { planLabel } from '@orbit/portal-crm/packages';
-import { admin, platform, portals } from '@orbit/portal-crm/server';
+import { admin, credits, platform, portals, whatsapp } from '@orbit/portal-crm/server';
 import { money } from '@/billing/plans';
 import { setCrmPlan } from '@/crm/admin';
 import { requireSuperAdmin } from '../guard';
@@ -60,6 +60,26 @@ export async function loadCrmSampleAction(companyId: string) {
   return change(companyId, 'crm.sample', async (tx, c) => {
     await admin.loadSample(tx, platform.platformCtx(c));
     return 'Sample data added';
+  });
+}
+
+export async function connectCrmWhatsAppAction(companyId: string, v: Parameters<typeof whatsapp.connect>[2]) {
+  return change(companyId, 'crm.whatsapp', async (tx, c) => {
+    await whatsapp.connect(tx, platform.platformCtx(c), v);
+    return 'WhatsApp number connected, paid by SteelConnect360';
+  });
+}
+export async function disconnectCrmWhatsAppAction(companyId: string) {
+  return change(companyId, 'crm.whatsapp', async (tx, c) => {
+    await whatsapp.disconnect(tx, platform.platformCtx(c));
+    return 'WhatsApp number disconnected';
+  });
+}
+export async function saveCrmCreditsAction(companyId: string, amount: number | null) {
+  return change(companyId, 'crm.credits', async (tx) => {
+    const n = z.number('Enter a whole number').int('Enter a whole number').min(0).max(1_000_000).nullable().parse(amount);
+    await credits.setCredits(tx, companyId, n);
+    return n === null ? 'WhatsApp messages a month: as in the plan' : `WhatsApp messages a month: ${n}`;
   });
 }
 

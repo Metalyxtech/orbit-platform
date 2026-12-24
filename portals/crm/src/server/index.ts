@@ -4,6 +4,7 @@ export * as bookings from './bookings';
 export * as tasks from './tasks';
 export * as attendance from './attendance';
 export * as whatsapp from './whatsapp';
+export * as credits from './credits';
 export * as admin from './admin';
 export * as portals from './portals';
 export * as platform from './platform';

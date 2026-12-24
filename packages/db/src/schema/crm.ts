@@ -299,3 +299,21 @@ export const crmPortals = pgTable('crm_portals', {
   problemAt: tz('problem_at'),
   createdAt: tz('created_at').notNull().defaultNow(),
 });
+
+/** WhatsApp credits: whether SteelConnect360 pays Meta for this company's number, and an agreed amount. */
+export const crmWhatsapp = pgTable('crm_whatsapp', {
+  companyId: uuid('company_id').primaryKey().references(() => companies.id),
+  hosted: boolean('hosted').notNull().default(false),
+  /** Credits a month; null = what the plan includes. */
+  credits: integer('credits'),
+  updatedAt: tz('updated_at').notNull().defaultNow(),
+});
+export const crmCredits = pgTable('crm_credits', {
+  messageId: uuid('message_id').primaryKey(),
+  companyId: companyId(),
+  credits: integer('credits').notNull(),
+  template: text('template'),
+  /** What Meta billed it as; null until Meta says. */
+  category: text('category'),
+  at: tz('at').notNull().defaultNow(),
+});

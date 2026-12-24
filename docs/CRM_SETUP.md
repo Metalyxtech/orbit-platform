@@ -119,7 +119,28 @@ the web address, one or up to 100 at a time.
 **Lead extraction** (the CRM collects leads from 99acres or Housing.com by itself) is shown as "Coming
 soon". It needs their API documents and access, which each site gives only to its customers.
 
-### WhatsApp Business (optional)
+### WhatsApp messages included in the plan
+| Plan | Messages a month | Most it can cost you, with GST |
+|---|---|---|
+| Starter | 500 | about ₹70 |
+| Professional | 1,500 | about ₹205 |
+| Enterprise | 5,000 | about ₹680 |
+| Each extra person | 100 | about ₹14 |
+
+A reply or an update counts as 1, a marketing message as 8, because Meta charges about ₹0.115 and ₹0.86 for
+them. Check Meta's current rate card before you promise more. The CRM reads from Meta how each message was
+billed, and stops at the limit. Buyers with a number outside India are written to with Open in WhatsApp.
+
+To switch it on for a client:
+1. In SteelConnect360's own Meta Business account (with your payment method), follow the steps below with the
+   client's number. Make one app for each client, because each app has one callback address.
+2. In Super Admin, CRM, open the client, WhatsApp, **Connect a number for them**. The callback address and verify
+   token are there too. You can also agree another amount of messages there.
+
+Meta limits how many numbers a new business account may hold, and checks each display name. Before you do this for
+many clients, ask Meta about becoming a Tech Provider or Solution Partner.
+
+### WhatsApp Business with the client's own Meta account (Meta bills the client)
 1. Get a phone number that is not used in any WhatsApp app.
 2. At developers.facebook.com create an app with WhatsApp, linked to your Meta Business account.
 3. Add the number and copy its **Phone number ID**.

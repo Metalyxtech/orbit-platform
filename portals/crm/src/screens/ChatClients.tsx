@@ -22,6 +22,7 @@ export function ChatView({ d, tz }: { d: Inbox; tz: string }) {
   // New messages show without reloading the page.
   useEffect(() => { if (!d.connected) return; const t = setInterval(() => { if (!document.hidden) refresh(); }, 15000); return () => clearInterval(t); }, [d.connected, refresh]);
   if (!d.chats.length && !lead) return <div className="o-panel"><EmptyState title="No messages yet"><p>{d.connected ? 'Messages buyers send to your WhatsApp number appear here.' : 'You can already write to any buyer: open a lead and choose Open in WhatsApp.'}</p></EmptyState></div>;
+  const left = d.connected && d.credits?.hosted ? d.credits : null;
   return (
     <div className="crm-chat o-panel flush">
       <nav aria-label="Conversations">{d.chats.map((c) => <Link key={c.id} href={`/estatedesk/whatsapp?lead=${c.id}`} aria-current={c.id === lead?.id ? 'page' : undefined}><strong>{c.name}{c.unread > 0 && <i>{c.unread}</i>}</strong><span>{c.last}</span></Link>)}</nav>
@@ -36,6 +37,7 @@ export function ChatView({ d, tz }: { d: Inbox; tz: string }) {
               {d.connected && <Button variant="primary" disabled={busy || !(tpl || (d.freeText && text.trim()))} onClick={async () => { if (await run(() => sendMessageAction({ leadId: lead.id, text, templateId: tpl || null }), 'Sent')) (setText(''), setTpl('')); }}>Send</Button>}
               <Button className="crm-wa" disabled={busy} onClick={async () => { const go = openLater(); go((await run(() => openChatAction({ leadId: lead.id, templateId: tpl || null })))?.url); }}>Open in WhatsApp</Button>
             </div>
+            {left && <p className={left.left < left.limit / 10 ? 'crm-warn' : 'faint'}>{left.left.toLocaleString('en-IN')} of {left.limit.toLocaleString('en-IN')} free messages left this month. Open in WhatsApp does not use them.</p>}
             {d.connected && !d.freeText && <p className="faint">This buyer has not written in the last 24 hours, so WhatsApp only accepts an approved template here.</p>}
           </footer>
         </section>

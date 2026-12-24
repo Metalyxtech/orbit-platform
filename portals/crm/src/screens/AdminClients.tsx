@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { Button, Chip, ConfirmDialog, Field, Toggle } from '@orbit/ui';
+import { MARKETING_CREDITS } from '../packages';
 import { addRuleAction, addSiteAction, connectWhatsAppAction, disconnectWhatsAppAction, generateUnitsAction, loadSampleAction, removeRuleAction, removeSampleAction, removeSiteAction, rotateSecretAction, saveProjectAction, saveSettingsAction, saveTemplateAction } from '../actions';
 import { DEFAULT_PLAN, inr, planTotal, SOURCES, UNIT_TYPES } from '../config';
 import type { ConnectPage } from '../server/admin';
@@ -134,7 +135,9 @@ export function ConnectAdmin({ d, origin, serverReady }: { d: ConnectPage; origi
         </section>); })}
 
       <section className="o-panel crm-guide"><button type="button" aria-expanded={open === 'wa'} onClick={() => setOpen(open === 'wa' ? null : 'wa')}><span><strong>WhatsApp Business number</strong><small>Send and receive inside the CRM. “Open in WhatsApp” already works without this.</small></span>{d.waConnected ? <Chip tone="ok">Connected</Chip> : <Chip>Not connected</Chip>}</button>
-        {open === 'wa' && (<>
+        {open === 'wa' && d.credits?.hosted && <><p>SteelConnect360 runs this number for you and pays Meta for the messages in your plan.</p><p><strong>{d.credits.left.toLocaleString('en-IN')}</strong> of {d.credits.limit.toLocaleString('en-IN')} free messages left this month. A reply or an update counts as 1, a marketing message as {MARKETING_CREDITS}.</p></>}
+        {open === 'wa' && !d.credits?.hosted && (<>
+          {!d.waConnected && d.credits && <div className="o-banner info">Your plan includes {d.credits.limit.toLocaleString('en-IN')} free messages a month. Ask in the help chat and SteelConnect360 sets up the number with you. The steps below are for using your own Meta account, which Meta bills to you.</div>}
           {!serverReady && <div className="o-banner">SteelConnect360 has to switch on WhatsApp connections for this server first (accountingTokenKey).</div>}
           <ol>
             <li>Get a phone number that is not used in any WhatsApp app.</li>

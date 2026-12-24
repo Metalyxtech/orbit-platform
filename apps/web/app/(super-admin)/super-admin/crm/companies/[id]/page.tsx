@@ -15,6 +15,7 @@ import { GoTo } from '../../../GoTo';
 import { crmCompanyIds, doneSteps, loadCrmClient } from '../../data';
 import { OptionsForm } from '../../OptionsForm';
 import { PlanForm } from '../../PlanForm';
+import { WhatsAppPanel } from '../../WhatsAppPanel';
 import { AddSite, SampleButton } from '../../SitesPanel';
 
 type Search = { added?: string; adminAdded?: string; adminError?: string; freeError?: string; supportError?: string };
@@ -31,6 +32,7 @@ export default async function CrmCompany({ params, searchParams }: { params: Pro
   const sp = await searchParams;
   const r = await loadCrmClient(c, me.userId);
   const options = await withTenant(db, { companyId: c.id, userId: me.userId }, (tx) => platform.platformSettings(tx, c.id));
+  const wa = await withTenant(db, { companyId: c.id, userId: me.userId }, (tx) => platform.platformWhatsApp(tx, c.id));
   const people = await loadPeople(c.id, me.userId);
   const portals = (await loadPortals(c.id, me.userId)).filter((p) => p.id === 'estatedesk' || p.state !== 'none');
   const memberPortals = await loadMemberPortals(c.id, me.userId, people.map((p) => p.id));
@@ -152,6 +154,12 @@ export default async function CrmCompany({ params, searchParams }: { params: Pro
                     <div><Link href={`/super-admin/custom/${c.id}/${x.id}`}><strong>{x.title}</strong></Link><small>{fmtDate(x.createdAt)}</small></div>
                   </div>
                 ))}
+              </section>
+            )}
+            {wa && (
+              <section className="o-panel" id="whatsapp">
+                <div className="o-panel-head"><h2>WhatsApp</h2>{wa.connected && <span className="o-chip ok">Connected</span>}</div>
+                <WhatsAppPanel key={JSON.stringify(wa)} companyId={c.id} w={wa} />
               </section>
             )}
             <BillingPanel companyId={c.id} b={r.billing} error={sp.freeError} crm />

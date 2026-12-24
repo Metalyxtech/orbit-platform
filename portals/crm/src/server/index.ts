@@ -6,6 +6,7 @@ export * as attendance from './attendance';
 export * as whatsapp from './whatsapp';
 export * as admin from './admin';
 export * as portals from './portals';
+export * as platform from './platform';
 export * as dashboard from './dashboard';
 export * as queue from './queue';
 export { approvalFlows } from './queue';

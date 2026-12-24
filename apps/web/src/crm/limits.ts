@@ -40,7 +40,7 @@ export async function crmPlanOf(tx: Tx, companyId: string, deal: Deal, now = Dat
   // A price SteelConnect360 agreed with this company stays as agreed: no self-service on top of it.
   const selfServe = atListPrice(deal, latest);
   return {
-    current: selfServe ? current : { people, sites: null },
+    current: selfServe ? current : { people, sites: row ? current.sites : null },
     selfServe,
     ready: !!rows,
     upcoming: next && !started ? next : null,
@@ -49,15 +49,19 @@ export async function crmPlanOf(tx: Tx, companyId: string, deal: Deal, now = Dat
 }
 export type CrmPlanState = Awaited<ReturnType<typeof crmPlanOf>>;
 
-/** Saves the size and its price. inr: only rupee prices are listed; elsewhere SteelConnect360 sets one. */
-export async function writeCrmPlan(tx: Tx, companyId: string, c: CrmChange, inr = true) {
+/** list: the listed rupee price; none: not agreed yet (outside India); or a price agreed with this company. */
+export type CrmPrice = 'list' | 'none' | { monthly: number | null; yearly: number | null };
+
+/** Saves the size and its price. At a special price the size is exactly what was agreed. */
+export async function writeCrmPlan(tx: Tx, companyId: string, c: CrmChange, price: CrmPrice = 'list') {
   const q: Quote = quote(c.people, c.sites);
-  const size = { people: q.people, sites: q.sites };
+  const size = typeof price === 'object' ? { people: c.people, sites: c.sites } : { people: q.people, sites: q.sites };
+  const [monthlyPrice, yearlyPrice] = price === 'list' ? [q.monthly, q.yearly] : price === 'none' ? [null, null] : [price.monthly, price.yearly];
   const later = c.from ? { next: { ...size, from: c.from } } : null;
   await whenReady(tx, undefined, async (sp) => {
     const change = { ...(later ?? { ...size, next: null }), ...(later ? {} : { paid: c.paid ?? null }), updatedAt: new Date() };
     await sp.insert(crmPlans).values({ companyId, ...size, ...change }).onConflictDoUpdate({ target: crmPlans.companyId, set: change });
   });
-  const deal = { enabled: true, label: planLabel(q), monthlyPrice: inr ? q.monthly : null, yearlyPrice: inr ? q.yearly : null, maxUsers: q.people };
+  const deal = { enabled: true, label: planLabel(size), monthlyPrice, yearlyPrice, maxUsers: size.people };
   await tx.insert(customPlans).values({ companyId, ...deal }).onConflictDoUpdate({ target: customPlans.companyId, set: { ...deal, updatedAt: new Date() } });
 }

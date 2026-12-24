@@ -1,6 +1,5 @@
 import Link from 'next/link';
-import { DEFAULT_PICK } from '@orbit/portal-crm/packages';
-import { PlanPicker } from '@orbit/portal-crm/plan-picker';
+import { GoTo } from '../../GoTo';
 import { TRIAL_DAYS } from '@/billing/plans';
 import { INDUSTRIES, isIndustry } from '@orbit/core';
 import { PORTAL_DETAIL, portalsForIndustry } from '@/industry-portals';
@@ -17,6 +16,7 @@ export default async function NewCompany({ searchParams }: { searchParams: Promi
   const error = sp.error;
   // The company type decides which portals (and later plans) it gets; chosen first.
   const industry = isIndustry(sp.type) ? sp.type : 'manufacturing';
+  if (industry === 'realestate') return <GoTo href="/super-admin/crm/new" />;
   const portals = portalsForIndustry(industry).map((m) => m.manifest);
   return (
     <>
@@ -41,7 +41,7 @@ export default async function NewCompany({ searchParams }: { searchParams: Promi
           </div>
           <nav className="o-seg" aria-label="Company type">
             {INDUSTRIES.map((i) => (
-              <Link key={i.id} href={`?type=${i.id}`} aria-current={industry === i.id ? 'page' : undefined} className={`o-btn small${industry === i.id ? ' primary' : ''}`}>
+              <Link key={i.id} href={i.id === 'realestate' ? '/super-admin/crm/new' : `?type=${i.id}`} aria-current={industry === i.id ? 'page' : undefined} className={`o-btn small${industry === i.id ? ' primary' : ''}`}>
                 {i.name}
               </Link>
             ))}
@@ -153,11 +153,6 @@ export default async function NewCompany({ searchParams }: { searchParams: Promi
                 Free trial (days)
                 <input className="o-input" name="trialDays" type="number" min={0} max={90} defaultValue={TRIAL_DAYS} />
               </label>
-              {industry === 'realestate' ? (
-                <div style={{ gridColumn: '1 / -1' }}>
-                  <PlanPicker mode="form" start={DEFAULT_PICK} />
-                </div>
-              ) : (
                 <label className="o-field">
                   Subscription plans
                   <select className="o-select" name="showPlans" defaultValue="show">
@@ -165,12 +160,9 @@ export default async function NewCompany({ searchParams }: { searchParams: Promi
                     <option value="hide">Hidden: SteelConnect360 arranges the plan</option>
                   </select>
                 </label>
-              )}
             </div>
             <p className="faint" style={{ fontSize: 12, marginBottom: 0 }}>
-              {industry === 'realestate'
-                ? 'The admin pays for the package under Plan and billing. Outside India no price is shown until you set one on the company page.'
-                : 'Indian companies see prices in rupees; companies outside India see the same plans in US dollars (₹90 = $1). You can change this later on the company page.'}
+              Indian companies see prices in rupees; companies outside India see the same plans in US dollars (₹90 = $1). You can change this later on the company page.
             </p>
           </div>
 

@@ -66,7 +66,7 @@ export function readNewCompanyForm(form: FormData): NewCompanyInput {
 }
 
 /** Creates the company, its admin (signs in with that email), its portals and billing settings. Returns the company id. */
-export async function createCompany(db: Db, superUserId: string, raw: NewCompanyInput) {
+export async function createCompany(db: Db, superUserId: string, raw: NewCompanyInput, also?: (tx: Tx, company: { id: string; name: string; timezone: string }) => Promise<void>) {
   const input = newCompanyInput.parse(raw);
   const second = input.admin2Name || input.admin2Email ? adminInput.parse({ name: input.admin2Name ?? '', email: input.admin2Email ?? '', title: input.admin2Title }) : null;
   if (second && second.email === input.adminEmail) throw new Error('The second admin needs a different email from the first');
@@ -81,7 +81,7 @@ export async function createCompany(db: Db, superUserId: string, raw: NewCompany
     .insert(companies)
     .values({ name: input.name, slug, timezone: input.timezone, stage: input.stage, status: 'active', emailDomains: domain ? [domain] : [] })
     .returning({ id: companies.id });
-  await withTenant(db, { companyId: company.id, userId: superUserId }, async (tx) => {
+  const setUp = withTenant(db, { companyId: company.id, userId: superUserId }, async (tx) => {
     await setCompanyIndustry(tx, company.id, input.industry);
     // Same as a company admin adding a person: the account is linked when they first sign in with this email.
     await tx.insert(users).values({ workosUserId: `invited|${input.adminEmail}`, email: input.adminEmail, name: input.adminName }).onConflictDoNothing({ target: users.email });
@@ -106,7 +106,16 @@ export async function createCompany(db: Db, superUserId: string, raw: NewCompany
         admin: m.id,
         ...(m2 ? { admin2: m2 } : {}), currency: COUNTRY_CURRENCY[input.country] },
     });
+    // Last, so the company, its portals and its plan are there.
+    await also?.(tx, { id: company.id, name: input.name, timezone: input.timezone });
   });
+  try {
+    await setUp;
+  } catch (err) {
+    // Nothing of the set-up was kept: take the empty company away too, or its name would stay taken.
+    await db.delete(companies).where(eq(companies.id, company.id));
+    throw err;
+  }
   return company.id;
 }
 

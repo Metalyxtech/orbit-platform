@@ -5,7 +5,7 @@ import { isBoss, type CrmRole } from '../config';
 import { crmManifest } from '../manifest';
 
 export const PORTAL = crmManifest.id;
-const SYSTEM = '00000000-0000-0000-0000-000000000000';
+export const SYSTEM = '00000000-0000-0000-0000-000000000000';
 
 const pgCode = (err: unknown) => (err as { code?: string })?.code ?? (err as { cause?: { code?: string } })?.cause?.code;
 /** Migration 0052 not run yet. */

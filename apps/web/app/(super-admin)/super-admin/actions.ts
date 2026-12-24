@@ -10,6 +10,8 @@ import { getDb } from '@orbit/core/next';
 import { companies, companyPortals, memberships, withTenant } from '@orbit/db';
 import { portalModules } from '@/portals';
 import { confirmed, removeMembership, REMOVE_WORD } from '@/company-admin/remove-member';
+import { startCrmPlan } from '@/crm/plan';
+import { getCustomPlan } from '@/custom/plan';
 import { hasCustomRequest } from '@/custom/requests';
 import { requireSuperAdmin, setPortal } from './guard';
 import { extendFreePeriod, saveBillingSettings } from '@/billing/admin';
@@ -157,7 +159,7 @@ export async function setMemberBlockedAction(companyId: string, membershipId: st
 }
 
 /**
- * Changes the company type (Manufacturing or Production). Portals already switched on stay on;
+ * Changes the company type (Manufacturing, Production or Real estate CRM). Portals already switched on stay on;
  * new portals, forms and subscription plans follow the new type.
  */
 export async function setCompanyIndustryAction(companyId: string, industry: string) {
@@ -170,7 +172,13 @@ export async function setCompanyIndustryAction(companyId: string, industry: stri
     if (before === industry) return;
     await setCompanyIndustry(tx, id, industry);
     // The CRM has its own packages: the manufacturing plans would not open it.
-    if (industry === 'realestate') await saveBillingSettings(tx, id, { ...(await billingSettings(tx, id)), showPlans: false });
+    if (industry === 'realestate') {
+      const cur = await billingSettings(tx, id);
+      // A price already agreed with this company stays; otherwise it starts on the CRM's own plan.
+      if ((await getCustomPlan(tx, id))?.enabled) await saveBillingSettings(tx, id, { ...cur, showPlans: false });
+      else await startCrmPlan(tx, id, { currency: cur.currency, trialDays: cur.trialDays });
+      await setPortal(tx, id, 'estatedesk', true);
+    }
     await audit(tx, { companyId: id, actorId: null, action: 'company.set_industry', entity: 'companies', entityId: id, data: { summary: [`Company type changed from ${industryName(before)} to ${industryName(industry)}`] } });
   });
   revalidatePath('/super-admin', 'layout');

@@ -81,12 +81,12 @@ export default async function Subscriptions() {
                       </td>
                       <td>{cur === 'USD' ? 'US dollars ($)' : 'Rupees (₹)'}</td>
                       <td>
-                        <form action={setPlansShownAction.bind(null, r.company.id, !r.settings.showPlans)} className="o-row" style={{ gap: 6 }}>
+                        {r.state.companyType === 'realestate' ? <span className="o-chip">CRM plan</span> : <form action={setPlansShownAction.bind(null, r.company.id, !r.settings.showPlans)} className="o-row" style={{ gap: 6 }}>
                           <span className={`o-chip ${r.settings.showPlans ? 'ok' : ''}`}>{r.settings.showPlans ? 'Released' : 'Hidden'}</span>
                           <button className="o-btn small" type="submit">
                             {r.settings.showPlans ? 'Hide' : 'Release'}
                           </button>
-                        </form>
+                        </form>}
                       </td>
                       <td>
                         <span className={`o-chip ${st.tone}`}>{st.label}</span>

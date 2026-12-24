@@ -18,6 +18,9 @@ vi.mock('../billing/razorpay', () => ({
   verifyCheckoutSignature: async () => true,
 }));
 import { billingState, confirmCheckout } from '../billing/state';
+import { saveBillingSettings } from '../billing/admin';
+import { portals } from '@orbit/portal-crm/server';
+import { crmCurrencyChanged, crmPlanForAdmin, setCrmPlan } from './admin';
 import { crmBilling, startCrmCheckout, startCrmPlan, unusedValue } from './plan';
 
 const DAY = 864e5;
@@ -146,6 +149,37 @@ describe.skipIf(!process.env.CRM_TEST_DB)('CRM subscriptions on a real database'
     expect((await bill()).crm).toMatchObject({ selfServe: true, people: 8, sites: 3 });
     await subscribed({ people: 6, sites: 2, cycle: 'monthly' }, 30);
     expect((await bill()).crm).toMatchObject({ selfServe: true, people: 6, sites: 2, cycle: 'monthly' });
+  });
+
+  it('lets Super Admin set the size and a special price, and keeps the client to it', async () => {
+    const set = (v: Partial<Parameters<typeof setCrmPlan>[2]>) => run((tx) => setCrmPlan(tx, ctx.companyId, { people: 5, sites: 1, price: 'list', monthly: null, yearly: null, ...v }));
+    expect(await set({ people: 12, sites: 2 })).toMatchObject({ listed: true, people: 12, sites: 3, yearly: 36999 + 4 * 3700 });
+    await expect(set({ price: 'special' })).rejects.toThrow('Enter a monthly price');
+    expect(await set({ people: 30, sites: 4, price: 'special', yearly: 60000, note: 'Friend of the house' })).toMatchObject({ listed: false, people: 30, sites: 4, monthly: null, yearly: 60000, note: 'Friend of the house' });
+    expect((await bill()).state.limits.users).toBe(30);
+    expect((await bill()).crm).toMatchObject({ selfServe: false, people: 30, sites: 4 });
+    expect(await run((tx) => portals.siteLimit(tx, ctx.companyId))).toBe(4);
+    await run((tx) => tx.insert(crmPortals).values({ companyId: ctx.companyId, site: 'other', name: 'Second' }));
+    await expect(set({ sites: 1, price: 'special', yearly: 100 })).rejects.toThrow('2 property sites');
+    expect(await set({ people: 5, sites: null, price: 'special', monthly: 900 })).toMatchObject({ sites: null });
+    expect(await set({ people: 5, sites: 2 })).toMatchObject({ listed: true, people: 5, sites: 2 });
+  });
+
+  it('never lets a subscribed client’s credit follow a price it did not pay', async () => {
+    await subscribed({ people: 5, sites: 1, cycle: 'yearly' }, 300);
+    const set = (v: Partial<Parameters<typeof setCrmPlan>[2]>) => run((tx) => setCrmPlan(tx, ctx.companyId, { people: 5, sites: 1, price: 'list', monthly: null, yearly: null, ...v }));
+    await expect(set({ people: 20 })).rejects.toThrow('already subscribed');
+    expect(await set({})).toMatchObject({ listed: true, people: 5 });
+    expect(await set({ people: 20, price: 'special', yearly: 30000 })).toMatchObject({ listed: false, people: 20, subscribed: true });
+    await expect(set({})).rejects.toThrow('already subscribed');
+    await expect(run((tx) => crmCurrencyChanged(tx, ctx.companyId, 'USD'))).rejects.toThrow('already subscribed');
+  });
+
+  it('does not turn a rupee price into dollars', async () => {
+    const to = (currency: 'INR' | 'USD') => run(async (tx) => { await saveBillingSettings(tx, ctx.companyId, { currency, showPlans: false, trialDays: 7 }); await crmCurrencyChanged(tx, ctx.companyId, currency); return crmPlanForAdmin(tx, ctx.companyId); });
+    expect(await to('USD')).toMatchObject({ currency: 'USD', listed: false, monthly: null, yearly: null, people: 5 });
+    await expect(run((tx) => setCrmPlan(tx, ctx.companyId, { people: 5, sites: 1, price: 'list', monthly: null, yearly: null }))).rejects.toThrow('no listed price outside India');
+    expect(await to('INR')).toMatchObject({ currency: 'INR', listed: true, yearly: 25899 });
   });
 
   it('counts a confirmed payment once', async () => {

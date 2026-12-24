@@ -20,7 +20,7 @@ export async function startCrmPlan(tx: Tx, companyId: string, o: { currency: Cur
   const people = Math.min(MAX_PEOPLE, Math.floor(Number(o.people))) || DEFAULT_PICK.people;
   const sites = knownSites(String(o.sites ?? '').split('.'));
   await saveBillingSettings(tx, companyId, { currency: o.currency, showPlans: false, trialDays: o.trialDays });
-  await writeCrmPlan(tx, companyId, { people: Math.max(1, people), sites: sites.length }, o.currency === 'INR');
+  await writeCrmPlan(tx, companyId, { people: Math.max(1, people), sites: sites.length }, o.currency === 'INR' ? 'list' : 'none');
   if (sites.length) await whenReady(tx, undefined, async (sp) => void (await sp.insert(crmPortals).values(sites.map((id) => ({ companyId, site: id, name: PROPERTY_SITES.find((s) => s.id === id)!.name }))).onConflictDoNothing()));
 }
 

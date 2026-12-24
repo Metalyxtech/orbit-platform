@@ -85,7 +85,7 @@ export const DEFAULT_PICK: Pick = { people: 5, sites: [] };
 
 /** The size of a company that registered before plans had one: the package with that many people. */
 export const sizeFromPeople = (people: number): PlanSize => ({ people, sites: (PACKAGES.find((p) => p.users >= people) ?? PACKAGES[2]).sites });
-/** At the listed price. A price SteelConnect360 agreed by hand is not: it has no self-service and no site limit. */
+/** At the listed price. A price SteelConnect360 agreed by hand is not: the company cannot change that plan itself. */
 export function atListPrice(deal: { enabled: boolean; monthlyPrice: number | null; yearlyPrice: number | null; maxUsers: number | null } | null | undefined, size: PlanSize) {
   const q = quote(size.people, size.sites);
   return !!deal?.enabled && deal.yearlyPrice === q.yearly && (deal.monthlyPrice === null || deal.monthlyPrice === q.monthly) && deal.maxUsers === size.people;

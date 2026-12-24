@@ -6,7 +6,7 @@ import { EVENT_LABEL, STATUS_LABEL } from '../../billing-labels';
 import { fmtDate } from '../../data';
 
 /** Company page > Billing: what the client pays in, whether plans are released, and their payments. */
-export function BillingPanel({ companyId, b, error }: { companyId: string; b: CompanyBillingSummary; error?: string }) {
+export function BillingPanel({ companyId, b, error, crm = false }: { companyId: string; b: CompanyBillingSummary; error?: string; crm?: boolean }) {
   const st = STATUS_LABEL[b.state.status];
   const cur = b.settings.currency;
   // Free period controls: while it runs, after it has ended, or after an unpaid checkout.
@@ -99,7 +99,7 @@ export function BillingPanel({ companyId, b, error }: { companyId: string; b: Co
           )}
         </section>
       )}
-      <form action={setCompanyBillingAction.bind(null, companyId)} className="o-stack" style={{ gap: 10 }}>
+      {!(crm && (b.state.status === 'active' || b.state.status === 'past_due')) && <form action={setCompanyBillingAction.bind(null, companyId)} className="o-stack" style={{ gap: 10 }}>
         <label className="o-field">
           Client pays in
           <select className="o-select" name="currency" defaultValue={cur}>
@@ -107,18 +107,19 @@ export function BillingPanel({ companyId, b, error }: { companyId: string; b: Co
             <option value="GBP">Pounds sterling (£), United Kingdom</option>
             <option value="USD">US dollars ($), USA and the rest of the world</option>
           </select>
+          {crm && <small className="faint">Outside India no price is listed: agree one under Plan and price.</small>}
         </label>
-        <label className="o-field">
+        {!crm && <label className="o-field">
           Subscription plans
           <select className="o-select" name="showPlans" defaultValue={b.settings.showPlans ? 'show' : 'hide'}>
             <option value="show">Released: the admin sees plans and pays online</option>
             <option value="hide">Hidden: SteelConnect360 arranges the plan</option>
           </select>
-        </label>
+        </label>}
         <button className="o-btn small primary" type="submit" style={{ alignSelf: 'flex-start' }}>
           Save billing
         </button>
-      </form>
+      </form>}
       {b.events.length > 0 && (
         <>
           <h3 style={{ fontSize: 13, margin: '14px 0 6px' }}>Recent payments and events</h3>

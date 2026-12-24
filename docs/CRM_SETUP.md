@@ -46,16 +46,25 @@ yet. Prices are in `portals/crm/src/packages.ts`, GST extra:
 - The client picks people and sites; the cheapest plan is worked out for them.
 - More people or sites: paid at once, less the unused days, and a new month or year starts.
 - Fewer, or a switch between monthly and yearly: starts when the paid period ends.
-- A price you set by hand under Super Admin replaces all this for that company: no self-service, no site
-  limit. Outside India you always set the price there.
+- Under Super Admin, CRM, open the company and choose **Special price** to agree another price or size. That
+  client then asks you for changes. Outside India you always set the price there.
 - Old customers keep their price when you change this list, but they then count as a price set by hand.
 
 ### 5. Try it
 1. Open your site in a private window and choose CRM.
 2. Choose a plan, sign in with an email that has no company, and register a test company.
-3. Sign in as Super Admin and approve it. Set its stage to Live, or emails go only to test addresses.
+3. Sign in as Super Admin, choose **CRM** at the top of the menu and approve it. Set its stage to Live, or
+   emails go only to test addresses.
 4. Sign in as the owner again and press **Try it with sample data**.
 5. On your phone, open Check-in and take a selfie. Allow the camera and location when asked.
+
+### 6. Run it day to day (Super Admin, CRM)
+- **Overview**: income a month, who needs you, and how far each client's set-up is.
+- **Companies**: plan, price, people, property sites and leads of every client.
+- **Property sites**: every connection, the ones with a problem first.
+- **Add company**: the client, their plan, a special price, free days and set-up options in one form.
+- On a company's page: change its plan, its working rules and its property sites, or press **Do it for them** to
+  open the right page inside their CRM.
 
 ## Part B. Connect lead sources (each client)
 

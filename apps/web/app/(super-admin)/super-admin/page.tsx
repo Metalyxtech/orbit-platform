@@ -1,12 +1,15 @@
 import Link from 'next/link';
 import { KpiStrip, StatusChip } from '@orbit/ui';
 import { approveCompanyAction } from './actions';
+import { crmCompanyIds } from './crm/data';
 import { companyStatusChip, fmtDate, loadCompanies, loadPeople, loadPortals, requireSuperAdminPage } from './data';
 
-/** Super Admin > Companies: one compact row per company; details live on the company page. */
+/** Super Admin > Companies: one compact row per manufacturing company. CRM clients are under CRM. */
 export default async function Companies() {
   const me = await requireSuperAdminPage();
-  const rows = await loadCompanies();
+  const everyone = await loadCompanies();
+  const crm = await crmCompanyIds(everyone.map((c) => c.id), me.userId);
+  const rows = everyone.filter((c) => !crm.has(c.id));
   const people = await Promise.all(rows.map((c) => loadPeople(c.id, me.userId)));
   const portals = await Promise.all(rows.map((c) => loadPortals(c.id, me.userId)));
   const order = { pending: 0, active: 1, suspended: 2 } as const;
@@ -32,6 +35,11 @@ export default async function Companies() {
             { value: String(people.reduce((n, p) => n + p.length, 0)), label: 'People' },
           ]}
         />
+        {crm.size > 0 && (
+          <p className="muted" style={{ margin: 0 }}>
+            {crm.size} {crm.size === 1 ? 'company uses' : 'companies use'} the CRM. <Link href="/super-admin/crm/companies">See CRM companies</Link>
+          </p>
+        )}
         <div className="o-panel flush">
           <div className="o-scroll">
           <table className="o-table">

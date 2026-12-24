@@ -24,14 +24,14 @@ async function safe<T>(tx: Tx, fallback: T, fn: (sp: Tx) => Promise<T>) {
 }
 const mine = (tx: Tx, companyId: string) => tx.select().from(crmPortals).where(eq(crmPortals.companyId, companyId)).orderBy(asc(crmPortals.createdAt), asc(crmPortals.name));
 
-/** Property sites the plan includes; null = no limit (all of them, or a price agreed by hand). */
+/** Property sites the plan includes; null = all of them. */
 export async function siteLimit(tx: Tx, companyId: string): Promise<number | null> {
   const [p] = await tx.select().from(crmPlans).where(eq(crmPlans.companyId, companyId));
+  if (p) return p.next && new Date(p.next.from).getTime() <= Date.now() ? p.next.sites : p.sites;
+  // Registered before plans had a size: by people, unless SteelConnect360 agreed a price by hand.
   const [deal] = await tx.select().from(customPlans).where(eq(customPlans.companyId, companyId));
-  const size = p?.next ?? p ?? (deal?.maxUsers ? sizeFromPeople(deal.maxUsers) : null);
-  if (!size || !atListPrice(deal, size)) return null;
-  if (!p) return size.sites;
-  return p.next && new Date(p.next.from).getTime() <= Date.now() ? p.next.sites : p.sites;
+  const size = deal?.maxUsers ? sizeFromPeople(deal.maxUsers) : null;
+  return size && atListPrice(deal, size) ? size.sites : null;
 }
 
 export async function page(tx: Tx, ctx: SessionContext) {

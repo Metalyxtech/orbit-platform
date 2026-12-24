@@ -14,10 +14,12 @@ const input = z.object({
   workStart: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Choose the start time'), graceMinutes: z.coerce.number().int().min(0).max(240), selfieRequired: z.boolean(), autoAssign: z.boolean(),
   legalName: z.string().trim().max(200), gstin: z.string().trim().toUpperCase().regex(/^$|^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/, 'Check the GSTIN: 15 letters and numbers'), address: z.string().trim().max(500),
 });
-export async function saveSettings(tx: Tx, ctx: SessionContext, raw: z.input<typeof input>) {
+const someInput = input.partial();
+/** Saves the settings given; the others stay as they are. */
+export async function saveSettings(tx: Tx, ctx: SessionContext, raw: z.input<typeof someInput>) {
   requireRole(await myRole(tx, ctx), 'admin');
   await settings(tx, ctx.companyId);
-  await tx.update(crmSettings).set({ ...input.parse(raw), updatedAt: new Date() }).where(eq(crmSettings.companyId, ctx.companyId));
+  await tx.update(crmSettings).set({ ...someInput.parse(raw), updatedAt: new Date() }).where(eq(crmSettings.companyId, ctx.companyId));
   return { ok: true as const };
 }
 

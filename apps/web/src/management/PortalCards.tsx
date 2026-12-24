@@ -13,6 +13,7 @@ export const PORTAL_INFO: Record<string, { icon: IconName; tagline: string }> = 
   production: { icon: 'wrench', tagline: 'Work orders, shop floor and store' },
   quality: { icon: 'badge', tagline: 'Inspections and final approvals' },
   hr: { icon: 'team', tagline: 'People, leave and attendance' },
+  estatedesk: { icon: 'building', tagline: 'Leads, units, bookings and payments' },
 };
 export const portalInfo = (p: string) => PORTAL_INFO[p] ?? { icon: 'puzzle' as IconName, tagline: 'Your own process' };
 

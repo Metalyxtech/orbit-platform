@@ -41,8 +41,10 @@ const buildId = (process.env.AWS_COMMIT_ID || process.env.GITHUB_SHA || String(D
 
 const config: NextConfig = {
   reactStrictMode: true,
-  env: { NEXT_PUBLIC_BUILD_ID: buildId },
-  transpilePackages: ['@orbit/core', '@orbit/db', '@orbit/ui', '@orbit/portal-timesheet', '@orbit/portal-procurement', '@orbit/portal-sales', '@orbit/portal-production', '@orbit/portal-quality', '@orbit/portal-hr', '@orbit/portal-custom-1'],
+  // APP_BASE_URL is built in because Amplify does not pass its environment variables to the
+  // middleware at run time, so the redirect from the Amplify address to the site never fired.
+  env: { NEXT_PUBLIC_BUILD_ID: buildId, ...(process.env.APP_BASE_URL ? { APP_BASE_URL: process.env.APP_BASE_URL } : {}) },
+  transpilePackages: ['@orbit/core', '@orbit/db', '@orbit/ui', '@orbit/portal-timesheet', '@orbit/portal-procurement', '@orbit/portal-sales', '@orbit/portal-production', '@orbit/portal-quality', '@orbit/portal-hr', '@orbit/portal-crm', '@orbit/portal-custom-1'],
   poweredByHeader: false,
   // Opening stock imports send up to 5,000 rows in one action.
   experimental: { serverActions: { bodySizeLimit: '4mb' } },
@@ -57,7 +59,8 @@ const config: NextConfig = {
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
           { key: 'Cross-Origin-Opener-Policy', value: 'same-origin-allow-popups' },
-          { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), usb=(), browsing-topics=()' },
+          // The CRM's selfie check-in needs the camera and the location, on our own pages only.
+          { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=(self), usb=(), browsing-topics=()' },
         ],
       },
       // Machine endpoints and auth redirects are never cached by browsers or CDNs.

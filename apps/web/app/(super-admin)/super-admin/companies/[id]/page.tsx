@@ -377,7 +377,7 @@ export default async function CompanyPage({ params, searchParams }: { params: Pr
                 {INDUSTRIES.find((i) => i.id === industry)?.detail}. Decides which portals, forms and subscription plans the company sees.
               </p>
             </div>
-            <TradeFormsPanel key={trades.join()} companyId={c.id} industry={industry} trades={trades} />
+            {industry !== 'realestate' && <TradeFormsPanel key={trades.join()} companyId={c.id} industry={industry} trades={trades} />}
             <div className="o-panel">
               <div className="o-panel-head">
                 <h2>Languages allowed</h2>

@@ -1,0 +1,202 @@
+import { and, asc, count, desc, eq, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import type { SessionContext } from '@orbit/core';
+import { crmDiscounts, crmLeads, crmProjects, crmUnits, type Tx } from '@orbit/db';
+import { costSheet, DEFAULT_PLAN, fillTemplate, inr, isBoss, listPrice, planTotal, unitStatus, waLink, type CrmRole } from '../config';
+import { isDuplicate, lockLead, log, myRole, names, requireRole, settings, touched } from './shared';
+
+export const projects = (tx: Tx, ctx: SessionContext) => tx.select().from(crmProjects).where(eq(crmProjects.companyId, ctx.companyId)).orderBy(asc(crmProjects.createdAt));
+
+const money = z.coerce.number().min(0).max(1e11);
+const projectInput = z.object({
+  id: z.uuid().optional(),
+  name: z.string().trim().min(2, 'Name the project').max(120),
+  location: z.string().trim().max(160).default(''),
+  reraNo: z.string().trim().max(80).default(''),
+  possession: z.string().trim().max(60).default(''),
+  rate: money, floorRise: money, parkingPrice: money, amenitiesPrice: money,
+  plan: z.array(z.object({ name: z.string().trim().min(2, 'Name every payment stage').max(120), pct: z.coerce.number().positive('Every stage needs a percentage').max(100) })).min(1).max(30).default(DEFAULT_PLAN),
+  active: z.boolean().default(true),
+});
+export async function saveProject(tx: Tx, ctx: SessionContext, raw: z.input<typeof projectInput>) {
+  requireRole(await myRole(tx, ctx), 'admin');
+  const { id, ...v } = projectInput.parse(raw);
+  if (planTotal(v.plan) !== 100) throw new Error(`Payment stages add up to ${planTotal(v.plan)}%. They must add up to 100%.`);
+  try {
+    return await tx.transaction(async (sp) => {
+      if (id) {
+        const [r] = await sp.update(crmProjects).set(v).where(and(eq(crmProjects.companyId, ctx.companyId), eq(crmProjects.id, id))).returning({ id: crmProjects.id });
+        if (!r) throw new Error('Project not found');
+        return r;
+      }
+      return (await sp.insert(crmProjects).values({ ...v, companyId: ctx.companyId }).returning({ id: crmProjects.id }))[0];
+    });
+  } catch (err) {
+    if (isDuplicate(err)) throw new Error('A project with this name already exists');
+    throw err;
+  }
+}
+
+const genInput = z.object({
+  projectId: z.uuid(),
+  tower: z.string().trim().min(1, 'Enter the tower or block').max(12).regex(/^[\w -]+$/, 'Use letters and numbers for the tower'),
+  from: z.coerce.number().int().min(0).max(100),
+  to: z.coerce.number().int().min(0).max(100),
+  stack: z.array(z.object({ type: z.string().trim().min(1).max(40), area: z.coerce.number().positive('Enter the area of every unit').max(1e6), facing: z.string().trim().max(30).default('') })).min(1, 'Add the units on one floor').max(40),
+});
+/** Makes a whole tower at once: the same units on every floor (A-0101, A-0102...). Units that exist are kept. */
+export async function generateUnits(tx: Tx, ctx: SessionContext, raw: z.input<typeof genInput>) {
+  requireRole(await myRole(tx, ctx), 'admin');
+  const v = genInput.parse(raw);
+  if (v.to < v.from) throw new Error('The last floor must be above the first');
+  const [p] = await tx.select({ id: crmProjects.id }).from(crmProjects).where(and(eq(crmProjects.companyId, ctx.companyId), eq(crmProjects.id, v.projectId)));
+  if (!p) throw new Error('Project not found');
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const values = [];
+  for (let floor = v.from; floor <= v.to; floor++) for (const [i, u] of v.stack.entries()) values.push({ companyId: ctx.companyId, projectId: p.id, tower: v.tower, floor, unitNo: `${v.tower}-${pad(floor)}${pad(i + 1)}`, type: u.type, area: u.area, facing: u.facing || null });
+  if (values.length > 1500) throw new Error('Add up to 1,500 units at a time');
+  const made = await tx.insert(crmUnits).values(values).onConflictDoNothing().returning({ id: crmUnits.id });
+  return { added: made.length, kept: values.length - made.length };
+}
+
+export async function updateUnit(tx: Tx, ctx: SessionContext, raw: { id: string; type: string; area: number | string; facing: string; price: number | string | null; blocked: boolean }) {
+  requireRole(await myRole(tx, ctx), 'manager');
+  const u = await lockUnit(tx, ctx, raw.id);
+  if (u.status === 'booked') throw new Error('This unit is booked. Its price is fixed in the booking.');
+  const held = unitStatus(u) === 'held';
+  if (raw.blocked && held) throw new Error('This unit is on hold. Release it first.');
+  await tx.update(crmUnits).set({
+    type: z.string().trim().min(1).max(40).parse(raw.type), area: z.coerce.number().positive().max(1e6).parse(raw.area), facing: raw.facing?.trim().slice(0, 30) || null,
+    price: raw.price === null || raw.price === '' ? null : z.coerce.number().positive('Enter a price above zero, or leave it empty').max(1e11).parse(raw.price),
+    ...(held ? {} : { status: raw.blocked ? ('blocked' as const) : ('available' as const), leadId: null, heldBy: null, holdUntil: null }),
+  }).where(eq(crmUnits.id, u.id));
+  return { ok: true as const };
+}
+
+export async function lockUnit(tx: Tx, ctx: SessionContext, id: string) {
+  const [u] = await tx.select().from(crmUnits).where(and(eq(crmUnits.companyId, ctx.companyId), eq(crmUnits.id, z.uuid().parse(id)))).for('update');
+  if (!u) throw new Error('Unit not found');
+  return u;
+}
+
+/** One project's units. An executive sees that a unit is taken, not by whose buyer. */
+export async function board(tx: Tx, ctx: SessionContext, projectId?: string) {
+  const me = await myRole(tx, ctx);
+  requireRole(me, 'exec', 'manager', 'accounts');
+  const all = (await projects(tx, ctx)).filter((p) => p.active);
+  const project = all.find((p) => p.id === projectId) ?? all[0];
+  const cfg = await settings(tx, ctx.companyId);
+  const rates = { gstPct: cfg.gstPct, stampPct: cfg.stampPct, regPct: cfg.regPct };
+  if (!project) return { me, projects: [], project: null, units: [], rates, discountLimit: cfg.discountLimit, holdHours: cfg.holdHours };
+  const rows = await tx.select({ u: crmUnits, lead: crmLeads.name, leadOwner: crmLeads.ownerId }).from(crmUnits).leftJoin(crmLeads, eq(crmLeads.id, crmUnits.leadId)).where(and(eq(crmUnits.companyId, ctx.companyId), eq(crmUnits.projectId, project.id))).orderBy(asc(crmUnits.tower), desc(crmUnits.floor), asc(crmUnits.unitNo));
+  const approved = await tx.select({ unitId: crmDiscounts.unitId, leadId: crmDiscounts.leadId, pct: crmDiscounts.pct }).from(crmDiscounts).where(and(eq(crmDiscounts.companyId, ctx.companyId), eq(crmDiscounts.status, 'approved'), eq(crmDiscounts.byId, ctx.membershipId)));
+  return {
+    me, project, rates, approved, discountLimit: cfg.discountLimit, holdHours: cfg.holdHours,
+    projects: all.map((p) => ({ id: p.id, name: p.name })),
+    units: rows.map(({ u, lead, leadOwner }) => {
+      const status = unitStatus(u);
+      const mine = me !== 'exec' || leadOwner === ctx.membershipId;
+      const taken = status === 'held' || status === 'booked';
+      return { id: u.id, tower: u.tower, floor: u.floor, unitNo: u.unitNo, type: u.type, area: u.area, facing: u.facing, price: u.price, status, list: listPrice(u, project), holdUntil: status === 'held' ? u.holdUntil : null, leadId: taken && mine ? u.leadId : null, buyer: taken ? (mine ? lead : 'Another executive’s buyer') : null };
+    }),
+  };
+}
+export type UnitBoard = Awaited<ReturnType<typeof board>>;
+
+export async function hold(tx: Tx, ctx: SessionContext, raw: { unitId: string; leadId: string }) {
+  const me = await myRole(tx, ctx);
+  const lead = await lockLead(tx, ctx, me, z.uuid('Choose the buyer').parse(raw.leadId));
+  if (lead.stage === 'lost') throw new Error('This lead is marked lost. Reopen it first.');
+  const u = await lockUnit(tx, ctx, raw.unitId);
+  if (unitStatus(u) !== 'available') throw new Error(`${u.unitNo} was just taken. Choose another unit.`);
+  const { holdHours } = await settings(tx, ctx.companyId);
+  await tx.update(crmUnits).set({ status: 'held', leadId: lead.id, heldBy: ctx.membershipId, holdUntil: new Date(Date.now() + holdHours * 36e5) }).where(eq(crmUnits.id, u.id));
+  await touched(tx, lead);
+  await log(tx, ctx, lead.id, 'unit', `${u.unitNo} held for ${holdHours} hours`);
+  return { ok: true as const };
+}
+
+export async function release(tx: Tx, ctx: SessionContext, raw: { unitId: string }) {
+  const me = await myRole(tx, ctx);
+  requireRole(me, 'exec', 'manager');
+  const u = await lockUnit(tx, ctx, raw.unitId);
+  if (u.status !== 'held') throw new Error('This unit is not on hold');
+  if (!isBoss(me) && u.heldBy !== ctx.membershipId) await lockLead(tx, ctx, me, u.leadId ?? '');
+  await tx.update(crmUnits).set({ status: 'available', leadId: null, heldBy: null, holdUntil: null }).where(eq(crmUnits.id, u.id));
+  if (u.leadId) await log(tx, ctx, u.leadId, 'unit', `Hold on ${u.unitNo} released`);
+  return { ok: true as const };
+}
+
+const sheetInput = z.object({ unitId: z.uuid(), leadId: z.uuid('Choose the buyer'), parking: z.coerce.number().int().min(0).max(10), discountPct: z.coerce.number().min(0).max(25) });
+
+async function mayOffer(tx: Tx, ctx: SessionContext, me: CrmRole, limit: number, v: z.output<typeof sheetInput>) {
+  if (isBoss(me) || v.discountPct <= limit) return true;
+  const [ok] = await tx.select({ id: crmDiscounts.id }).from(crmDiscounts).where(and(eq(crmDiscounts.unitId, v.unitId), eq(crmDiscounts.leadId, v.leadId), eq(crmDiscounts.status, 'approved'), sql`${crmDiscounts.pct} >= ${v.discountPct}`)).limit(1);
+  return !!ok;
+}
+
+/** The cost sheet as a WhatsApp message. The server works the price out again and checks the discount. */
+export async function shareSheet(tx: Tx, ctx: SessionContext, raw: z.input<typeof sheetInput>) {
+  const me = await myRole(tx, ctx);
+  const v = sheetInput.parse(raw);
+  const lead = await lockLead(tx, ctx, me, v.leadId);
+  const u = await lockUnit(tx, ctx, v.unitId);
+  const st = unitStatus(u);
+  if (st === 'blocked' || ((st === 'held' || st === 'booked') && u.leadId !== lead.id)) throw new Error(`${u.unitNo} is not available for this buyer`);
+  const cfg = await settings(tx, ctx.companyId);
+  if (!(await mayOffer(tx, ctx, me, cfg.discountLimit, v))) throw new Error(`You can offer up to ${cfg.discountLimit}%. Ask your manager for more.`);
+  const [p] = await tx.select().from(crmProjects).where(eq(crmProjects.id, u.projectId));
+  const c = costSheet(u, p, cfg, v);
+  const lines = [
+    fillTemplate('Hi {name}, here is the price for ' + `${u.unitNo} (${u.type}, ${u.area} sq ft) at ${p.name}:`, { name: lead.name, project: p.name, owner: ctx.name, company: ctx.companyName }), '',
+    `Unit price: ${inr(c.list)}`, ...(c.discount ? [`Discount: -${inr(c.discount)}`] : []), ...(c.parking ? [`Parking: ${inr(c.parking)}`] : []), ...(c.amenities ? [`Amenities: ${inr(c.amenities)}`] : []),
+    `Agreement value: ${inr(c.agreement)}`, `GST: ${inr(c.gst)}`, `Stamp duty and registration: ${inr(c.stamp + c.registration)}`, `Total: ${inr(c.total)}`, '', 'Indicative price. Taxes and duties are as applicable on the day.', `${ctx.name}, ${ctx.companyName}`,
+  ];
+  await log(tx, ctx, lead.id, 'whatsapp', `Cost sheet for ${u.unitNo} opened in WhatsApp: ${inr(c.agreement)}${v.discountPct ? ` with ${v.discountPct}% discount` : ''}`);
+  await touched(tx, lead);
+  return { url: waLink(lead.phoneNorm, lines.join('\n')) };
+}
+
+export async function askDiscount(tx: Tx, ctx: SessionContext, raw: z.input<typeof sheetInput> & { reason?: string }) {
+  const me = await myRole(tx, ctx);
+  const v = sheetInput.parse(raw);
+  const lead = await lockLead(tx, ctx, me, v.leadId);
+  const u = await lockUnit(tx, ctx, v.unitId);
+  if (v.discountPct <= 0) throw new Error('Choose the discount first');
+  const [open] = await tx.select({ id: crmDiscounts.id }).from(crmDiscounts).where(and(eq(crmDiscounts.unitId, u.id), eq(crmDiscounts.leadId, lead.id), eq(crmDiscounts.status, 'pending')));
+  if (open) throw new Error('A request for this buyer and unit is already waiting');
+  await tx.insert(crmDiscounts).values({ companyId: ctx.companyId, leadId: lead.id, unitId: u.id, pct: v.discountPct, reason: raw.reason?.trim().slice(0, 500) || null, byId: ctx.membershipId });
+  await log(tx, ctx, lead.id, 'unit', `Asked for ${v.discountPct}% discount on ${u.unitNo}`);
+  return { ok: true as const };
+}
+
+export async function decideDiscount(tx: Tx, ctx: SessionContext, raw: { id: string; approve: boolean }) {
+  requireRole(await myRole(tx, ctx), 'manager');
+  const [d] = await tx.update(crmDiscounts).set({ status: raw.approve ? 'approved' : 'rejected', decidedBy: ctx.membershipId, decidedAt: new Date() }).where(and(eq(crmDiscounts.companyId, ctx.companyId), eq(crmDiscounts.id, z.uuid().parse(raw.id)), eq(crmDiscounts.status, 'pending'))).returning();
+  if (!d) throw new Error('This request was already decided');
+  await log(tx, ctx, d.leadId, 'unit', `${d.pct}% discount ${raw.approve ? 'approved' : 'not approved'}`);
+  return { ok: true as const };
+}
+
+export async function discountList(tx: Tx, ctx: SessionContext) {
+  const me = await myRole(tx, ctx);
+  requireRole(me, 'exec', 'manager');
+  const rows = await tx.select({ d: crmDiscounts, lead: crmLeads.name, unit: crmUnits, project: crmProjects }).from(crmDiscounts).innerJoin(crmLeads, eq(crmLeads.id, crmDiscounts.leadId)).innerJoin(crmUnits, eq(crmUnits.id, crmDiscounts.unitId)).innerJoin(crmProjects, eq(crmProjects.id, crmUnits.projectId))
+    .where(and(eq(crmDiscounts.companyId, ctx.companyId), isBoss(me) ? undefined : eq(crmDiscounts.byId, ctx.membershipId))).orderBy(sql`${crmDiscounts.status} = 'pending' desc`, desc(crmDiscounts.createdAt)).limit(100);
+  const who = await names(tx, rows.flatMap((r) => [r.d.byId, r.d.decidedBy]));
+  return { me, rows: rows.map((r) => ({ id: r.d.id, leadId: r.d.leadId, lead: r.lead, unitNo: r.unit.unitNo, project: r.project.name, pct: r.d.pct, value: Math.round((listPrice(r.unit, r.project) * r.d.pct) / 100), reason: r.d.reason, status: r.d.status, by: who.get(r.d.byId) ?? '', decidedBy: r.d.decidedBy ? (who.get(r.d.decidedBy) ?? '') : null, at: r.d.createdAt })) };
+}
+export const pendingDiscounts = async (tx: Tx, ctx: SessionContext) => (await tx.select({ n: count() }).from(crmDiscounts).where(and(eq(crmDiscounts.companyId, ctx.companyId), eq(crmDiscounts.status, 'pending'))))[0].n;
+
+/** Units per project and status, for the project list and the dashboard. */
+export async function stock(tx: Tx, ctx: SessionContext) {
+  const rows = await tx.select({ projectId: crmUnits.projectId, status: crmUnits.status, holdUntil: crmUnits.holdUntil }).from(crmUnits).where(eq(crmUnits.companyId, ctx.companyId));
+  const out = new Map<string, { total: number; available: number; held: number; booked: number; blocked: number }>();
+  for (const r of rows) {
+    const s = out.get(r.projectId) ?? { total: 0, available: 0, held: 0, booked: 0, blocked: 0 };
+    s.total++;
+    s[unitStatus(r)]++;
+    out.set(r.projectId, s);
+  }
+  return out;
+}

@@ -21,7 +21,7 @@ const errors: Record<string, string> = {
 
 function PortalPicker({ hint, industry }: { hint: string; industry?: Industry }) {
   // Joining: every portal; registering: the chosen company type's portals.
-  const portalList = (industry ? portalsForIndustry(industry) : standardPortals()).map((m) => m.manifest);
+  const portalList = (industry ? portalsForIndustry(industry) : standardPortals().filter((m) => m.manifest.id !== 'estatedesk')).map((m) => m.manifest);
   return (
     <fieldset className="o-field" style={{ border: 0, padding: 0, margin: 0 }}>
       <legend style={{ marginBottom: 4 }}>Portals</legend>
@@ -49,6 +49,7 @@ export default async function Register({ searchParams }: { searchParams: Promise
   if (s.state !== 'no_company') redirect('/');
   await requireAgreement(s);
   const sp = await searchParams;
+  if (sp.type === 'realestate') redirect('/crm/register');
   const error = errors[sp.error ?? ''];
   const industry: Industry = isIndustry(sp.type) ? sp.type : 'manufacturing';
   const list = await joinableCompanies();

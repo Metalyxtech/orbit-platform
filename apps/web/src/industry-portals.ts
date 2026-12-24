@@ -9,6 +9,7 @@ import { portalModules } from './portals';
 export const INDUSTRY_PORTALS: Record<Industry, string[]> = {
   manufacturing: ['timesheet', 'hr', 'procurement', 'sales', 'production', 'quality'],
   production: ['timesheet', 'hr', 'procurement', 'sales', 'production', 'quality'],
+  realestate: ['estatedesk'],
 };
 
 /** Standard (non-custom) portal modules a company of this type can switch on. */
@@ -32,4 +33,5 @@ export const PORTAL_DETAIL: Record<Industry, Record<string, string>> = {
     production: 'Machining, moulding and press tool job cards with shots, strokes, cycle time and rejects',
     quality: 'First-off, in-process and final inspection (AQL), rejection analysis',
   },
+  realestate: { estatedesk: 'Leads, site visits, units, bookings, payments, WhatsApp and selfie check-in' },
 };

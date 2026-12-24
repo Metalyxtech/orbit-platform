@@ -1,6 +1,8 @@
 import { and, desc, eq, gte, inArray } from 'drizzle-orm';
 import type { SessionContext } from '@orbit/core';
+import { stageOf } from '@orbit/portal-crm/config';
 import { costCodes, hrLeaveRequests, hrLeaveTypes, memberships, projects, timesheetEntries, timesheets, users, workflowInstances, workflowTasks, type Tx } from '@orbit/db';
+import { attendance as crmAttendance, bookings as crmBookings, leads as crmLeads } from '@orbit/portal-crm/server';
 import { requests as purchaseRequests, stock as purchaseStock } from '@orbit/portal-procurement/server';
 import { floor, mr, stock as productionStock, workorders } from '@orbit/portal-production/server';
 import { inspections } from '@orbit/portal-quality/server';
@@ -38,6 +40,54 @@ const admin = (ctx: SessionContext) => ctx.role === 'company_admin';
 const manager = (ctx: SessionContext) => ctx.role === 'company_admin' || ctx.role === 'management';
 
 export const EXPORTS: Record<string, ExportSpec<unknown>> = {
+  // ---------- CRM ----------
+  'crm-leads': spec({
+    title: 'CRM leads',
+    portal: 'estatedesk',
+    rows: async (tx, ctx) => (await crmLeads.list(tx, ctx, {}, 20000)).rows,
+    columns: [
+      { header: 'Name', value: (r) => r.name, width: 24 },
+      { header: 'Phone', value: (r) => r.phone, width: 18 },
+      { header: 'Stage', value: (r) => stageOf(r.stage).label },
+      { header: 'Source', value: (r) => r.source, width: 16 },
+      { header: 'Project', value: (r) => r.project ?? '', width: 24 },
+      { header: 'Requirement', value: (r) => r.requirement ?? '', width: 30 },
+      { header: 'Budget (lakh)', value: (r) => r.budgetLakh },
+      { header: 'With', value: (r) => r.owner ?? '', width: 20 },
+      { header: 'Came in', value: (r) => day(r.createdAt), width: 12 },
+    ],
+  }),
+  'crm-bookings': spec({
+    title: 'CRM bookings',
+    portal: 'estatedesk',
+    rows: async (tx, ctx) => (await crmBookings.list(tx, ctx)).rows,
+    columns: [
+      { header: 'Booking', value: (r) => r.number, width: 12 },
+      { header: 'Buyer', value: (r) => r.buyer, width: 24 },
+      { header: 'Project', value: (r) => r.project, width: 24 },
+      { header: 'Unit', value: (r) => r.unitNo },
+      { header: 'Booked', value: (r) => day(r.bookedAt), width: 12 },
+      { header: 'Value with GST', value: (r) => r.total, width: 16 },
+      { header: 'Received', value: (r) => r.paid, width: 14 },
+      { header: 'Due', value: (r) => r.due, width: 14 },
+      { header: 'Overdue', value: (r) => r.overdue, width: 14 },
+      { header: 'Status', value: (r) => (r.status === 'active' ? 'Active' : 'Cancelled') },
+    ],
+  }),
+  'crm-checkins': spec({
+    title: 'CRM check-ins this month',
+    portal: 'estatedesk',
+    rows: (tx, ctx) => crmAttendance.monthRows(tx, ctx),
+    columns: [
+      { header: 'Name', value: (r) => r.name, width: 24 },
+      { header: 'Date', value: (r) => r.day, width: 12 },
+      { header: 'In', value: (r) => r.in },
+      { header: 'Out', value: (r) => r.out },
+      { header: 'Late', value: (r) => yes(r.late) },
+      { header: 'Where', value: (r) => r.place, width: 20 },
+    ],
+  }),
+
   // ---------- Timesheet ----------
   'my-timesheets': spec({
     title: 'My timesheets',

@@ -5,6 +5,7 @@ import { companies, memberships, users, withTenant, type Db, type Tx } from '@or
 import { saveBillingSettings } from '@/billing/admin';
 import { TRIAL_DAYS } from '@/billing/plans';
 import { INDUSTRY_PORTALS } from '@/industry-portals';
+import { startCrmPlan } from '@/crm/plan';
 import { setPortal } from './guard';
 
 // Super Admin > Add company: SteelConnect360's team sets up a client who contacted them.
@@ -17,8 +18,8 @@ export const TIMEZONES = ['Asia/Kolkata', 'Asia/Dubai', 'Asia/Riyadh', 'Asia/Qat
 
 export const newCompanyInput = z.object({
   name: z.string().trim().min(2, 'Company name is too short').max(120),
-  /** Manufacturing (fabrication, projects) or Production (machining, moulding, press tool). */
-  industry: z.enum(['manufacturing', 'production']).default('manufacturing'),
+  /** Manufacturing (fabrication, projects) or Production (machining, moulding, press tool), or Real estate (the CRM). */
+  industry: z.enum(['manufacturing', 'production', 'realestate']).default('manufacturing'),
   country: z.enum(['india', 'uk', 'abroad']),
   timezone: z.enum(TIMEZONES as [string, ...string[]]),
   stage: z.enum(['sandbox', 'pilot', 'live']),
@@ -34,6 +35,8 @@ export const newCompanyInput = z.object({
   customOnly: z.boolean().default(false),
   trialDays: z.coerce.number().int().min(0).max(90).default(TRIAL_DAYS),
   showPlans: z.boolean(),
+  /** Real estate only: the CRM package. */
+  crmPackage: z.string().max(40).optional(),
 });
 export type NewCompanyInput = z.input<typeof newCompanyInput>;
 
@@ -56,6 +59,7 @@ export function readNewCompanyForm(form: FormData): NewCompanyInput {
     customOnly: form.get('customOnly') === 'on',
     trialDays: v('trialDays') || TRIAL_DAYS,
     showPlans: v('showPlans') !== 'hide',
+    crmPackage: v('crmPackage') || undefined,
   };
 }
 
@@ -87,6 +91,7 @@ export async function createCompany(db: Db, superUserId: string, raw: NewCompany
     const m2 = second ? await addCompanyAdmin(tx, company.id, second) : null;
     for (const p of portals) await setPortal(tx, company.id, p, true);
     await saveBillingSettings(tx, company.id, { currency: COUNTRY_CURRENCY[input.country], showPlans: input.showPlans, trialDays: input.trialDays });
+    if (input.industry === 'realestate') await startCrmPlan(tx, company.id, { currency: COUNTRY_CURRENCY[input.country], trialDays: input.trialDays, pkg: input.crmPackage });
     await audit(tx, {
       companyId: company.id,
       actorId: null,

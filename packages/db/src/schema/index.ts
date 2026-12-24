@@ -18,3 +18,4 @@ export * from './industry';
 export * from './hr';
 export * from './accounting';
 export * from './helpdesk';
+export * from './crm';

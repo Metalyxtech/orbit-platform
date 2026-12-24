@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { NextResponse, type NextRequest } from 'next/server';
 import { authorizationUrl, type SignInProvider } from '@orbit/core/next';
+import { rememberCrm } from '@/crm/entry';
 import { publicHost } from '@/http/public-origin';
 
 const PROVIDERS: Record<string, SignInProvider> = { microsoft: 'MicrosoftOAuth', google: 'GoogleOAuth' };
@@ -17,6 +18,8 @@ export async function GET(req: NextRequest) {
   }
   const state = randomBytes(16).toString('base64url');
   (await cookies()).set('orbit_oauth_state', state, { httpOnly: true, secure: true, sameSite: 'lax', path: '/auth', maxAge: 600 });
+  // Started from the CRM's own sign-in page: come back to the CRM, with the package chosen there.
+  await rememberCrm(q.get('crm'));
   const hint = q.get('hint') === 'sign-up' ? 'sign-up' : 'sign-in';
   const provider = PROVIDERS[q.get('provider') ?? ''];
   const email = (q.get('email') ?? '').trim().toLowerCase();

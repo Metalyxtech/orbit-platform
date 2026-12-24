@@ -126,7 +126,7 @@ export function bundleForPortals(portals: string[]): FixedBundle | undefined {
  * The suite's name follows the company type: machining, moulding and press tool shops see the
  * Production suite, everyone else the Manufacturing suite. Same portals, same price.
  */
-export type CompanyType = 'manufacturing' | 'production';
+export type CompanyType = 'manufacturing' | 'production' | 'realestate';
 export function bundleName(b: Bundle, type: CompanyType = 'manufacturing') {
   if (b === 'factory' && type === 'production') return 'Production suite';
   return bundleOf(b)?.name ?? b;
@@ -198,6 +198,9 @@ export const CYCLES: { id: Cycle; label: string; months: number; discount: numbe
  */
 export const UNPRICED_PORTALS: string[] = [];
 
+/** Sold on its own terms, never part of the plans above: the CRM (packages in portals/crm/src/packages.ts). */
+export const SEPARATE_PORTALS = ['estatedesk'];
+
 /** Limits while on the free trial: every portal, Growth team size. */
 export const TRIAL_LIMITS = { users: 40, portals: [...PRICED_PORTALS, ...UNPRICED_PORTALS] };
 
@@ -233,7 +236,7 @@ export function planOf(id: string) {
 }
 
 /** Display name of a portal id. */
-export const portalName = (p: string) => (({ procurement: 'Purchase', timesheet: 'Timesheet', sales: 'Sales', production: 'Production', quality: 'Quality', hr: 'HR' }) as Record<string, string>)[p] ?? p;
+export const portalName = (p: string) => (({ procurement: 'Purchase', timesheet: 'Timesheet', sales: 'Sales', production: 'Production', quality: 'Quality', hr: 'HR', estatedesk: 'CRM' }) as Record<string, string>)[p] ?? p;
 
 /** Portals in use that a plan does not include: they are paused when the company moves to it. */
 export function portalsOutside(id: string, inUse: string[]) {

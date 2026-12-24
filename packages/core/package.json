@@ -10,6 +10,7 @@
     "./workflow": "./src/workflow/index.ts",
     "./portals": "./src/portals.ts",
     "./hmac": "./src/hmac.ts",
+    "./seal": "./src/next/cookie.ts",
     "./next": "./src/next/index.ts",
     "./outbox": "./src/outbox.ts",
     "./quality": "./src/quality.ts",

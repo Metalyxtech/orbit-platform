@@ -98,7 +98,7 @@ export async function changePersonPortal(tx: Tx, ctx: ActionContext, raw: z.inpu
   requireAdmin(ctx);
   const input = changeInput.parse(raw);
   const [m] = await tx
-    .select({ id: memberships.id, role: memberships.role })
+    .select({ id: memberships.id, role: memberships.role, status: memberships.status })
     .from(memberships)
     .where(and(eq(memberships.id, input.membershipId), eq(memberships.companyId, ctx.companyId)));
   if (!m) throw new Error('Person not found');
@@ -109,6 +109,12 @@ export async function changePersonPortal(tx: Tx, ctx: ActionContext, raw: z.inpu
     .where(and(eq(companyPortals.companyId, ctx.companyId), eq(companyPortals.portal, input.portal)));
   if (!cp?.enabled) throw new Error('Your company does not have that portal yet. Request it in Company portals first.');
   if (input.action === 'grant' && !(await portalInPlan(tx, ctx.companyId, input.portal))) throw new Error(needsPlan(input.portal));
+  // Giving a portal to someone who asked to join also lets them into the company.
+  if (input.action === 'grant' && m.status === 'pending') {
+    await assertWithinPlan(tx, ctx, 'user', undefined, m.role);
+    await tx.update(memberships).set({ status: 'active' }).where(eq(memberships.id, m.id));
+    await audit(tx, { companyId: ctx.companyId, actorId: ctx.membershipId, action: 'membership.approve', entity: 'memberships', entityId: m.id, requestId: ctx.requestId });
+  }
   const status = input.action === 'grant' ? ('active' as const) : ('off' as const);
   await setMemberPortal(tx, ctx.companyId, m.id, input.portal, status);
   await audit(tx, {

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { PACKAGES } from '@orbit/portal-crm/packages';
 import { TRIAL_DAYS } from '@/billing/plans';
 import { INDUSTRIES, isIndustry } from '@orbit/core';
 import { PORTAL_DETAIL, portalsForIndustry } from '@/industry-portals';
@@ -151,16 +152,31 @@ export default async function NewCompany({ searchParams }: { searchParams: Promi
                 Free trial (days)
                 <input className="o-input" name="trialDays" type="number" min={0} max={90} defaultValue={TRIAL_DAYS} />
               </label>
-              <label className="o-field">
-                Subscription plans
-                <select className="o-select" name="showPlans" defaultValue="show">
-                  <option value="show">Released: the admin sees plans and pays online</option>
-                  <option value="hide">Hidden: SteelConnect360 arranges the plan</option>
-                </select>
-              </label>
+              {industry === 'realestate' ? (
+                <label className="o-field">
+                  CRM package
+                  <select className="o-select" name="crmPackage" defaultValue="professional">
+                    {PACKAGES.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}: ₹{p.yearly.toLocaleString('en-IN')} a year, up to {p.users} people
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <label className="o-field">
+                  Subscription plans
+                  <select className="o-select" name="showPlans" defaultValue="show">
+                    <option value="show">Released: the admin sees plans and pays online</option>
+                    <option value="hide">Hidden: SteelConnect360 arranges the plan</option>
+                  </select>
+                </label>
+              )}
             </div>
             <p className="faint" style={{ fontSize: 12, marginBottom: 0 }}>
-              Indian companies see prices in rupees; companies outside India see the same plans in US dollars (₹90 = $1). You can change this later on the company page.
+              {industry === 'realestate'
+                ? 'The admin pays for the package under Plan and billing. Outside India no price is shown until you set one on the company page.'
+                : 'Indian companies see prices in rupees; companies outside India see the same plans in US dollars (₹90 = $1). You can change this later on the company page.'}
             </p>
           </div>
 

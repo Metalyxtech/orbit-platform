@@ -36,7 +36,7 @@ export function PricingClient() {
         <h1>Pay only for the people who use it. From {from} per person.</h1>
         <p>
           Sales, purchasing, production, quality, timesheets and HR for manufacturing and production companies. Start with one portal, pair two, or take the whole suite
-          and save up to {maxSaving}%. Try everything free for {TRIAL_DAYS} days.
+          and save up to {maxSaving}%. Try everything free for {TRIAL_DAYS} days. Selling property? See the <Link href="/crm">real estate CRM</Link>.
         </p>
       </section>
       <div className="b-public-body">

@@ -105,9 +105,10 @@ export function BillingPanel({ companyId, b, error, crm = false }: { companyId: 
           <select className="o-select" name="currency" defaultValue={cur}>
             <option value="INR">Indian rupees (₹), India</option>
             <option value="GBP">Pounds sterling (£), United Kingdom</option>
+            {crm && <option value="AED">UAE dirhams (AED), United Arab Emirates</option>}
             <option value="USD">US dollars ($), USA and the rest of the world</option>
           </select>
-          {crm && <small className="faint">Outside India no price is listed: agree one under Plan and price.</small>}
+          {crm && <small className="faint">Rupees and dirhams have listed prices. For others, agree one under Plan and price.</small>}
         </label>
         {!crm && <label className="o-field">
           Subscription plans

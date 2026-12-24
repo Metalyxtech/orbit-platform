@@ -1,5 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { crmPlans, customPlans, type Tx } from '@orbit/db';
+import { listMarket, type MarketId } from '@orbit/portal-crm/market';
+import { marketOf } from '@orbit/portal-crm/server';
 import { atListPrice, PACKAGES, planLabel, quote, sizeFromPeople, type PlanSize, type Quote } from '@orbit/portal-crm/packages';
 
 // What a CRM company's subscription includes: people and property sites. The price is saved as the
@@ -38,7 +40,8 @@ export async function crmPlanOf(tx: Tx, companyId: string, deal: Deal, now = Dat
   const current: PlanSize = started ? { people: next.people, sites: next.sites } : row ? { people: row.people, sites: row.sites } : sizeFromPeople(people);
   const latest: PlanSize = next ? { people: next.people, sites: next.sites } : current;
   // A price SteelConnect360 agreed with this company stays as agreed: no self-service on top of it.
-  const selfServe = atListPrice(deal, latest);
+  const market: MarketId = (await marketOf(tx, companyId)).id;
+  const selfServe = atListPrice(deal, latest, market);
   return {
     current: selfServe ? current : { people, sites: row ? current.sites : null },
     selfServe,
@@ -49,12 +52,13 @@ export async function crmPlanOf(tx: Tx, companyId: string, deal: Deal, now = Dat
 }
 export type CrmPlanState = Awaited<ReturnType<typeof crmPlanOf>>;
 
-/** list: the listed rupee price; none: not agreed yet (outside India); or a price agreed with this company. */
+/** list: the listed price of its country; none: not agreed yet (no listed price there); or a price agreed with this company. */
 export type CrmPrice = 'list' | 'none' | { monthly: number | null; yearly: number | null };
 
+export const startPrice = (currency: string): CrmPrice => (listMarket(currency) ? 'list' : 'none');
 /** Saves the size and its price. At a special price the size is exactly what was agreed. */
 export async function writeCrmPlan(tx: Tx, companyId: string, c: CrmChange, price: CrmPrice = 'list') {
-  const q: Quote = quote(c.people, c.sites);
+  const q: Quote = quote(c.people, c.sites, (await marketOf(tx, companyId)).id);
   const size = typeof price === 'object' ? { people: c.people, sites: c.sites } : { people: q.people, sites: q.sites };
   const [monthlyPrice, yearlyPrice] = price === 'list' ? [q.monthly, q.yearly] : price === 'none' ? [null, null] : [price.monthly, price.yearly];
   const later = c.from ? { next: { ...size, from: c.from } } : null;

@@ -15,10 +15,10 @@ export function PlanForm({ companyId, p }: { companyId: string; p: CrmPlanForAdm
   const toast = useToast();
   const [busy, start] = useTransition();
   const [error, setError] = useState('');
-  const inr = p.currency === 'INR';
+  const inr = p.listMarket !== null;
   const [f, setF] = useState({ people: String(p.people), sites: String(p.sites ?? Math.max(p.usedSites, 3)), all: p.sites === null, special: !p.listed, monthly: String(p.monthly ?? ''), yearly: String(p.yearly ?? ''), note: p.note });
   const set = (v: Partial<typeof f>) => setF({ ...f, ...v });
-  const q = quote(Number(f.people), f.all ? null : Number(f.sites));
+  const q = quote(Number(f.people), f.all ? null : Number(f.sites), p.listMarket ?? 'india');
   const unit = currencySymbol(p.currency);
   if (p.upcoming)
     return (
@@ -60,9 +60,9 @@ export function PlanForm({ companyId, p }: { companyId: string; p: CrmPlanForAdm
       )}
       {inr && !f.special ? (
         <p className="sa-price">
-          <strong>{money(q.monthly)}</strong> a month or <strong>{money(q.yearly)}</strong> a year + GST
+          <strong>{money(q.monthly, p.currency)}</strong> a month or <strong>{money(q.yearly, p.currency)}</strong> a year{p.currency === 'INR' && ' + GST'}
           <br />
-          {quoteName(q)}. Includes {q.people} people, {sitesText(q.sites)} and {q.credits.toLocaleString('en-IN')} WhatsApp messages a month. The client can change this plan themselves.
+          {quoteName(q)}. Includes {q.people} people, {sitesText(q.sites)} and {q.credits.toLocaleString('en-US')} WhatsApp messages a month. The client can change this plan themselves.
         </p>
       ) : (
         <>
@@ -77,7 +77,7 @@ export function PlanForm({ companyId, p }: { companyId: string; p: CrmPlanForAdm
             </label>
           </div>
           <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>
-            {inr ? `Listed price for this size: ${money(q.monthly)} a month or ${money(q.yearly)} a year. GST is added to both.` : 'No tax is added outside India. Leave both empty until a price is agreed.'} At a special price the client asks you for changes.
+            {inr ? `Listed price for this size: ${money(q.monthly, p.currency)} a month or ${money(q.yearly, p.currency)} a year.${p.currency === 'INR' ? ' GST is added to both.' : ''}` : 'No tax is added. Leave both empty until a price is agreed.'} At a special price the client asks you for changes.
           </p>
         </>
       )}

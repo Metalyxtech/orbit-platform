@@ -119,17 +119,41 @@ the web address, one or up to 100 at a time.
 **Lead extraction** (the CRM collects leads from 99acres or Housing.com by itself) is shown as "Coming
 soon". It needs their API documents and access, which each site gives only to its customers.
 
-### WhatsApp messages included in the plan
-| Plan | Messages a month | Most it can cost you, with GST |
-|---|---|---|
-| Starter | 500 | about ₹70 |
-| Professional | 1,500 | about ₹205 |
-| Enterprise | 5,000 | about ₹680 |
-| Each extra person | 100 | about ₹14 |
+### Bayut, Property Finder and Dubizzle (UAE clients)
+The same steps. A client in the UAE sees these sites instead of the Indian ones.
 
-A reply or an update counts as 1, a marketing message as 8, because Meta charges about ₹0.115 and ₹0.86 for
-them. Check Meta's current rate card before you promise more. The CRM reads from Meta how each message was
-billed, and stops at the limit. Buyers with a number outside India are written to with Open in WhatsApp.
+## Clients in the UAE
+A client who pays in dirhams (AED) gets the UAE plan, `/crm/uae`, and a CRM made for the UAE:
+
+| Plan | People | Property sites | Paid monthly | Paid yearly |
+|---|---|---|---|---|
+| Starter | 3 | 1 | AED 252 | AED 2,520 |
+| Professional | 8 | 3 | AED 672 | AED 6,720 |
+| Enterprise | 20 | All | AED 1,680 | AED 16,800 |
+
+That is AED 70 a person a month paid yearly. No Indian GST is added (export of services; ask your accountant).
+Prices are in one place, `portals/crm/src/packages.ts`; the country's rules are in `portals/crm/src/market.ts`.
+
+- Money is shown in AED, budgets as 850K or 1.5M, phone numbers as +971.
+- VAT starts at 0% (the first sale of a new home is zero-rated) and the Land Department fee at 4% (Dubai). The
+  client changes both under Settings, for example 5% VAT for offices and shops.
+- To take payment, switch on **international payments** in Razorpay and ask them to allow AED. Subscriptions from
+  abroad are paid by card only.
+- A client can move between rupees and dirhams only before they have projects, so no price changes its meaning.
+
+### WhatsApp messages included in the plan
+| Plan | Messages a month | Most it can cost you, India (with GST) | UAE |
+|---|---|---|---|
+| Starter | 200 | about ₹27 | about AED 12 |
+| Professional | 500 | about ₹68 | about AED 29 |
+| Enterprise | 1,500 | about ₹204 | about AED 86 |
+| Each extra person | 25 | about ₹3.50 | about AED 1.50 |
+
+A reply or an update counts as 1. A marketing message counts as 8 in India and 4 in the UAE, because Meta charges
+about ₹0.86 instead of ₹0.115, and about AED 0.21 instead of 0.058. The UAE rates come from resellers' pages, so
+check Meta's current rate card before you promise more. The CRM reads from Meta how each message was billed, and
+stops at the limit. Free messages go to numbers of the client's own country; others are written to with Open in
+WhatsApp.
 
 To switch it on for a client:
 1. In SteelConnect360's own Meta Business account (with your payment method), follow the steps below with the

@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { z } from 'zod';
 import { getDb } from '@orbit/core/next';
 import { companies, withTenant } from '@orbit/db';
+import { marketFor } from '@orbit/portal-crm/market';
 import { platform } from '@orbit/portal-crm/server';
 import { StatusChip } from '@orbit/ui';
 import { enterCrmCompanyAction } from '@/support-actions';
@@ -37,6 +38,7 @@ export default async function CrmCompany({ params, searchParams }: { params: Pro
   const portals = (await loadPortals(c.id, me.userId)).filter((p) => p.id === 'estatedesk' || p.state !== 'none');
   const memberPortals = await loadMemberPortals(c.id, me.userId, people.map((p) => p.id));
   const languages = await loadLanguages(c.id, me.userId);
+  const market = marketFor(r.billing.settings.currency).id;
   const admins = people.filter((p) => p.role === 'company_admin');
   const canEnter = c.status === 'active' && admins.some((a) => a.status === 'active');
   const help = { project: '/estatedesk/admin/projects', team: '/manage/company/people', leads: '/estatedesk/admin/connect' } as const;
@@ -112,7 +114,7 @@ export default async function CrmCompany({ params, searchParams }: { params: Pro
               ))}
               {r.usage.sites.length === 0 && <p className="muted" style={{ marginTop: 0 }}>None added yet.</p>}
               <div className="o-row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 10, justifyContent: 'space-between' }}>
-                <AddSite companyId={c.id} have={r.usage.sites.map((s) => s.site)} limit={r.plan.sites} />
+                <AddSite companyId={c.id} market={market} have={r.usage.sites.map((s) => s.site)} limit={r.plan.sites} />
                 {canEnter && (
                   <form action={enterCrmCompanyAction.bind(null, c.id, '/estatedesk/admin/connect')}>
                     <button className="o-btn small">Open connection steps</button>
@@ -124,7 +126,7 @@ export default async function CrmCompany({ params, searchParams }: { params: Pro
             {options && (
               <section className="o-panel" id="options">
                 <div className="o-panel-head"><h2>Set-up options</h2></div>
-                <OptionsForm key={JSON.stringify(options)} companyId={c.id} s={options} />
+                <OptionsForm key={JSON.stringify(options)} companyId={c.id} market={market} s={options} />
               </section>
             )}
             <PeoplePanel c={c} people={people} portals={portals} rows={memberPortals} />

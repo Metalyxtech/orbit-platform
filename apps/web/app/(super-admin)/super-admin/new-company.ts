@@ -12,7 +12,7 @@ import { setPortal } from './guard';
 // The company starts active, its admin can sign in with the email given, and billing is set per country.
 
 /** Which currency a company pays in, by country. */
-const COUNTRY_CURRENCY = { india: 'INR', uk: 'GBP', abroad: 'USD' } as const;
+const COUNTRY_CURRENCY = { india: 'INR', uk: 'GBP', uae: 'AED', abroad: 'USD' } as const;
 
 export const TIMEZONES = ['Asia/Kolkata', 'Asia/Dubai', 'Asia/Riyadh', 'Asia/Qatar', 'Asia/Singapore', 'Europe/London', 'America/New_York', 'Australia/Perth', 'UTC'];
 
@@ -20,7 +20,7 @@ export const newCompanyInput = z.object({
   name: z.string().trim().min(2, 'Company name is too short').max(120),
   /** Manufacturing (fabrication, projects) or Production (machining, moulding, press tool), or Real estate (the CRM). */
   industry: z.enum(['manufacturing', 'production', 'realestate']).default('manufacturing'),
-  country: z.enum(['india', 'uk', 'abroad']),
+  country: z.enum(['india', 'uk', 'uae', 'abroad']),
   timezone: z.enum(TIMEZONES as [string, ...string[]]),
   stage: z.enum(['sandbox', 'pilot', 'live']),
   adminName: z.string().trim().min(2, 'Enter the admin’s name').max(120),
@@ -47,7 +47,7 @@ export function readNewCompanyForm(form: FormData): NewCompanyInput {
   return {
     name: v('name'),
     industry: (isIndustry(v('industry')) ? v('industry') : 'manufacturing') as Industry,
-    country: v('country') === 'abroad' ? 'abroad' : v('country') === 'uk' ? 'uk' : 'india',
+    country: v('country') === 'abroad' ? 'abroad' : v('country') === 'uk' ? 'uk' : v('country') === 'uae' ? (v('industry') === 'realestate' ? 'uae' : 'abroad') : 'india',
     timezone: v('timezone'),
     stage: (v('stage') || 'live') as 'live',
     adminName: v('adminName'),

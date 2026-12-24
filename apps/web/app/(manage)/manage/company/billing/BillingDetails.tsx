@@ -39,7 +39,7 @@ export function BillingDetails({ buyer, invoices, currency }: { buyer: Buyer; in
         </div>
         <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>
           Printed on every invoice from Metalyx Technologies.{' '}
-          {currency === 'INR' ? 'Your state decides CGST + SGST or IGST; add your GSTIN to claim input tax credit.' : 'Foreign companies are billed without GST (export of services).'}
+          {currency === 'INR' ? 'Your state decides CGST + SGST or IGST; add your GSTIN to claim input tax credit.' : 'No tax is added to your price (export of services).'}
         </p>
         <div style={{ display: 'grid', gap: 10 }}>
           <Field label="Company legal name">

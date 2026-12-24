@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { setMemberPortal, type SessionContext } from '@orbit/core';
 import { getDb, runAsSystem } from '@orbit/core/next';
-import { companies, companyPortals, crmPlans, customPlans, memberships, users, withTenant, type Tx } from '@orbit/db';
+import { companies, companyBilling, companyPortals, crmPlans, customPlans, memberships, users, withTenant, type Tx } from '@orbit/db';
 import { captureLead, submitEnquiry, verifyWebhook, whatsappEvent } from './capture';
 import { quote } from '../packages';
 import { admin, bookings, credits, leads, platform, portals, queue, units, whatsapp } from './index';
@@ -190,6 +190,40 @@ describe.skipIf(!process.env.CRM_TEST_DB)('CRM on a real database', () => {
     expect((await captureLead(companyId, site, { name: 'Late', phone: '9845012345' }, null)).status).toBe(404);
     expect((await captureLead(companyId, (await row(other.id)).secret, {}, null)).status).toBe(200);
     expect((await captureLead(companyId, key, {}, null)).status).toBe(200);
+  });
+
+  it('works in dirhams, UAE taxes and UAE numbers for a UAE company', async () => {
+    const db = await getDb();
+    const [c] = await db.insert(companies).values({ name: `UAE ${tag}`, slug: `uae-${tag}`, status: 'active', timezone: 'Asia/Dubai', emailDomains: [] }).returning();
+    const [u] = await db.insert(users).values({ workosUserId: `t|${tag}|uae`, email: `uae-${tag}@example.com`, name: 'Dubai' }).returning();
+    let ctx = { ...people.boss, userId: u.id, companyId: c.id, companyName: c.name, timezone: c.timezone };
+    const run = async <T,>(fn: (tx: Tx) => Promise<T>) => withTenant(await getDb(), { companyId: c.id, userId: u.id }, fn);
+    await run(async (tx) => {
+      const [m] = await tx.insert(memberships).values({ companyId: c.id, userId: u.id, role: 'company_admin', title: 'Owner', status: 'active' }).returning();
+      ctx = { ...ctx, membershipId: m.id };
+      await tx.insert(companyPortals).values({ companyId: c.id, portal: 'estatedesk', enabled: true });
+      await tx.insert(companyBilling).values({ companyId: c.id, currency: 'AED' });
+    });
+    expect(await run((tx) => settings(tx, c.id))).toMatchObject({ gstPct: 0, stampPct: 4, regPct: 0 });
+    await expect(run((tx) => admin.saveSettings(tx, ctx, { gstin: '32ABCDE1234F1Z5' }))).rejects.toThrow('Check the TRN');
+    await run((tx) => admin.saveSettings(tx, ctx, { gstin: '100123456700003' }));
+    const lead = (phone: string) => run((tx) => leads.create(tx, ctx, { name: 'Dubai Buyer', phone, source: 'Bayut', ownerId: '', projectId: '', requirement: '', budget: '1.5M', email: '' }));
+    const { id } = await lead('050 123 4567');
+    expect((await run((tx) => leads.detail(tx, ctx, id)))!.lead).toMatchObject({ source: 'Bayut', budgetLakh: 15 });
+    await expect(lead('+971 50 123 4567')).rejects.toThrow('already in the CRM');
+
+    await run((tx) => admin.loadSample(tx, ctx));
+    expect((await run((tx) => leads.list(tx, ctx))).total).toBeGreaterThan(10);
+    const [home] = await run((tx) => units.projects(tx, ctx));
+    expect(home).toMatchObject({ name: 'Marina Heights (sample)', rate: 1900 });
+
+    // The plan's free messages: 200, to UAE numbers, a marketing one takes 4.
+    await run((tx) => whatsapp.connect(tx, platform.platformCtx(c), { phoneId: `9${Date.now()}`, token: 'EAA'.padEnd(40, 'x'), appSecret: 'a'.repeat(32) }));
+    const templateId = await run(async (tx) => { const t = (await whatsapp.templates(tx, ctx))[0]; await whatsapp.saveTemplate(tx, ctx, { id: t.id, name: t.name, body: t.body, metaName: 'first_reply' }); return t.id; });
+    await run((tx) => whatsapp.prepare(tx, ctx, { leadId: id, templateId }));
+    expect(await run((tx) => credits.creditUse(tx, c.id))).toMatchObject({ limit: 200, used: 4 });
+    const india = await lead('98470 21436');
+    await expect(run((tx) => whatsapp.prepare(tx, ctx, { leadId: india.id, templateId }))).rejects.toThrow('UAE numbers');
   });
 
   it('keeps companies apart', async () => {

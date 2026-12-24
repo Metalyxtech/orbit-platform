@@ -12,7 +12,7 @@ export default async function CrmOverview() {
   const by = (s: string) => rows.filter((r) => r.company.status === 'active' && r.billing.state.status === s).length;
   const paying = rows.filter((r) => r.plan.subscribed);
   const monthly = (cur: string) => paying.filter((r) => r.billing.settings.currency === cur).reduce((n, r) => n + (r.billing.price ?? 0) / (r.billing.per === 'year' ? 12 : 1), 0);
-  const income = (['INR', 'GBP', 'USD'] as const).map((c) => [c, Math.round(monthly(c))] as const).filter(([c, n]) => c === 'INR' || n > 0);
+  const income = (['INR', 'AED', 'GBP', 'USD'] as const).map((c) => [c, Math.round(monthly(c))] as const).filter(([c, n]) => c === 'INR' || n > 0);
   const work = rows.map((r) => ({ r, why: attention(r) })).filter((x) => x.why.length);
   const setup = rows.filter((r) => r.company.status === 'active' && doneSteps(r) < r.steps.length).sort((a, b) => doneSteps(a) - doneSteps(b));
   return (

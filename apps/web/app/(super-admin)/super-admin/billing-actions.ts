@@ -60,16 +60,18 @@ export async function setCompanyBillingAction(companyId: string, form: FormData)
   const userId = await requireSuperAdmin();
   const id = z.uuid().parse(companyId);
   const db = await getDb();
+  try {
   await withTenant(db, { companyId: id, userId }, async (tx) => {
     // The free period is set in its own box (end date, extend, stop); this form keeps it as it is.
     const cur = await billingSettings(tx, id);
     const crm = (await companyIndustry(tx, id)) === 'realestate';
+    if (!crm && form.get('currency') === 'AED') throw new Error('Dirhams are for CRM clients only');
     const s = await saveBillingSettings(tx, id, {
       currency: asCurrency(String(form.get('currency') ?? '')),
       showPlans: !crm && form.get('showPlans') !== 'hide',
       trialDays: form.get('trialDays') === null ? cur.trialDays : Number(form.get('trialDays')),
     });
-    if (crm && s.currency !== cur.currency) await crmCurrencyChanged(tx, id, s.currency);
+    if (crm && s.currency !== cur.currency) await crmCurrencyChanged(tx, id, s.currency, cur.currency);
     await audit(tx, {
       companyId: id,
       actorId: null,
@@ -79,6 +81,10 @@ export async function setCompanyBillingAction(companyId: string, form: FormData)
       data: { summary: [`Billing set by SteelConnect360: ${s.currency}, plans ${s.showPlans ? 'released' : 'hidden'}, ${s.trialDays}-day trial`] },
     });
   });
+  } catch (err) {
+    if (!(err instanceof Error) || 'code' in err || err.cause) throw err;
+    redirect(`/super-admin/companies/${id}?freeError=${encodeURIComponent(err.message)}`);
+  }
   revalidatePath('/super-admin', 'layout');
 }
 

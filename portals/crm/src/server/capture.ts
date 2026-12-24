@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { companyPortalOn } from '@orbit/core/plan-portals';
 import { runAsSystem } from '@orbit/core/next';
-import { isTestLead, leadRecords, normalizePhone, readLeadFields } from '../config';
+import { isTestLead, leadRecords, readLeadFields } from '../config';
+import { MARKETS } from '../market';
 import { crmProjects } from '@orbit/db';
 import { and, asc, eq } from 'drizzle-orm';
 import { capture } from './leads';
@@ -59,7 +60,7 @@ export async function captureLead(companyId: string, key: string | null, body: u
       // Google's "Send test data" button, or a site's first test: answer yes without making a lead.
       if (site ? site.state !== 'connected' && isTestLead(raw, f.name) : raw.is_test === true || raw.is_test === 'true') {
         tests++;
-        if (site) await siteTested(tx, site, !!normalizePhone(f.phone), raw);
+        if (site) await siteTested(tx, site, !!MARKETS.india.phone(f.phone), raw);
         continue;
       }
       const got = site ? await siteLead(tx, ctx, site, f, raw) : await capture(tx, ctx, { ...f, source: f.source || source || 'Website' });

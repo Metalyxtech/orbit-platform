@@ -1,11 +1,13 @@
 import { count, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { crmPortals, customPlans, type Tx } from '@orbit/db';
+import { listMarket, marketFor } from '@orbit/portal-crm/market';
+import { platform } from '@orbit/portal-crm/server';
 import { MAX_PEOPLE, MAX_SITES, planLabel, quote } from '@orbit/portal-crm/packages';
 import type { Currency } from '../billing/plans';
 import { billingStateFor } from '../billing/state';
 import { getCustomPlan } from '../custom/plan';
-import { crmPlanOf, whenReady, writeCrmPlan } from './limits';
+import { crmPlanOf, startPrice, whenReady, writeCrmPlan } from './limits';
 
 // Super Admin's side of a CRM client's plan: its size, and the listed price or one agreed with the client.
 
@@ -19,8 +21,10 @@ export async function crmPlanForAdmin(tx: Tx, companyId: string) {
     ...plan.current,
     label: planLabel(plan.current),
     currency: state.currency as Currency,
+    /** Whose listed prices apply; null where a price is agreed. */
+    listMarket: listMarket(state.currency),
     /** On the listed price, so the client can change its plan itself. */
-    listed: plan.selfServe && state.currency === 'INR',
+    listed: plan.selfServe && !!listMarket(state.currency),
     monthly: deal?.monthlyPrice ?? null,
     yearly: deal?.yearlyPrice ?? null,
     note: deal?.note ?? '',
@@ -47,17 +51,17 @@ export const crmPlanInput = z.object({
 export async function setCrmPlan(tx: Tx, companyId: string, raw: z.input<typeof crmPlanInput>) {
   const v = crmPlanInput.parse(raw);
   const now = await crmPlanForAdmin(tx, companyId);
-  const inr = now.currency === 'INR';
-  const size = v.price === 'list' && inr ? quote(v.people, v.sites) : v;
+  const listed = now.listMarket;
+  const size = v.price === 'list' && listed ? quote(v.people, v.sites, listed) : v;
   if (size.people < now.usedPeople) throw new Error(`${now.usedPeople} people use the CRM today. Give at least ${now.usedPeople}.`);
   if (size.sites !== null && size.sites < now.usedSites) throw new Error(`This company has ${now.usedSites} property sites. Give at least ${now.usedSites}.`);
   if (now.upcoming) throw new Error(`The client has already booked a change for ${now.upcoming.from.slice(0, 10)}. Change the plan after that day.`);
   if (v.price === 'list') {
-    if (!inr) throw new Error('There is no listed price outside India. Enter the price you agreed.');
+    if (!listed) throw new Error('There is no listed price in this currency. Enter the price you agreed.');
     // The credit for unused days is worked out from the listed price, so it must be what they really pay.
     const same = now.listed && size.people === now.people && size.sites === now.sites;
     if (now.subscribed && !same) throw new Error('This client is already subscribed. They can change the plan themselves under Plan and billing, or you can agree a special price here.');
-  } else if (inr && v.monthly === null && v.yearly === null) {
+  } else if (listed && v.monthly === null && v.yearly === null) {
     throw new Error('Enter a monthly price, a yearly price, or both.');
   }
   await writeCrmPlan(tx, companyId, { people: v.people, sites: v.sites }, v.price === 'list' ? 'list' : { monthly: v.monthly, yearly: v.yearly });
@@ -65,9 +69,10 @@ export async function setCrmPlan(tx: Tx, companyId: string, raw: z.input<typeof 
   return crmPlanForAdmin(tx, companyId);
 }
 
-/** 1,849 rupees must not become 1,849 dollars: into rupees the listed price applies, elsewhere none until agreed. */
-export async function crmCurrencyChanged(tx: Tx, companyId: string, to: Currency) {
+/** 1,849 rupees must not become 1,849 dollars: the new currency's listed price applies, or none until agreed. */
+export async function crmCurrencyChanged(tx: Tx, companyId: string, to: Currency, from?: Currency) {
   const now = await crmPlanForAdmin(tx, companyId);
   if (now.subscribed) throw new Error('This client is already subscribed. End that subscription before changing the currency.');
-  await writeCrmPlan(tx, companyId, { people: now.people, sites: now.sites }, to === 'INR' ? 'list' : 'none');
+  await writeCrmPlan(tx, companyId, { people: now.people, sites: now.sites }, startPrice(to));
+  if (from && marketFor(from).id !== marketFor(to).id) await platform.marketChanged(tx, companyId);
 }

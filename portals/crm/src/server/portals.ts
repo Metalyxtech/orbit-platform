@@ -2,10 +2,11 @@ import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { SessionContext } from '@orbit/core';
 import { crmLeads, crmPlans, crmPortals, crmProjects, customPlans, type Tx } from '@orbit/db';
-import { normalizePhone, siteStatus, sourceName, type LeadFields } from '../config';
+import { siteStatus, sourceName, type LeadFields } from '../config';
 import { atListPrice, PROPERTY_SITES, sitesText, sizeFromPeople } from '../packages';
+import { MARKETS } from '../market';
 import { capture } from './leads';
-import { isDuplicate, myRole, notReady, requireRole, sellers, team } from './shared';
+import { isDuplicate, marketOf, myRole, notReady, requireRole, sellers, team } from './shared';
 
 // Property sites (99acres, Magicbricks...). Each one gets its own address with its own key, which the
 // client gives to their account manager there; the site then sends every enquiry to it.
@@ -31,7 +32,7 @@ export async function siteLimit(tx: Tx, companyId: string): Promise<number | nul
   // Registered before plans had a size: by people, unless SteelConnect360 agreed a price by hand.
   const [deal] = await tx.select().from(customPlans).where(eq(customPlans.companyId, companyId));
   const size = deal?.maxUsers ? sizeFromPeople(deal.maxUsers) : null;
-  return size && atListPrice(deal, size) ? size.sites : null;
+  return size && atListPrice(deal, size, (await marketOf(tx, companyId)).id) ? size.sites : null;
 }
 
 export async function page(tx: Tx, ctx: SessionContext) {
@@ -124,7 +125,7 @@ export async function siteTested(tx: Tx, p: Portal, hasPhone: boolean, raw: Reco
   await set(tx, p, hasPhone ? { testedAt: new Date(), problem: null, problemAt: null } : { problem: noPhone(raw), problemAt: new Date() });
 }
 export async function siteLead(tx: Tx, ctx: SessionContext, p: Portal, f: LeadFields, raw: Record<string, unknown>) {
-  if (!normalizePhone(f.phone)) {
+  if (!MARKETS.india.phone(f.phone)) {
     await set(tx, p, { problem: noPhone(raw), problemAt: new Date() });
     return null;
   }

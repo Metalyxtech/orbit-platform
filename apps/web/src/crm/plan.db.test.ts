@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import type { SessionContext } from '@orbit/core';
 import { setCompanyIndustry } from '@orbit/core';
 import { getDb } from '@orbit/core/next';
-import { billingEvents, companies, companyPortals, companySubscriptions, crmPlans, crmPortals, customPlans, memberships, users, withTenant, type Tx } from '@orbit/db';
+import { billingEvents, companies, companyPortals, companySubscriptions, crmPlans, crmPortals, crmProjects, customPlans, memberships, users, withTenant, type Tx } from '@orbit/db';
 import type { RzSubscription } from '../billing/razorpay';
 
 // A pretend Razorpay: remembers what it was asked to create and cancel. No network.
@@ -19,7 +19,7 @@ vi.mock('../billing/razorpay', () => ({
 }));
 import { billingState, confirmCheckout } from '../billing/state';
 import { saveBillingSettings } from '../billing/admin';
-import { portals } from '@orbit/portal-crm/server';
+import { platform, portals } from '@orbit/portal-crm/server';
 import { crmCurrencyChanged, crmPlanForAdmin, setCrmPlan } from './admin';
 import { crmBilling, startCrmCheckout, startCrmPlan, unusedValue } from './plan';
 
@@ -178,8 +178,27 @@ describe.skipIf(!process.env.CRM_TEST_DB)('CRM subscriptions on a real database'
   it('does not turn a rupee price into dollars', async () => {
     const to = (currency: 'INR' | 'USD') => run(async (tx) => { await saveBillingSettings(tx, ctx.companyId, { currency, showPlans: false, trialDays: 7 }); await crmCurrencyChanged(tx, ctx.companyId, currency); return crmPlanForAdmin(tx, ctx.companyId); });
     expect(await to('USD')).toMatchObject({ currency: 'USD', listed: false, monthly: null, yearly: null, people: 5 });
-    await expect(run((tx) => setCrmPlan(tx, ctx.companyId, { people: 5, sites: 1, price: 'list', monthly: null, yearly: null }))).rejects.toThrow('no listed price outside India');
+    await expect(run((tx) => setCrmPlan(tx, ctx.companyId, { people: 5, sites: 1, price: 'list', monthly: null, yearly: null }))).rejects.toThrow('no listed price in this currency');
     expect(await to('INR')).toMatchObject({ currency: 'INR', listed: true, yearly: 25899 });
+  });
+
+  it('sells the UAE plan in dirhams with no tax, and moves the CRM to UAE rules', async () => {
+    const to = (currency: 'INR' | 'AED', from: 'INR' | 'AED') => run(async (tx) => { await saveBillingSettings(tx, ctx.companyId, { currency, showPlans: false, trialDays: 7 }); await crmCurrencyChanged(tx, ctx.companyId, currency, from); return crmPlanForAdmin(tx, ctx.companyId); });
+    expect(await to('AED', 'INR')).toMatchObject({ currency: 'AED', listed: true, people: 5, yearly: 5 * 840, monthly: 5 * 84 });
+    expect(await run((tx) => platform.platformSettings(tx, ctx.companyId))).toMatchObject({ gstPct: 0, stampPct: 4, regPct: 0 });
+    expect((await bill()).crm).toMatchObject({ selfServe: true, market: 'uae', currency: 'AED', yearly: 4200 });
+    expect(await run((tx) => portals.siteLimit(tx, ctx.companyId))).toBe(1);
+    const c = await checkout({ people: 8, sites: 3, cycle: 'yearly' });
+    expect(c.currency).toBe('AED');
+    expect(rzp.subs.at(-1)!.planAmount).toBe(6720 * 100);
+    await confirm(c.subscriptionId, { status: 'active', current_end: unix(365) });
+    expect((await bill()).state).toMatchObject({ status: 'active', currency: 'AED', limits: { users: 8 } });
+  });
+
+  it('does not turn a project’s rupee prices into dirhams', async () => {
+    await run((tx) => tx.insert(crmProjects).values({ companyId: ctx.companyId, name: 'Old prices', rate: 6400 }));
+    await expect(run(async (tx) => { await saveBillingSettings(tx, ctx.companyId, { currency: 'AED', showPlans: false, trialDays: 7 }); await crmCurrencyChanged(tx, ctx.companyId, 'AED', 'INR'); })).rejects.toThrow('old currency');
+    expect((await bill()).crm.currency).toBe('INR');
   });
 
   it('counts a confirmed payment once', async () => {

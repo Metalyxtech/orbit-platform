@@ -3,10 +3,11 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Chip, ConfirmDialog, EmptyState, Field } from '@orbit/ui';
 import { askDiscountAction, bookAction, decideDiscountAction, holdUnitAction, releaseUnitAction, shareSheetAction, updateUnitAction } from '../actions';
-import { costSheet, emi, inr, isBoss, short, UNIT_LABEL, type UnitStatus } from '../config';
+import { costSheet, emi, isBoss, UNIT_LABEL, type UnitStatus } from '../config';
 import type { UnitBoard } from '../server/units';
 import { dateTime } from './format';
 import { openLater } from './LeadClients';
+import { useMarket } from './market';
 import { useRun } from './useRun';
 
 type Buyer = { id: string; name: string; phone: string };
@@ -14,6 +15,7 @@ type Unit = UnitBoard['units'][number];
 const TONE = { available: 'ok', held: 'warn', booked: 'steel', blocked: 'grey' } as const;
 
 export function UnitsView({ d, buyers, leadId, unitId, tz, company }: { d: UnitBoard; buyers: Buyer[]; leadId?: string; unitId?: string; tz: string; company: string }) {
+  const { short } = useMarket();
   const [sel, setSel] = useState<string | null>(unitId ?? null);
   const [type, setType] = useState('');
   const [only, setOnly] = useState<UnitStatus | ''>('');
@@ -51,6 +53,8 @@ export function UnitsView({ d, buyers, leadId, unitId, tz, company }: { d: UnitB
 }
 
 function UnitPanel({ d, u, buyers, leadId, tz, company, onClose }: { d: UnitBoard; u: Unit; buyers: Buyer[]; leadId?: string; tz: string; company: string; onClose: () => void }) {
+  const { symbol } = useMarket();
+  const { inr, count, tax, duty } = useMarket();
   const { busy, run, router } = useRun();
   // On a phone the sheet opens above the towers: bring it into view.
   const box = useRef<HTMLElement>(null);
@@ -73,7 +77,7 @@ function UnitPanel({ d, u, buyers, leadId, tz, company, onClose }: { d: UnitBoar
   const line = (l: string, v: number, minus = false) => (v || l === 'Unit price') && <div><dt>{l}</dt><dd>{minus ? '−' : ''}{inr(v)}</dd></div>;
   return (
     <aside ref={box} className="o-panel crm-sheet crm-print" aria-label={`Unit ${u.unitNo}`}>
-      <div className="o-panel-head"><div><h2>{u.unitNo}</h2><p>{u.type}, {u.area.toLocaleString('en-IN')} sq ft, floor {u.floor}{u.facing ? `, ${u.facing} facing` : ''}</p></div><button className="crm-close noprint" aria-label="Close" onClick={onClose}>×</button></div>
+      <div className="o-panel-head"><div><h2>{u.unitNo}</h2><p>{u.type}, {count(u.area)} sq ft, floor {u.floor}{u.facing ? `, ${u.facing} facing` : ''}</p></div><button className="crm-close noprint" aria-label="Close" onClick={onClose}>×</button></div>
       <p className="crm-only-print"><strong>{company}</strong><br />{p.name}{p.location ? `, ${p.location}` : ''}{p.reraNo ? `. RERA ${p.reraNo}` : ''}{who ? <><br />Prepared for {who}</> : null}</p>
       <div className="noprint"><Chip tone={TONE[u.status]}>{UNIT_LABEL[u.status]}</Chip> {u.buyer && <span className="muted">{u.leadId ? <Link href={`/estatedesk/leads/view?id=${u.leadId}`}>{u.buyer}</Link> : u.buyer}{u.holdUntil ? `, until ${dateTime(u.holdUntil, tz)}` : ''}</span>}</div>
 
@@ -87,7 +91,7 @@ function UnitPanel({ d, u, buyers, leadId, tz, company, onClose }: { d: UnitBoar
           <dl className="crm-sum">
             {line('Unit price', c.list)}{line(`Discount ${discount}%`, c.discount, true)}{line(`Parking (${parking})`, c.parking)}{line('Amenities', c.amenities)}
             <div className="sub"><dt>Agreement value</dt><dd>{inr(c.agreement)}</dd></div>
-            {line(`GST ${d.rates.gstPct}%`, c.gst)}{line(`Stamp duty ${d.rates.stampPct}%`, c.stamp)}{line(`Registration ${d.rates.regPct}%`, c.registration)}
+            {line(`${tax} ${d.rates.gstPct}%`, c.gst)}{line(`${duty} ${d.rates.stampPct}%`, c.stamp)}{line(`Registration ${d.rates.regPct}%`, c.registration)}
             <div className="total"><dt>Total</dt><dd>{inr(c.total)}</dd></div>
           </dl>
           <details className="crm-emi"><summary>Home loan: {inr(emi((c.agreement * loan.pct) / 100, loan.rate, loan.years))} a month</summary>
@@ -111,7 +115,7 @@ function UnitPanel({ d, u, buyers, leadId, tz, company, onClose }: { d: UnitBoar
       </div>
 
       <ConfirmDialog open={ask === 'book'} title={`Book ${u.unitNo} for ${who ?? 'this buyer'}?`} confirmLabel="Book unit" variant="ok" confirmDisabled={busy} onCancel={() => setAsk(null)} onConfirm={async () => { const r = await run(() => bookAction(sheet), `${u.unitNo} booked`); if (r) router.push(`/estatedesk/bookings/view?id=${r.id}`); }}>
-        <p>The price is fixed at <strong>{inr(c.agreement)}</strong> plus {inr(c.gst)} GST{discount ? `, with ${discount}% discount` : ''}. The payment stages are made and the first invoice is raised.</p>
+        <p>The price is fixed at <strong>{inr(c.agreement)}</strong>{c.gst > 0 && <> plus {inr(c.gst)} {tax}</>}{discount ? `, with ${discount}% discount` : ''}. The payment stages are made and the first invoice is raised.</p>
       </ConfirmDialog>
       <ConfirmDialog open={ask === 'discount'} title={`Ask for ${discount}% discount`} confirmLabel="Send request" confirmDisabled={busy} onCancel={() => setAsk(null)} onConfirm={async () => { if (await run(() => askDiscountAction({ ...sheet, reason }), 'Request sent to your manager')) setAsk(null); }}>
         <Field label="Why does the buyer need it?"><textarea className="o-input" rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
@@ -119,7 +123,7 @@ function UnitPanel({ d, u, buyers, leadId, tz, company, onClose }: { d: UnitBoar
       <ConfirmDialog open={ask === 'edit'} title={`Edit ${u.unitNo}`} confirmLabel="Save" confirmDisabled={busy} onCancel={() => setAsk(null)} onConfirm={async () => { if (await run(() => updateUnitAction({ ...form, id: u.id, price: form.price || null }), 'Saved')) setAsk(null); }}>
         <div className="crm-form">
           <Field label="Type"><input className="o-input" value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} /></Field><Field label="Area (sq ft)"><input className="o-input" type="number" value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })} /></Field>
-          <Field label="Facing"><input className="o-input" value={form.facing} onChange={(e) => setForm({ ...form, facing: e.target.value })} /></Field><Field label="Fixed price (₹)" help="Empty: worked out from the project rate"><input className="o-input" type="number" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} /></Field>
+          <Field label="Facing"><input className="o-input" value={form.facing} onChange={(e) => setForm({ ...form, facing: e.target.value })} /></Field><Field label={`Fixed price (${symbol})`} help="Empty: worked out from the project rate"><input className="o-input" type="number" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} /></Field>
           <label className="o-row"><input type="checkbox" className="o-check" checked={form.blocked} onChange={(e) => setForm({ ...form, blocked: e.target.checked })} /> Not for sale</label>
         </div>
       </ConfirmDialog>

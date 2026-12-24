@@ -2,8 +2,8 @@ import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { SessionContext } from '@orbit/core';
 import { crmBookings, crmLeads, crmMilestones, crmProjects, crmReceipts, crmUnits, type Tx } from '@orbit/db';
-import { canBill, costSheet, DEFAULT_PLAN, inr, PAY_MODES, splitPlan, unitStatus } from '../config';
-import { isDuplicate, lockLead, log, myRole, names, nextNumber, requireRole, settings, today } from './shared';
+import { canBill, costSheet, DEFAULT_PLAN, splitPlan, unitStatus } from '../config';
+import { marketOf, isDuplicate, lockLead, log, myRole, names, nextNumber, requireRole, settings, today } from './shared';
 import { lockUnit } from './units';
 
 const DAY = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose a date');
@@ -39,6 +39,7 @@ export async function book(tx: Tx, ctx: SessionContext, raw: z.input<typeof book
   await tx.insert(crmMilestones).values(splitPlan(p.plan.length ? p.plan : DEFAULT_PLAN, c.agreement, c.gst).map((s) => ({ ...s, companyId: ctx.companyId, bookingId: id, ...(s.position === 0 ? { invoiceNo, invoicedOn: day, dueOn: addDays(day, 7) } : {}) })));
   await tx.update(crmUnits).set({ status: 'booked', leadId: lead.id, heldBy: null, holdUntil: null }).where(eq(crmUnits.id, u.id));
   await tx.update(crmLeads).set({ stage: 'booked', lostReason: null, updatedAt: new Date(), ...(lead.firstContactAt ? {} : { firstContactAt: new Date() }) }).where(eq(crmLeads.id, lead.id));
+  const { inr } = await marketOf(tx, ctx.companyId);
   await log(tx, ctx, lead.id, 'unit', `Booked ${u.unitNo}, ${number}, at ${inr(c.agreement)}`);
   return { id };
 }
@@ -111,6 +112,7 @@ async function lockStage(tx: Tx, ctx: SessionContext, id: string) {
 export async function raise(tx: Tx, ctx: SessionContext, raw: { id: string; dueOn: string }) {
   requireRole(await myRole(tx, ctx), 'accounts');
   const { m, leadId } = await lockStage(tx, ctx, raw.id);
+  const { inr } = await marketOf(tx, ctx.companyId);
   if (m.invoiceNo) throw new Error(`Already invoiced as ${m.invoiceNo}`);
   const day = today(ctx);
   const dueOn = DAY.parse(raw.dueOn);
@@ -121,10 +123,12 @@ export async function raise(tx: Tx, ctx: SessionContext, raw: { id: string; dueO
   return { invoiceNo };
 }
 
-const receiptInput = z.object({ milestoneId: z.uuid(), amount: z.coerce.number().positive('Enter the amount received'), mode: z.enum(PAY_MODES as [string, ...string[]]), reference: z.string().trim().max(120).optional(), receivedOn: DAY });
+const receiptInput = z.object({ milestoneId: z.uuid(), amount: z.coerce.number().positive('Enter the amount received'), mode: z.string().max(40), reference: z.string().trim().max(120).optional(), receivedOn: DAY });
 export async function receive(tx: Tx, ctx: SessionContext, raw: z.input<typeof receiptInput>) {
   requireRole(await myRole(tx, ctx), 'accounts');
+  const { inr, payModes } = await marketOf(tx, ctx.companyId);
   const v = receiptInput.parse(raw);
+  if (!payModes.includes(v.mode)) throw new Error('Choose how it was paid');
   const { m, leadId } = await lockStage(tx, ctx, v.milestoneId);
   if (!m.invoiceNo) throw new Error('Raise the invoice for this stage first');
   if (v.receivedOn > today(ctx)) throw new Error('The payment date cannot be in the future');

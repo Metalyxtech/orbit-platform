@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { biggerThan, encodePick, PACKAGES, parsePick, planChange, quote, quoteName } from './packages';
+import { biggerThan, encodePick, PACKAGES, parsePick, planChange, PRICES, quote, quoteName } from './packages';
 
 describe('the best plan for a team', () => {
   it('sells each package at its own price', () => {
@@ -13,20 +13,29 @@ describe('the best plan for a team', () => {
     expect(quote(25, 0)).toMatchObject({ people: 25, sites: null, yearly: 68499 + 5 * 3700 });
   });
   it('includes WhatsApp messages that cost far less than the plan', () => {
-    expect([quote(3, 1), quote(8, 3), quote(20, null), quote(25, null)].map((q) => q.credits)).toEqual([500, 1500, 5000, 5500]);
-    // ₹0.115 a credit plus 18% GST, all of them used.
-    for (let p = 1; p <= 500; p++) expect(quote(p, 0).credits * 0.115 * 1.18).toBeLessThan((quote(p, 0).yearly / 12) * 0.12);
+    expect([quote(3, 1), quote(8, 3), quote(20, null), quote(25, null)].map((q) => q.credits)).toEqual([200, 500, 1500, 1625]);
+    // Every message used: ₹0.115 plus 18% GST, or AED 0.0576.
+    for (const [market, each] of [['india', 0.115 * 1.18], ['uae', 0.0576]] as const)
+      for (let p = 1; p <= 500; p++) expect(quote(p, 0, market).credits * each).toBeLessThan((quote(p, 0, market).yearly / 12) * 0.07);
+  });
+  it('costs half of Leadrat in the UAE: AED 70 a person a month, paid yearly', () => {
+    for (const p of PRICES.uae.packages) {
+      expect(p.yearly).toBe(p.users * 70 * 12);
+      expect(quote(p.users, p.sites, 'uae')).toMatchObject({ market: 'uae', monthly: p.monthly, yearly: p.yearly });
+    }
+    expect(quote(25, 0, 'uae').yearly).toBe(25 * 840);
   });
   it('never charges less for more, never gives less than asked, and keeps its price when asked again', () => {
+    for (const market of ['india', 'uae'] as const)
     for (let people = 1; people <= 60; people++)
       for (let sites = 0; sites <= 12; sites++) {
-        const q = quote(people, sites);
+        const q = quote(people, sites, market);
         expect(q.people).toBeGreaterThanOrEqual(people);
         if (q.sites !== null) expect(q.sites).toBeGreaterThanOrEqual(sites);
         for (const c of ['monthly', 'yearly'] as const) {
-          expect(quote(people + 1, sites)[c]).toBeGreaterThanOrEqual(q[c]);
-          expect(quote(people, sites + 1)[c]).toBeGreaterThanOrEqual(q[c]);
-          expect(quote(q.people, q.sites)[c]).toBe(q[c]);
+          expect(quote(people + 1, sites, market)[c]).toBeGreaterThanOrEqual(q[c]);
+          expect(quote(people, sites + 1, market)[c]).toBeGreaterThanOrEqual(q[c]);
+          expect(quote(q.people, q.sites, market)[c]).toBe(q[c]);
         }
         expect(q.yearly).toBeLessThan(q.monthly * 12);
       }
@@ -53,8 +62,10 @@ describe('changing a plan', () => {
 });
 
 it('carries a choice across the sign-in, and ignores anything odd', () => {
-  expect(parsePick(encodePick({ people: 12, sites: ['99acres', 'housing'] }))).toEqual({ people: 12, sites: ['99acres', 'housing'] });
-  expect(parsePick('professional')).toEqual({ people: 8, sites: [] });
-  expect(parsePick('p5_evil.99acres')).toEqual({ people: 5, sites: ['99acres'] });
+  expect(parsePick(encodePick({ market: 'india', people: 12, sites: ['99acres', 'housing'] }))).toEqual({ market: 'india', people: 12, sites: ['99acres', 'housing'] });
+  expect(parsePick('professional')).toEqual({ market: 'india', people: 8, sites: [] });
+  expect(parsePick('p5_evil.99acres')).toEqual({ market: 'india', people: 5, sites: ['99acres'] });
+  expect(parsePick('uae_p5_bayut.99acres')).toEqual({ market: 'uae', people: 5, sites: ['bayut'] });
+  expect(encodePick(parsePick('uae_p5_bayut')!)).toBe('uae_p5_bayut');
   for (const x of ['p0_', 'p5', '<script>', null, 'p5_' + 'a'.repeat(300)]) expect(parsePick(x)).toBeNull();
 });

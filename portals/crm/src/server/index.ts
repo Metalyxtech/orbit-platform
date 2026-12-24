@@ -11,4 +11,4 @@ export * as platform from './platform';
 export * as dashboard from './dashboard';
 export * as queue from './queue';
 export { approvalFlows } from './queue';
-export { myRole, notReady, NOT_READY, PORTAL, sellers, team, today } from './shared';
+export { marketOf, myRole, notReady, NOT_READY, PORTAL, sellers, team, today } from './shared';

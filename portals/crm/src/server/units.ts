@@ -2,8 +2,8 @@ import { and, asc, count, desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { SessionContext } from '@orbit/core';
 import { crmDiscounts, crmLeads, crmProjects, crmUnits, type Tx } from '@orbit/db';
-import { costSheet, DEFAULT_PLAN, fillTemplate, inr, isBoss, listPrice, planTotal, unitStatus, waLink, type CrmRole } from '../config';
-import { isDuplicate, lockLead, log, myRole, names, requireRole, settings, touched } from './shared';
+import { costSheet, DEFAULT_PLAN, fillTemplate, isBoss, listPrice, planTotal, unitStatus, waLink, type CrmRole } from '../config';
+import { marketOf, isDuplicate, lockLead, log, myRole, names, requireRole, settings, touched } from './shared';
 
 export const projects = (tx: Tx, ctx: SessionContext) => tx.select().from(crmProjects).where(eq(crmProjects.companyId, ctx.companyId)).orderBy(asc(crmProjects.createdAt));
 
@@ -147,10 +147,11 @@ export async function shareSheet(tx: Tx, ctx: SessionContext, raw: z.input<typeo
   if (!(await mayOffer(tx, ctx, me, cfg.discountLimit, v))) throw new Error(`You can offer up to ${cfg.discountLimit}%. Ask your manager for more.`);
   const [p] = await tx.select().from(crmProjects).where(eq(crmProjects.id, u.projectId));
   const c = costSheet(u, p, cfg, v);
+  const { inr, tax, duty } = await marketOf(tx, ctx.companyId);
   const lines = [
     fillTemplate('Hi {name}, here is the price for ' + `${u.unitNo} (${u.type}, ${u.area} sq ft) at ${p.name}:`, { name: lead.name, project: p.name, owner: ctx.name, company: ctx.companyName }), '',
     `Unit price: ${inr(c.list)}`, ...(c.discount ? [`Discount: -${inr(c.discount)}`] : []), ...(c.parking ? [`Parking: ${inr(c.parking)}`] : []), ...(c.amenities ? [`Amenities: ${inr(c.amenities)}`] : []),
-    `Agreement value: ${inr(c.agreement)}`, `GST: ${inr(c.gst)}`, `Stamp duty and registration: ${inr(c.stamp + c.registration)}`, `Total: ${inr(c.total)}`, '', 'Indicative price. Taxes and duties are as applicable on the day.', `${ctx.name}, ${ctx.companyName}`,
+    `Agreement value: ${inr(c.agreement)}`, ...(c.gst ? [`${tax}: ${inr(c.gst)}`] : []), `${duty}${c.registration ? ' and registration' : ''}: ${inr(c.stamp + c.registration)}`, `Total: ${inr(c.total)}`, '', 'Indicative price. Taxes and duties are as applicable on the day.', `${ctx.name}, ${ctx.companyName}`,
   ];
   await log(tx, ctx, lead.id, 'whatsapp', `Cost sheet for ${u.unitNo} opened in WhatsApp: ${inr(c.agreement)}${v.discountPct ? ` with ${v.discountPct}% discount` : ''}`);
   await touched(tx, lead);

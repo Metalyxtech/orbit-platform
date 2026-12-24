@@ -3,10 +3,11 @@ import { useState } from 'react';
 import { Button, Chip, ConfirmDialog, Field } from '@orbit/ui';
 import { addPortalAction, askedPortalAction, matchListingAction, newPortalKeyAction, portalOwnerAction, removePortalAction } from '../actions';
 import { siteStatus } from '../config';
-import { PROPERTY_SITES, sitesText } from '../packages';
+import { PROPERTY_SITES, sitesIn, sitesText } from '../packages';
 import type { PortalsPage } from '../server/portals';
 import { Copy } from './Copy';
 import { ago } from './format';
+import { useMarket } from './market';
 import { useRun } from './useRun';
 
 type Site = PortalsPage['rows'][number];
@@ -14,12 +15,13 @@ type Site = PortalsPage['rows'][number];
 /** Connect lead sources > property sites: add one, send its address to the site, watch the leads arrive. */
 export function PropertySites({ d, company, address }: { d: PortalsPage; company: string; address: string }) {
   const { busy, run, refresh, refreshing } = useRun();
+  const { id: market } = useMarket();
   const [open, setOpen] = useState<string | null>(null);
   const [other, setOther] = useState<string | null>(null);
   const [gone, setGone] = useState<Site | null>(null);
   const [fresh, setFresh] = useState<Site | null>(null);
   const full = d.limit !== null && d.rows.length >= d.limit;
-  const free = PROPERTY_SITES.filter((s) => !d.rows.some((r) => r.site === s.id));
+  const free = sitesIn(market).filter((s) => !d.rows.some((r) => r.site === s.id));
   async function add(site: string, name?: string) {
     const r = await run(() => addPortalAction({ site, name }));
     if (r) (setOpen(r.id), setOther(null));

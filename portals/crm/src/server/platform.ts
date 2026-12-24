@@ -1,10 +1,10 @@
 import { and, asc, count, eq, gte, max } from 'drizzle-orm';
 import type { SessionContext } from '@orbit/core';
-import { crmLeads, crmPortals, crmProjects, type Tx } from '@orbit/db';
+import { crmLeads, crmPortals, crmProjects, crmSettings, type Tx } from '@orbit/db';
 import { siteStatus } from '../config';
 import { creditUse } from './credits';
 import { verifyToken } from './whatsapp';
-import { notReady, settings, SYSTEM } from './shared';
+import { marketOf, notReady, settings, SYSTEM } from './shared';
 
 // What SteelConnect360's Super Admin sees and sets for a CRM client. Never a buyer's details, and never
 // a client's keys: those stay inside the company.
@@ -36,6 +36,17 @@ export async function platformUsage(tx: Tx, companyId: string): Promise<typeof N
   const sites = await safe([] as PlatformSite[], async (sp) =>
     (await sp.select().from(crmPortals).where(eq(crmPortals.companyId, companyId)).orderBy(asc(crmPortals.createdAt), asc(crmPortals.name))).map((s) => ({ id: s.id, site: s.site, name: s.name, state: s.state, ...siteStatus(s), leads: s.leads, lastAt: s.lastAt })));
   return { ...used, sites };
+}
+
+/**
+ * The company moved between India and the UAE: taxes start again from that country's rates. Not once it has
+ * projects, whose prices would silently turn from one currency into the other.
+ */
+export async function marketChanged(tx: Tx, companyId: string) {
+  const [p] = await tx.select({ n: count() }).from(crmProjects).where(eq(crmProjects.companyId, companyId));
+  if (p.n) throw new Error('This client already has projects with prices in the old currency. Remove them first (sample data too).');
+  await settings(tx, companyId);
+  await tx.update(crmSettings).set({ ...(await marketOf(tx, companyId)).rates, gstin: null }).where(eq(crmSettings.companyId, companyId));
 }
 
 /** The CRM's working rules, for the set-up form; null before the CRM's migration. */

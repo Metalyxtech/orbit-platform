@@ -176,7 +176,7 @@ export interface Payment {
   checkout: PendingCheckout | null;
 }
 
-const asCurrency = (c: string): InvoiceCurrency => (c === 'USD' || c === 'GBP' ? c : 'INR');
+const asCurrency = (c: string): InvoiceCurrency => (c === 'USD' || c === 'GBP' || c === 'AED' ? c : 'INR');
 const day = (unix: number | null) => (unix ? new Date(unix * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }) : null);
 
 /** What was bought, as invoice lines (before tax), adding up exactly to the taxable value. */

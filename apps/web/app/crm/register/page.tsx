@@ -1,13 +1,13 @@
 import { redirect } from 'next/navigation';
 import { getSession } from '@orbit/core/next';
 import { DEFAULT_PICK, parsePick } from '@orbit/portal-crm/packages';
-import { PlanPicker } from '@orbit/portal-crm/plan-picker';
 import { TRIAL_DAYS } from '@/billing/plans';
 import { joinableCompanies } from '@/company-directory';
 import { crmChoice } from '@/crm/entry';
 import { requireAgreement } from '@/legal/gate';
 import { joinCompanyAction, registerCompanyAction } from '@/session-actions';
 import { CrmFrame } from '../CrmFrame';
+import { CountryPlan } from './CountryPlan';
 
 export const metadata = { title: 'Set up your company · EstateDesk CRM' };
 export const dynamic = 'force-dynamic';
@@ -73,29 +73,13 @@ export default async function CrmRegister({ searchParams }: { searchParams: Prom
             Your job title
             <input name="title" maxLength={100} placeholder="Owner" autoComplete="organization-title" />
           </label>
-          <label>
-            Country
-            <select name="country" defaultValue="india">
-              <option value="india">India (₹)</option>
-              <option value="uk">United Kingdom (£)</option>
-              <option value="abroad">Any other country ($)</option>
-            </select>
-          </label>
-          <label>
-            Time zone
-            <select name="timezone" defaultValue="Asia/Kolkata">
-              {['Asia/Kolkata', 'Asia/Dubai', 'Asia/Riyadh', 'Asia/Qatar', 'Asia/Singapore', 'Europe/London', 'America/New_York', 'Australia/Perth', 'UTC'].map((t) => (
-                <option key={t}>{t}</option>
-              ))}
-            </select>
-          </label>
-          <PlanPicker mode="form" start={picked} />
+          <CountryPlan picked={picked} />
           <label>
             Anything else you need? (optional)
             <textarea name="crmNeeds" rows={3} maxLength={2000} placeholder="For example: our own booking form, or another site to connect" />
           </label>
           <p>
-            Nothing to pay now. SteelConnect360 checks your registration, then you have {TRIAL_DAYS} free days. You choose monthly or yearly when you pay, and can change the numbers any time. Outside India we send you the price in your currency.
+            Nothing to pay now. SteelConnect360 checks your registration, then you have {TRIAL_DAYS} free days. You choose monthly or yearly when you pay, and can change the numbers any time.
           </p>
           <button className="btn main" type="submit">
             Register company

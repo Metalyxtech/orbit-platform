@@ -1,6 +1,7 @@
 import { asc } from 'drizzle-orm';
 import { devAuthEnabled, getDb } from '@orbit/core/next';
 import { users } from '@orbit/db';
+import { MARKETS } from '@orbit/portal-crm/market';
 import { DEFAULT_PICK, encodePick, parsePick, quote, quoteName } from '@orbit/portal-crm/packages';
 import { PolicyLinks } from '@/legal/PolicyLinks';
 import { EmailSignIn } from '../../(auth)/EmailSignIn';
@@ -25,9 +26,9 @@ export default async function CrmStart({ searchParams }: { searchParams: Promise
       {mode === 'new' && (
         <div className="picked">
           <span>
-            <strong>{quoteName(quote(pick.people, pick.sites.length))}</strong>, {pick.people} {pick.people === 1 ? 'person' : 'people'}
+            <strong>{quoteName(quote(pick.people, pick.sites.length, pick.market))}</strong>, {pick.people} {pick.people === 1 ? 'person' : 'people'}
           </span>
-          <a href="/crm#packages">Change</a>
+          <a href={`${MARKETS[pick.market].landing}#packages`}>Change</a>
         </div>
       )}
       {sp.error && (

@@ -497,7 +497,7 @@ export function BillingClient({
           columns={[
             { key: 'd', header: 'Date', render: (r) => date(r.at) },
             { key: 't', header: 'Event', render: (r) => EVENT[r.type] ?? r.type },
-            { key: 'a', header: 'Amount', num: true, render: (r) => (r.amount ? money(r.amount / 100, r.currency === 'USD' || r.currency === 'GBP' || r.currency === 'INR' ? r.currency : cur) : '-') },
+            { key: 'a', header: 'Amount', num: true, render: (r) => (r.amount ? money(r.amount / 100, r.currency === 'USD' || r.currency === 'GBP' || r.currency === 'AED' || r.currency === 'INR' ? r.currency : cur) : '-') },
             { key: 'r', header: 'Reference', render: (r) => <span className="faint" style={{ fontSize: 11 }}>{r.ref}</span> },
           ]}
         />

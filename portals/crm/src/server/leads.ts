@@ -2,8 +2,8 @@ import { and, count, desc, eq, ilike, inArray, isNull, or, sql } from 'drizzle-o
 import { z } from 'zod';
 import type { SessionContext } from '@orbit/core';
 import { crmActivities, crmBookings, crmDiscounts, crmLeads, crmProjects, crmRules, crmSettings, crmTasks, crmUnits, type Tx } from '@orbit/db';
-import { budgetLakh, isBoss, normalizePhone, OPEN_STAGES, sourceName, STAGES, unitStatus, type Stage } from '../config';
-import { actor, isDuplicate, leadScope, lockLead, log, myRole, names, requireRole, sellers, settings, team, touched } from './shared';
+import { isBoss, OPEN_STAGES, sourceName, STAGES, unitStatus, type Stage } from '../config';
+import { marketOf, actor, isDuplicate, leadScope, lockLead, log, myRole, names, requireRole, sellers, settings, team, touched } from './shared';
 
 export const PAGE_SIZE = 50;
 const text = (max: number) => z.string().trim().max(max).optional().transform((v) => v || null);
@@ -94,12 +94,13 @@ export async function create(tx: Tx, ctx: SessionContext, raw: z.input<typeof le
   const me = await myRole(tx, ctx);
   requireRole(me, 'exec', 'manager');
   const v = leadInput.parse(raw);
-  const phoneNorm = normalizePhone(v.phone);
+  const M = await marketOf(tx, ctx.companyId);
+  const phoneNorm = M.phone(v.phone);
   if (!phoneNorm) throw new Error('Enter a valid mobile number');
   await checkProject(tx, ctx, v.projectId);
   const source = sourceName(v.source);
   const ownerId = !isBoss(me) ? ctx.membershipId : v.ownerId ? (await checkOwner(tx, ctx, v.ownerId)).id : await pickOwner(tx, ctx, source, v.projectId);
-  const id = await insertLead(tx, ctx, { name: v.name, phone: v.phone, phoneNorm, email: v.email, source, projectId: v.projectId, requirement: v.requirement, budgetLakh: budgetLakh(v.budget ?? ''), ownerId });
+  const id = await insertLead(tx, ctx, { name: v.name, phone: v.phone, phoneNorm, email: v.email, source, projectId: v.projectId, requirement: v.requirement, budgetLakh: M.budget.read(v.budget ?? ''), ownerId });
   if (!id) {
     const [dup] = await tx.select({ name: crmLeads.name, ownerId: crmLeads.ownerId }).from(crmLeads).where(and(eq(crmLeads.companyId, ctx.companyId), eq(crmLeads.phoneNorm, phoneNorm)));
     const owner = dup?.ownerId ? (await names(tx, [dup.ownerId])).get(dup.ownerId) : null;
@@ -111,7 +112,8 @@ export async function create(tx: Tx, ctx: SessionContext, raw: z.input<typeof le
 
 /** A lead that arrived by itself (form, portal, WhatsApp). A known number becomes a repeat enquiry on the same lead. */
 export async function capture(tx: Tx, ctx: SessionContext, v: { name: string; phone: string; email?: string; source: string; project?: string; requirement?: string; budget?: string; projectId?: string | null; ownerId?: string | null }) {
-  const phoneNorm = normalizePhone(v.phone);
+  const M = await marketOf(tx, ctx.companyId);
+  const phoneNorm = M.phone(v.phone);
   if (!phoneNorm) return null;
   const source = sourceName(v.source);
   const [project] = v.projectId
@@ -124,7 +126,7 @@ export async function capture(tx: Tx, ctx: SessionContext, v: { name: string; ph
   let known = await find();
   if (!known) {
     const ownerId = v.ownerId ?? (await pickOwner(tx, ctx, source, project?.id ?? null));
-    const id = await insertLead(tx, ctx, { name: (v.name.trim() || `Buyer ${phoneNorm.slice(-4)}`).slice(0, 120), phone: v.phone.trim().slice(0, 40), phoneNorm, email: v.email?.trim().slice(0, 200) || null, source, projectId: project?.id ?? null, requirement, budgetLakh: budgetLakh(v.budget ?? ''), ownerId });
+    const id = await insertLead(tx, ctx, { name: (v.name.trim() || `Buyer ${phoneNorm.slice(-4)}`).slice(0, 120), phone: v.phone.trim().slice(0, 40), phoneNorm, email: v.email?.trim().slice(0, 200) || null, source, projectId: project?.id ?? null, requirement, budgetLakh: M.budget.read(v.budget ?? ''), ownerId });
     if (id) return { id, repeat: false };
     known = await find(); // Two copies of the same enquiry arrived together.
   }
@@ -137,14 +139,15 @@ export async function update(tx: Tx, ctx: SessionContext, raw: z.input<typeof le
   const me = await myRole(tx, ctx);
   const lead = await lockLead(tx, ctx, me, z.uuid().parse(raw.id));
   const v = leadInput.parse(raw);
-  const phoneNorm = normalizePhone(v.phone);
+  const M = await marketOf(tx, ctx.companyId);
+  const phoneNorm = M.phone(v.phone);
   if (!phoneNorm) throw new Error('Enter a valid mobile number');
   await checkProject(tx, ctx, v.projectId);
   try {
     await tx.transaction((sp) =>
       sp
         .update(crmLeads)
-        .set({ name: v.name, phone: v.phone, phoneNorm, email: v.email, source: sourceName(v.source), projectId: v.projectId, requirement: v.requirement, budgetLakh: budgetLakh(v.budget ?? ''), interest: z.enum(['hot', 'warm', 'cold']).parse(raw.interest), updatedAt: new Date() })
+        .set({ name: v.name, phone: v.phone, phoneNorm, email: v.email, source: sourceName(v.source), projectId: v.projectId, requirement: v.requirement, budgetLakh: M.budget.read(v.budget ?? ''), interest: z.enum(['hot', 'warm', 'cold']).parse(raw.interest), updatedAt: new Date() })
         .where(eq(crmLeads.id, lead.id)),
     );
   } catch (err) {
@@ -202,10 +205,11 @@ export async function importRows(tx: Tx, ctx: SessionContext, raw: { rows: Recor
   const execs = people.filter((p) => p.role === 'exec');
   const turn = execs.length ? execs : people;
   const projects = new Map((await tx.select({ id: crmProjects.id, name: crmProjects.name }).from(crmProjects).where(eq(crmProjects.companyId, ctx.companyId))).map((p) => [p.name.toLowerCase(), p.id]));
+  const M = await marketOf(tx, ctx.companyId);
   const seen = new Set<string>();
   let invalid = 0;
   const values = rows.flatMap((r) => {
-    const phoneNorm = normalizePhone(r.phone);
+    const phoneNorm = M.phone(r.phone);
     if (!phoneNorm || seen.has(phoneNorm)) {
       if (!phoneNorm) invalid++;
       return [];
@@ -213,7 +217,7 @@ export async function importRows(tx: Tx, ctx: SessionContext, raw: { rows: Recor
     seen.add(phoneNorm);
     const projectId = projects.get(r.project.trim().toLowerCase()) ?? null;
     const requirement = [r.requirement, r.project && !projectId ? `Asked about: ${r.project}` : ''].filter(Boolean).join('. ').slice(0, 1000) || null;
-    return [{ companyId: ctx.companyId, name: (r.name || `Buyer ${phoneNorm.slice(-4)}`).slice(0, 120), phone: r.phone.slice(0, 40), phoneNorm, email: r.email.slice(0, 200) || null, source: sourceName(r.source), projectId, requirement, budgetLakh: budgetLakh(r.budget), ownerId: fixed ?? (turn.length ? turn[seen.size % turn.length].id : null) }];
+    return [{ companyId: ctx.companyId, name: (r.name || `Buyer ${phoneNorm.slice(-4)}`).slice(0, 120), phone: r.phone.slice(0, 40), phoneNorm, email: r.email.slice(0, 200) || null, source: sourceName(r.source), projectId, requirement, budgetLakh: M.budget.read(r.budget), ownerId: fixed ?? (turn.length ? turn[seen.size % turn.length].id : null) }];
   });
   let added = 0;
   for (let i = 0; i < values.length; i += 500) {

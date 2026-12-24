@@ -171,6 +171,11 @@ export async function setCompanyIndustryAction(companyId: string, industry: stri
     const before = await companyIndustry(tx, id);
     if (before === industry) return;
     await setCompanyIndustry(tx, id, industry);
+    // Dirhams are for the CRM only.
+    if (before === 'realestate') {
+      const cur = await billingSettings(tx, id);
+      if (cur.currency === 'AED') await saveBillingSettings(tx, id, { ...cur, currency: 'USD' });
+    }
     // The CRM has its own packages: the manufacturing plans would not open it.
     if (industry === 'realestate') {
       const cur = await billingSettings(tx, id);

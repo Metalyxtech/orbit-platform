@@ -2,13 +2,14 @@
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { Button, Chip, ConfirmDialog, Field, Toggle } from '@orbit/ui';
-import { MARKETING_CREDITS } from '../packages';
+import { PRICES } from '../packages';
 import { addRuleAction, addSiteAction, connectWhatsAppAction, disconnectWhatsAppAction, generateUnitsAction, loadSampleAction, removeRuleAction, removeSampleAction, removeSiteAction, rotateSecretAction, saveProjectAction, saveSettingsAction, saveTemplateAction } from '../actions';
-import { DEFAULT_PLAN, inr, planTotal, SOURCES, UNIT_TYPES } from '../config';
+import { DEFAULT_PLAN, planTotal, sourcesIn } from '../config';
 import type { ConnectPage } from '../server/admin';
 import { Copy } from './Copy';
 import { ago } from './format';
 import { PropertySites } from './PropertySites';
+import { useMarket } from './market';
 import { useRun } from './useRun';
 
 export function SampleButtons({ has, empty }: { has: boolean; empty: boolean }) {
@@ -19,14 +20,16 @@ export function SampleButtons({ has, empty }: { has: boolean; empty: boolean }) 
 }
 
 type Project = { id: string; name: string; location: string | null; reraNo: string | null; possession: string | null; rate: number; floorRise: number; parkingPrice: number; amenitiesPrice: number; plan: { name: string; pct: number }[]; active: boolean; units: number; available: number; booked: number };
-const MONEY = [['rate', 'Rate per sq ft (₹)', ''], ['floorRise', 'Extra per floor (₹ per sq ft)', 'Added for each floor above the first'], ['parkingPrice', 'One parking space (₹)', ''], ['amenitiesPrice', 'Amenities and club (₹)', '']] as const;
+const MONEY = [['rate', 'Rate per sq ft ({c})', ''], ['floorRise', 'Extra per floor ({c} per sq ft)', 'Added for each floor above the first'], ['parkingPrice', 'One parking space ({c})', ''], ['amenitiesPrice', 'Amenities and club ({c})', '']] as const;
 
 export function ProjectsAdmin({ projects }: { projects: Project[] }) {
+  const M = useMarket();
+  const { inr } = M;
   const { busy, run } = useRun();
   const [edit, setEdit] = useState<Partial<Project> | null>(null);
   const [plan, setPlan] = useState(DEFAULT_PLAN);
   const [units, setUnits] = useState<Project | null>(null);
-  const [stack, setStack] = useState([{ type: '2BHK', area: '', facing: '' }]);
+  const [stack, setStack] = useState([{ type: M.units[1], area: '', facing: '' }]);
   const [tower, setTower] = useState({ tower: 'A', from: '1', to: '10' });
   const open = (p: Partial<Project>) => (setEdit(p), setPlan(p.plan?.length ? p.plan : DEFAULT_PLAN));
   const total = planTotal(plan);
@@ -51,9 +54,9 @@ export function ProjectsAdmin({ projects }: { projects: Project[] }) {
         {edit && (
           <form id="crm-project" onSubmit={save} className="o-stack">
             <div className="crm-form">
-              <Field label="Project name"><input className="o-input" name="name" required minLength={2} defaultValue={edit.name} /></Field><Field label="Place"><input className="o-input" name="location" defaultValue={edit.location ?? ''} placeholder="Kakkanad, Kochi" /></Field>
+              <Field label="Project name"><input className="o-input" name="name" required minLength={2} defaultValue={edit.name} /></Field><Field label="Place"><input className="o-input" name="location" defaultValue={edit.location ?? ''} placeholder={M.place} /></Field>
               <Field label="RERA number"><input className="o-input" name="reraNo" defaultValue={edit.reraNo ?? ''} /></Field><Field label="Ready by"><input className="o-input" name="possession" defaultValue={edit.possession ?? ''} placeholder="Dec 2028" /></Field>
-              {MONEY.map(([k, l, help]) => <Field key={k} label={l} help={help || undefined}><input className="o-input" name={k} type="number" min={0} step="any" defaultValue={edit[k] ?? ''} /></Field>)}
+              {MONEY.map(([k, l, help]) => <Field key={k} label={l.replace('{c}', M.symbol)} help={help || undefined}><input className="o-input" name={k} type="number" min={0} step="any" defaultValue={edit[k] ?? ''} /></Field>)}
             </div>
             <label className="o-row"><input type="checkbox" className="o-check" name="active" defaultChecked={edit.active ?? true} /> Show this project to the sales team</label>
             <h3>Payment stages <Chip tone={total === 100 ? 'ok' : 'bad'}>{total}%</Chip></h3>
@@ -69,7 +72,7 @@ export function ProjectsAdmin({ projects }: { projects: Project[] }) {
           <p className="muted">Describe one floor once. The same units are made on every floor, numbered {tower.tower || 'A'}-0101, {tower.tower || 'A'}-0102 and so on.</p>
           <div className="crm-form three"><Field label="Tower or block"><input className="o-input" value={tower.tower} maxLength={12} onChange={(e) => setTower({ ...tower, tower: e.target.value })} /></Field><Field label="From floor"><input className="o-input" type="number" min={0} value={tower.from} onChange={(e) => setTower({ ...tower, from: e.target.value })} /></Field><Field label="To floor"><input className="o-input" type="number" min={0} value={tower.to} onChange={(e) => setTower({ ...tower, to: e.target.value })} /></Field></div>
           {stack.map((s, i) => { const set = (v: Partial<typeof s>) => setStack(stack.map((x, j) => (j === i ? { ...x, ...v } : x))); return (
-            <div key={i} className="crm-stage four"><select className="o-select" aria-label="Type" value={s.type} onChange={(e) => set({ type: e.target.value })}>{UNIT_TYPES.map((t) => <option key={t}>{t}</option>)}</select><input className="o-input" type="number" placeholder="Area in sq ft" aria-label="Area in sq ft" value={s.area} onChange={(e) => set({ area: e.target.value })} /><input className="o-input" placeholder="Facing" aria-label="Facing" value={s.facing} onChange={(e) => set({ facing: e.target.value })} /><Button size="small" disabled={stack.length === 1} onClick={() => setStack(stack.filter((_, j) => j !== i))}>Remove</Button></div>); })}
+            <div key={i} className="crm-stage four"><select className="o-select" aria-label="Type" value={s.type} onChange={(e) => set({ type: e.target.value })}>{M.units.map((t) => <option key={t}>{t}</option>)}</select><input className="o-input" type="number" placeholder="Area in sq ft" aria-label="Area in sq ft" value={s.area} onChange={(e) => set({ area: e.target.value })} /><input className="o-input" placeholder="Facing" aria-label="Facing" value={s.facing} onChange={(e) => set({ facing: e.target.value })} /><Button size="small" disabled={stack.length === 1} onClick={() => setStack(stack.filter((_, j) => j !== i))}>Remove</Button></div>); })}
           <div><Button size="small" onClick={() => setStack([...stack, { ...stack[stack.length - 1] }])}>Add another unit on the floor</Button></div>
         </div>
       </ConfirmDialog>
@@ -79,6 +82,7 @@ export function ProjectsAdmin({ projects }: { projects: Project[] }) {
 
 type Settings = { cfg: { discountLimit: number; holdHours: number; gstPct: number; stampPct: number; regPct: number; workStart: string; graceMinutes: number; selfieRequired: boolean; autoAssign: boolean; legalName: string | null; gstin: string | null; address: string | null }; people: { id: string; name: string }[]; projects: { id: string; name: string }[]; sites: { id: string; name: string; lat: number; lng: number; radiusM: number }[]; rules: { id: string; source: string | null; project: string | null; owner: string }[] };
 export function SettingsAdmin({ d }: { d: Settings }) {
+  const M = useMarket();
   const { busy, run, toast } = useRun();
   const [c, setC] = useState({ ...d.cfg, legalName: d.cfg.legalName ?? '', gstin: d.cfg.gstin ?? '', address: d.cfg.address ?? '' });
   const [site, setSite] = useState({ name: '', at: '', radiusM: '200' });
@@ -88,8 +92,8 @@ export function SettingsAdmin({ d }: { d: Settings }) {
   const point = site.at.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
   return (
     <div className="o-stack crm-narrow">
-      <section className="o-panel"><h2>Selling</h2><div className="crm-form">{num('discountLimit', 'Discount an executive may give (%)', 'More than this goes to the manager')}{num('holdHours', 'Hours a unit is held')}{num('gstPct', 'GST (%)')}{num('stampPct', 'Stamp duty (%)', 'Set your state’s rate')}{num('regPct', 'Registration (%)', 'Set your state’s rate')}</div></section>
-      <section className="o-panel"><h2>On your invoices</h2><div className="crm-form"><Field label="Company name on invoices"><input className="o-input" value={c.legalName} onChange={(e) => setC({ ...c, legalName: e.target.value })} /></Field><Field label="GSTIN"><input className="o-input" value={c.gstin} maxLength={15} onChange={(e) => setC({ ...c, gstin: e.target.value })} /></Field><Field label="Address"><textarea className="o-input" rows={2} value={c.address} onChange={(e) => setC({ ...c, address: e.target.value })} /></Field></div></section>
+      <section className="o-panel"><h2>Selling</h2><div className="crm-form">{num('discountLimit', 'Discount an executive may give (%)', 'More than this goes to the manager')}{num('holdHours', 'Hours a unit is held')}{num('gstPct', `${M.tax} (%)`)}{num('stampPct', `${M.duty} (%)`, M.dutyHelp)}{num('regPct', 'Registration (%)', M.id === 'india' ? M.dutyHelp : undefined)}</div></section>
+      <section className="o-panel"><h2>On your invoices</h2><div className="crm-form"><Field label="Company name on invoices"><input className="o-input" value={c.legalName} onChange={(e) => setC({ ...c, legalName: e.target.value })} /></Field><Field label={M.taxId}><input className="o-input" value={c.gstin} maxLength={15} onChange={(e) => setC({ ...c, gstin: e.target.value })} /></Field><Field label="Address"><textarea className="o-input" rows={2} value={c.address} onChange={(e) => setC({ ...c, address: e.target.value })} /></Field></div></section>
       <section className="o-panel"><h2>Check-in</h2><div className="crm-form"><Field label="Work starts at"><input className="o-input" type="time" value={c.workStart} onChange={(e) => setC({ ...c, workStart: e.target.value })} /></Field>{num('graceMinutes', 'Minutes before it counts as late')}</div><Toggle checked={c.selfieRequired} onChange={(v) => setC({ ...c, selfieRequired: v })} label="Ask for a selfie" /></section>
       <div><Button variant="primary" disabled={busy} onClick={() => void run(() => saveSettingsAction(c), 'Settings saved')}>Save settings</Button></div>
 
@@ -100,7 +104,7 @@ export function SettingsAdmin({ d }: { d: Settings }) {
 
       <section className="o-panel"><h2>Who gets new leads</h2><Toggle checked={c.autoAssign} onChange={(v) => (setC({ ...c, autoAssign: v }), void run(() => saveSettingsAction({ ...c, autoAssign: v }), 'Saved'))} label="Share new leads among the sales executives in turn" />
         {d.rules.map((r) => <div key={r.id} className="crm-task"><div><strong>{[r.source, r.project].filter(Boolean).join(', ')}</strong><small>goes to {r.owner}</small></div><Button size="small" onClick={() => void run(() => removeRuleAction({ id: r.id }), 'Removed')}>Remove</Button></div>)}
-        <div className="crm-form three"><Field label="Leads from"><select className="o-select" value={rule.source} onChange={(e) => setRule({ ...rule, source: e.target.value })}><option value="">Any source</option>{SOURCES.map((s) => <option key={s}>{s}</option>)}</select></Field><Field label="For project"><select className="o-select" value={rule.projectId} onChange={(e) => setRule({ ...rule, projectId: e.target.value })}><option value="">Any project</option>{d.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field><Field label="Always go to"><select className="o-select" value={rule.ownerId} onChange={(e) => setRule({ ...rule, ownerId: e.target.value })}><option value="">Choose</option>{d.people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field></div>
+        <div className="crm-form three"><Field label="Leads from"><select className="o-select" value={rule.source} onChange={(e) => setRule({ ...rule, source: e.target.value })}><option value="">Any source</option>{sourcesIn(M.id).map((s) => <option key={s}>{s}</option>)}</select></Field><Field label="For project"><select className="o-select" value={rule.projectId} onChange={(e) => setRule({ ...rule, projectId: e.target.value })}><option value="">Any project</option>{d.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field><Field label="Always go to"><select className="o-select" value={rule.ownerId} onChange={(e) => setRule({ ...rule, ownerId: e.target.value })}><option value="">Choose</option>{d.people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field></div>
         <div><Button disabled={busy || !rule.ownerId || !(rule.source || rule.projectId)} onClick={async () => { if (await run(() => addRuleAction(rule), 'Rule added')) setRule({ source: '', projectId: '', ownerId: '' }); }}>Add rule</Button></div></section>
     </div>
   );
@@ -115,6 +119,7 @@ const GUIDES: Guide[] = [
 ];
 
 export function ConnectAdmin({ d, origin, serverReady }: { d: ConnectPage; origin: string; serverReady: boolean }) {
+  const M = useMarket();
   const { busy, run } = useRun();
   const [open, setOpen] = useState<string | null>(null);
   const [wa, setWa] = useState({ phoneId: '', token: '', appSecret: '' });
@@ -135,7 +140,7 @@ export function ConnectAdmin({ d, origin, serverReady }: { d: ConnectPage; origi
         </section>); })}
 
       <section className="o-panel crm-guide"><button type="button" aria-expanded={open === 'wa'} onClick={() => setOpen(open === 'wa' ? null : 'wa')}><span><strong>WhatsApp Business number</strong><small>Send and receive inside the CRM. “Open in WhatsApp” already works without this.</small></span>{d.waConnected ? <Chip tone="ok">Connected</Chip> : <Chip>Not connected</Chip>}</button>
-        {open === 'wa' && d.credits?.hosted && <><p>SteelConnect360 runs this number for you and pays Meta for the messages in your plan.</p><p><strong>{d.credits.left.toLocaleString('en-IN')}</strong> of {d.credits.limit.toLocaleString('en-IN')} free messages left this month. A reply or an update counts as 1, a marketing message as {MARKETING_CREDITS}.</p></>}
+        {open === 'wa' && d.credits?.hosted && <><p>SteelConnect360 runs this number for you and pays Meta for the messages in your plan.</p><p><strong>{d.credits.left.toLocaleString('en-IN')}</strong> of {d.credits.limit.toLocaleString('en-IN')} free messages left this month. A reply or an update counts as 1, a marketing message as {PRICES[M.id].marketing}.</p></>}
         {open === 'wa' && !d.credits?.hosted && (<>
           {!d.waConnected && d.credits && <div className="o-banner info">Your plan includes {d.credits.limit.toLocaleString('en-IN')} free messages a month. Ask in the help chat and SteelConnect360 sets up the number with you. The steps below are for using your own Meta account, which Meta bills to you.</div>}
           {!serverReady && <div className="o-banner">SteelConnect360 has to switch on WhatsApp connections for this server first (accountingTokenKey).</div>}

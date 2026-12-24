@@ -2,8 +2,8 @@ import { and, asc, eq, gte, inArray, lt, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { SessionContext } from '@orbit/core';
 import { crmBookings, crmLeads, crmProjects, crmRules, crmSettings, crmSites, crmTargets, crmTasks, crmUnits, type Tx } from '@orbit/db';
-import { DEFAULT_PLAN, isBoss, normalizePhone } from '../config';
-import { myRole, requireRole, sellers, settings, team, today, zoned } from './shared';
+import { DEFAULT_PLAN, isBoss } from '../config';
+import { marketOf, myRole, requireRole, sellers, settings, team, today, zoned } from './shared';
 import { visitsDone } from './tasks';
 import { page as portalsPage } from './portals';
 import { creditUse } from './credits';
@@ -13,14 +13,17 @@ const pct = z.coerce.number().min(0).max(30);
 const input = z.object({
   discountLimit: z.coerce.number().min(0).max(25), holdHours: z.coerce.number().int().min(1).max(720), gstPct: pct, stampPct: pct, regPct: pct,
   workStart: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Choose the start time'), graceMinutes: z.coerce.number().int().min(0).max(240), selfieRequired: z.boolean(), autoAssign: z.boolean(),
-  legalName: z.string().trim().max(200), gstin: z.string().trim().toUpperCase().regex(/^$|^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/, 'Check the GSTIN: 15 letters and numbers'), address: z.string().trim().max(500),
+  legalName: z.string().trim().max(200), gstin: z.string().trim().toUpperCase().max(20), address: z.string().trim().max(500),
 });
 const someInput = input.partial();
 /** Saves the settings given; the others stay as they are. */
 export async function saveSettings(tx: Tx, ctx: SessionContext, raw: z.input<typeof someInput>) {
   requireRole(await myRole(tx, ctx), 'admin');
   await settings(tx, ctx.companyId);
-  await tx.update(crmSettings).set({ ...someInput.parse(raw), updatedAt: new Date() }).where(eq(crmSettings.companyId, ctx.companyId));
+  const v = someInput.parse(raw);
+  const M = await marketOf(tx, ctx.companyId);
+  if (v.gstin !== undefined && !M.taxIdRule.test(v.gstin)) throw new Error(`Check the ${M.taxId}: 15 ${M.id === 'uae' ? 'numbers' : 'letters and numbers'}`);
+  await tx.update(crmSettings).set({ ...v, updatedAt: new Date() }).where(eq(crmSettings.companyId, ctx.companyId));
   return { ok: true as const };
 }
 
@@ -104,6 +107,11 @@ export async function saveTarget(tx: Tx, ctx: SessionContext, raw: { id: string;
   return { ok: true as const };
 }
 
+/** The example project in each country's own places and prices. */
+const EXAMPLE = {
+  india: { name: 'Lakeview Heights (sample)', location: 'Kakkanad, Kochi', rate: 6400, floorRise: 40, parkingPrice: 350000, amenitiesPrice: 225000, types: ['2BHK', '3BHK'], times: 1, text: (s: string) => s, source: (s: string) => s },
+  uae: { name: 'Marina Heights (sample)', location: 'Dubai Marina, Dubai', rate: 1900, floorRise: 12, parkingPrice: 90000, amenitiesPrice: 0, types: ['2BR', '3BR'], times: 0.28, text: (s: string) => s.replace(/(\d)BHK/g, '$1BR'), source: (s: string) => ({ '99acres': 'Bayut', Magicbricks: 'Property Finder', 'Housing.com': 'Dubizzle' })[s] ?? s },
+};
 const SAMPLE = [
   ['Asha Menon', '99acres', '2BHK, east facing', 78, 'negotiation', 'hot', 12], ['Rahul Varma', 'Facebook', '3BHK for parents', 110, 'visit', 'hot', 9], ['Fathima Noor', 'Website', '2BHK, ready in a year', 72, 'contacted', 'warm', 7],
   ['Joseph Kurian', 'Walk-in', '3BHK, high floor', 125, 'negotiation', 'hot', 20], ['Divya Nair', 'Magicbricks', '1BHK to rent out', 45, 'contacted', 'cold', 5], ['Sandeep Rao', 'Google Ads', '2BHK near metro', 80, 'new', 'warm', 1],
@@ -113,8 +121,10 @@ const SAMPLE = [
 export async function loadSample(tx: Tx, ctx: SessionContext) {
   requireRole(await myRole(tx, ctx), 'admin');
   if ((await tx.select({ id: crmProjects.id }).from(crmProjects).where(eq(crmProjects.companyId, ctx.companyId)).limit(1)).length) throw new Error('Sample data can only be added before your first project');
-  const [p] = await tx.insert(crmProjects).values({ companyId: ctx.companyId, name: 'Lakeview Heights (sample)', location: 'Kakkanad, Kochi', possession: 'Dec 2028', rate: 6400, floorRise: 40, parkingPrice: 350000, amenitiesPrice: 225000, plan: DEFAULT_PLAN, isSample: true }).returning();
-  const stack = [['2BHK', 1180, 'East'], ['2BHK', 1210, 'West'], ['3BHK', 1640, 'East'], ['3BHK', 1690, 'North']] as const;
+  const M = await marketOf(tx, ctx.companyId);
+  const x = EXAMPLE[M.id];
+  const [p] = await tx.insert(crmProjects).values({ companyId: ctx.companyId, name: x.name, location: x.location, possession: 'Dec 2028', rate: x.rate, floorRise: x.floorRise, parkingPrice: x.parkingPrice, amenitiesPrice: x.amenitiesPrice, plan: DEFAULT_PLAN, isSample: true }).returning();
+  const stack = [[x.types[0], 1180, 'East'], [x.types[0], 1210, 'West'], [x.types[1], 1640, 'East'], [x.types[1], 1690, 'North']] as const;
   await tx.insert(crmUnits).values(['A', 'B'].flatMap((tower) => Array.from({ length: 8 }, (_, f) => stack.map(([type, area, facing], i) => ({ companyId: ctx.companyId, projectId: p.id, tower, floor: f + 1, unitNo: `${tower}-${String(f + 1).padStart(2, '0')}${String(i + 1).padStart(2, '0')}`, type, area, facing }))).flat()));
   const people = sellers(await team(tx, ctx));
   const execs = people.filter((x) => x.role === 'exec');
@@ -123,7 +133,7 @@ export async function loadSample(tx: Tx, ctx: SessionContext) {
   const leads = await tx.insert(crmLeads).values(SAMPLE.map(([name, source, requirement, budgetLakh, stage, interest, ago], i) => {
     const phone = `00000 000${String(i + 10)}`;
     const createdAt = new Date(Date.now() - ago * 864e5 - 36e5);
-    return { companyId: ctx.companyId, name, phone, phoneNorm: normalizePhone(phone)!, source, requirement, budgetLakh, stage, interest, projectId: p.id, ownerId: turn[i % turn.length]?.id ?? null, createdAt, firstContactAt: stage === 'new' ? null : createdAt, lostReason: stage === 'lost' ? 'Price too high' : null, isSample: true };
+    return { companyId: ctx.companyId, name, phone, phoneNorm: M.phone(phone)!, source: x.source(source), requirement: x.text(requirement), budgetLakh: Math.round(budgetLakh * x.times * 10) / 10, stage, interest, projectId: p.id, ownerId: turn[i % turn.length]?.id ?? null, createdAt, firstContactAt: stage === 'new' ? null : createdAt, lostReason: stage === 'lost' ? 'Price too high' : null, isSample: true };
   })).onConflictDoNothing().returning();
   const day = (n: number, h: string) => zoned(today(ctx, new Date(Date.now() + n * 864e5)), h, ctx.timezone);
   await tx.insert(crmTasks).values(leads.filter((l) => l.ownerId && ['visit', 'contacted', 'negotiation'].includes(l.stage)).map((l, i) => ({ companyId: ctx.companyId, leadId: l.id, ownerId: l.ownerId!, kind: l.stage === 'visit' ? ('visit' as const) : ('call' as const), title: `${l.stage === 'visit' ? 'Site visit' : 'Call'}: ${l.name}`, dueAt: day(i % 3, `${10 + i}:00`) })));

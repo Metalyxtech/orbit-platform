@@ -50,7 +50,7 @@ export default async function CompanyInvoices() {
               <strong style={{ fontSize: 22 }}>{invoiceMoney(t.taxable, cur)}</strong>
             </div>
             <div className="o-panel">
-              <div className="o-muted">GST</div>
+              <div className="o-muted">{cur === 'INR' ? 'GST' : 'Tax'}</div>
               <strong style={{ fontSize: 22 }}>{invoiceMoney(t.tax, cur)}</strong>
             </div>
             <div className="o-panel">
@@ -70,7 +70,7 @@ export default async function CompanyInvoices() {
               { key: 'p', header: 'Period', render: (r) => r.period || '-' },
               { key: 'x', header: 'Tax', render: (r) => r.taxLabel },
               { key: 'b', header: 'Before tax', num: true, render: (r) => invoiceMoney(r.taxable, r.currency) },
-              { key: 'g', header: 'GST', num: true, render: (r) => invoiceMoney(r.tax, r.currency) },
+              { key: 'g', header: 'Tax', num: true, render: (r) => invoiceMoney(r.tax, r.currency) },
               { key: 't', header: 'Total', num: true, render: (r) => <strong>{invoiceMoney(r.total, r.currency)}</strong> },
               { key: 'o', header: '', render: (r) => <Link href={`/manage/company/billing/invoices/${r.id}`}>View / PDF</Link> },
             ]}

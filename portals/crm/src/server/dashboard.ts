@@ -3,7 +3,7 @@ import type { SessionContext } from '@orbit/core';
 import { crmLeads, crmProjects, crmTasks, type Tx } from '@orbit/db';
 import { canBill, isBoss, OPEN_STAGES, STAGES } from '../config';
 import { list as bookingList } from './bookings';
-import { leadScope, myRole, settings, team, sellers, today, zoned } from './shared';
+import { marketOf, leadScope, myRole, settings, team, sellers, today, zoned } from './shared';
 import { overdueCount } from './tasks';
 import { portalsNeedingWork, portalsToStart } from './portals';
 import { pendingDiscounts, stock } from './units';
@@ -63,7 +63,7 @@ async function setupSteps(tx: Tx, ctx: SessionContext) {
     { label: 'Invite your sales team and give each person a CRM role', href: '/manage/company/people', done: people.length > 1 },
     ...((n) => (n === null ? [] : [{ label: 'Connect the property sites you advertise on', href: '/estatedesk/admin/connect', done: n === 0 }]))(await portalsToStart(tx, ctx)),
     { label: 'Bring in leads: add one, import a file or connect a source', href: '/estatedesk/admin/connect', done: leads > 0 },
-    { label: 'Fill in your company name and GSTIN for invoices', href: '/estatedesk/admin/settings', done: !!cfg.legalName },
+    { label: `Fill in your company name and ${(await marketOf(tx, ctx.companyId)).taxId} for invoices`, href: '/estatedesk/admin/settings', done: !!cfg.legalName },
   ];
   return { steps, done: steps.every((s) => s.done), empty: projects.length === 0, sample: projects.some((p) => p.isSample) };
 }

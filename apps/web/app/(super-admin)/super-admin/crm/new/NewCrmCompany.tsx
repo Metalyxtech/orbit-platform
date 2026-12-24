@@ -19,10 +19,12 @@ export function NewCrmCompany({ timezones, trialDays }: { timezones: string[]; t
   const [busy, start] = useTransition();
   const [error, setError] = useState('');
   const [country, setCountry] = useState('india');
+  const [zone, setZone] = useState('Asia/Kolkata');
   const [special, setSpecial] = useState(false);
   const [second, setSecond] = useState(false);
-  const inr = country === 'india';
-  const unit = inr ? '₹' : country === 'uk' ? '£' : '$';
+  const market = country === 'uae' ? 'uae' : 'india';
+  const inr = country === 'india' || country === 'uae';
+  const unit = country === 'india' ? '₹' : country === 'uae' ? 'AED' : country === 'uk' ? '£' : '$';
   const input = (name: string, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}, help?: string) => (
     <label className="o-field">
       {label}
@@ -44,15 +46,16 @@ export function NewCrmCompany({ timezones, trialDays }: { timezones: string[]; t
           {input('name', 'Company name', { required: true, minLength: 2, maxLength: 120 })}
           <label className="o-field">
             Country
-            <select className="o-select" name="country" value={country} onChange={(e) => setCountry(e.target.value)}>
+            <select className="o-select" name="country" value={country} onChange={(e) => (setCountry(e.target.value), setZone(e.target.value === 'uae' ? 'Asia/Dubai' : e.target.value === 'uk' ? 'Europe/London' : 'Asia/Kolkata'))}>
               <option value="india">India, pays in rupees (₹)</option>
+              <option value="uae">United Arab Emirates, pays in dirhams (AED)</option>
               <option value="uk">United Kingdom, pays in pounds (£)</option>
               <option value="abroad">USA and others, pays in US dollars ($)</option>
             </select>
           </label>
           <label className="o-field">
             Time zone
-            <select className="o-select" name="timezone" defaultValue="Asia/Kolkata">{timezones.map((t) => <option key={t}>{t}</option>)}</select>
+            <select className="o-select" name="timezone" value={zone} onChange={(e) => setZone(e.target.value)}>{timezones.map((t) => <option key={t}>{t}</option>)}</select>
           </label>
           <label className="o-field">
             Stage
@@ -81,7 +84,7 @@ export function NewCrmCompany({ timezones, trialDays }: { timezones: string[]; t
         )}
       </Section>
       <Section n={3} title="Plan and price" help="Choose the size with the client. The property sites you tick are added for them.">
-        <PlanPicker mode="form" start={DEFAULT_PICK} />
+        <PlanPicker key={market} mode="form" market={market} start={DEFAULT_PICK} />
         {inr && (
           <label className="sa-check">
             <input type="checkbox" checked={special} onChange={(e) => setSpecial(e.target.checked)} />
@@ -96,7 +99,7 @@ export function NewCrmCompany({ timezones, trialDays }: { timezones: string[]; t
               {input('yearly', `Yearly price (${unit})`, { type: 'number', min: 1, step: 1, placeholder: 'Not offered' })}
               {input('note', 'Note for your team', { maxLength: 2000 }, 'The client does not see this')}
             </div>
-            {!inr && <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>The rupee prices above do not apply outside India. You can leave both prices empty and agree them later.</p>}
+            {!inr && <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>The prices above are for India. You can leave both prices empty and agree them later.</p>}
           </>
         )}
         <div className="sa-fields">{input('trialDays', 'Free trial (days)', { type: 'number', min: 0, max: 90, required: true, defaultValue: trialDays })}</div>

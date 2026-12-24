@@ -1,12 +1,13 @@
 'use client';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
+import type { MarketId } from '@orbit/portal-crm/market';
 import { useToast } from '@orbit/ui';
-import { PROPERTY_SITES, sitesText } from '@orbit/portal-crm/packages';
+import { sitesIn, sitesText } from '@orbit/portal-crm/packages';
 import { addCrmSiteAction, loadCrmSampleAction } from './actions';
 
 /** CRM company page: add a property site for the client. */
-export function AddSite({ companyId, have, limit }: { companyId: string; have: string[]; limit: number | null }) {
+export function AddSite({ companyId, market, have, limit }: { companyId: string; market: MarketId; have: string[]; limit: number | null }) {
   const router = useRouter();
   const toast = useToast();
   const [busy, start] = useTransition();
@@ -26,7 +27,7 @@ export function AddSite({ companyId, have, limit }: { companyId: string; have: s
     <form className="o-row" style={{ gap: 8, flexWrap: 'wrap' }} onSubmit={(e) => (e.preventDefault(), add())}>
       <select className="o-select" aria-label="Property site" required value={site} onChange={(e) => setSite(e.target.value)} style={{ width: 'auto' }}>
         <option value="">Choose a site</option>
-        {PROPERTY_SITES.filter((s) => !have.includes(s.id)).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+        {sitesIn(market).filter((s) => !have.includes(s.id)).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         <option value="other">Another site</option>
       </select>
       {site === 'other' && <input className="o-input" aria-label="Name of the site" placeholder="Name of the site" required minLength={2} maxLength={40} value={name} onChange={(e) => setName(e.target.value)} style={{ width: 180 }} />}

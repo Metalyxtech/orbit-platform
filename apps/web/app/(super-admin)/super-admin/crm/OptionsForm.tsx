@@ -2,11 +2,13 @@
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { useToast } from '@orbit/ui';
+import { MARKETS, type MarketId } from '@orbit/portal-crm/market';
 import type { platform } from '@orbit/portal-crm/server';
 import { saveCrmOptionsAction } from './actions';
 
 /** CRM company page > Set-up options: the client's working rules, before or for them. */
-export function OptionsForm({ companyId, s }: { companyId: string; s: platform.PlatformSettings }) {
+export function OptionsForm({ companyId, market, s }: { companyId: string; market: MarketId; s: platform.PlatformSettings }) {
+  const M = MARKETS[market];
   const router = useRouter();
   const toast = useToast();
   const [busy, start] = useTransition();
@@ -44,7 +46,7 @@ export function OptionsForm({ companyId, s }: { companyId: string; s: platform.P
       {tick('autoAssign', 'Share new leads among the sales executives in turn', 'Off: new leads wait for a manager to give them out.')}
       <div className="sa-fields">{num('discountLimit', 'Discount an executive may give (%)', 25)}{num('holdHours', 'Hours a unit is held', 720, true)}</div>
       <h3>Taxes on a flat</h3>
-      <div className="sa-fields">{num('gstPct', 'GST (%)', 30)}{num('stampPct', 'Stamp duty (%)', 30)}{num('regPct', 'Registration (%)', 30)}</div>
+      <div className="sa-fields">{num('gstPct', `${M.tax} (%)`, 30)}{num('stampPct', `${M.duty} (%)`, 30)}{num('regPct', 'Registration (%)', 30)}</div>
       <h3>Staff check-in</h3>
       {tick('selfieRequired', 'Ask for a selfie', 'Staff take a photo when they check in.')}
       <div className="sa-fields">
@@ -55,7 +57,7 @@ export function OptionsForm({ companyId, s }: { companyId: string; s: platform.P
         {num('graceMinutes', 'Minutes before it counts as late', 240, true)}
       </div>
       <h3>On the client&apos;s invoices</h3>
-      <div className="sa-fields">{text('legalName', 'Company name', 200)}{text('gstin', 'GSTIN', 15)}{text('address', 'Address', 500)}</div>
+      <div className="sa-fields">{text('legalName', 'Company name', 200)}{text('gstin', M.taxId, 15)}{text('address', 'Address', 500)}</div>
       {error && <div className="o-banner bad" role="alert">{error}</div>}
       <button className="o-btn small primary" disabled={busy} style={{ justifySelf: 'start' }}>
         {busy ? 'Saving…' : 'Save set-up options'}

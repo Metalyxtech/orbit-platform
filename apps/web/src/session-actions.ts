@@ -13,7 +13,7 @@ import { TRIAL_DAYS } from './billing/plans';
 import { startCrmPlan } from './crm/plan';
 
 /** Which currency a company pays in, by country (the same rule as Super Admin > Add company). */
-const COUNTRY_CURRENCY = { india: 'INR', uk: 'GBP', abroad: 'USD' } as const;
+const COUNTRY_CURRENCY = { india: 'INR', uk: 'GBP', uae: 'AED', abroad: 'USD' } as const;
 import { activeCompany } from './company-directory';
 import { requestFromSignUp } from './custom/requests';
 import { fileUnderCompany } from './legal/state';
@@ -48,7 +48,8 @@ export async function registerCompanyAction(form: FormData) {
   const industryRaw = String(form.get('industry') ?? '');
   const industry = isIndustry(industryRaw) ? industryRaw : 'manufacturing';
   const countryRaw = String(form.get('country') ?? '');
-  const country: keyof typeof COUNTRY_CURRENCY = countryRaw === 'uk' || countryRaw === 'abroad' ? countryRaw : 'india';
+  // Dirhams are for the CRM only; a manufacturer in the UAE pays in US dollars.
+  const country: keyof typeof COUNTRY_CURRENCY = countryRaw === 'uk' || countryRaw === 'abroad' ? countryRaw : countryRaw === 'uae' ? (industry === 'realestate' ? 'uae' : 'abroad') : 'india';
   const crm = industry === 'realestate';
   const page = crm ? '/crm/register' : '/register';
   // Only the chosen company type's portals.

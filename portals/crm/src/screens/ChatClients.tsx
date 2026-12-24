@@ -11,7 +11,7 @@ import { useRun } from './useRun';
 const TICK: Record<string, string> = { queued: 'Sending', sent: 'Sent', delivered: 'Delivered', read: 'Read', failed: 'Not sent' };
 
 export function ChatView({ d, tz }: { d: Inbox; tz: string }) {
-  const { busy, run, router } = useRun();
+  const { busy, run, refresh } = useRun();
   const [text, setText] = useState('');
   const [tpl, setTpl] = useState('');
   const end = useRef<HTMLDivElement>(null);
@@ -20,7 +20,7 @@ export function ChatView({ d, tz }: { d: Inbox; tz: string }) {
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }); }, [d.messages.length, lead?.id]);
   useEffect(() => { if (lead && unread) void markReadAction({ leadId: lead.id }); }, [lead, unread]);
   // New messages show without reloading the page.
-  useEffect(() => { if (!d.connected) return; const t = setInterval(() => { if (!document.hidden) router.refresh(); }, 15000); return () => clearInterval(t); }, [d.connected, router]);
+  useEffect(() => { if (!d.connected) return; const t = setInterval(() => { if (!document.hidden) refresh(); }, 15000); return () => clearInterval(t); }, [d.connected, refresh]);
   if (!d.chats.length && !lead) return <div className="o-panel"><EmptyState title="No messages yet"><p>{d.connected ? 'Messages buyers send to your WhatsApp number appear here.' : 'You can already write to any buyer: open a lead and choose Open in WhatsApp.'}</p></EmptyState></div>;
   return (
     <div className="crm-chat o-panel flush">

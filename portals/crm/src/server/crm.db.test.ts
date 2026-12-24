@@ -2,9 +2,10 @@ import { createHmac } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { setMemberPortal, type SessionContext } from '@orbit/core';
 import { getDb, runAsSystem } from '@orbit/core/next';
-import { companies, companyPortals, memberships, users, withTenant, type Tx } from '@orbit/db';
+import { companies, companyPortals, crmPlans, customPlans, memberships, users, withTenant, type Tx } from '@orbit/db';
 import { captureLead, submitEnquiry, verifyWebhook, whatsappEvent } from './capture';
-import { admin, bookings, leads, units, whatsapp } from './index';
+import { quote } from '../packages';
+import { admin, bookings, leads, portals, queue, units, whatsapp } from './index';
 import { settings } from './shared';
 
 // Runs against a real, migrated Postgres (local only): CRM_TEST_DB=1 with the app's database settings.
@@ -89,6 +90,53 @@ describe.skipIf(!process.env.CRM_TEST_DB)('CRM on a real database', () => {
     for (let i = 0; i < 2; i++) expect((await whatsappEvent(companyId, raw, sign(secret))).status).toBe(200);
     const box = await as('boss', async (tx, ctx) => { const i = await whatsapp.inbox(tx, ctx); return whatsapp.inbox(tx, ctx, i.chats[0].id); });
     expect(box.messages.map((m) => m.body)).toEqual(['Is 2BHK available?']);
+  });
+
+  it('connects a property site: test, first lead, project match, plan limit, and its own key', async () => {
+    await as('boss', (tx) => tx.insert(crmPlans).values({ companyId, people: 5, sites: 2 }));
+    const { yearly: yearlyPrice, monthly: monthlyPrice } = quote(5, 2);
+    await as('boss', (tx) => tx.insert(customPlans).values({ companyId, enabled: true, yearlyPrice, monthlyPrice, maxUsers: 5 }));
+    await expect(as('asha', (tx, ctx) => portals.add(tx, ctx, { site: '99acres' }))).rejects.toThrow('CRM role');
+    const { id } = await as('boss', (tx, ctx) => portals.add(tx, ctx, { site: '99acres' }));
+    await expect(as('boss', (tx, ctx) => portals.add(tx, ctx, { site: '99acres' }))).rejects.toThrow('already in your list');
+    const other = await as('boss', (tx, ctx) => portals.add(tx, ctx, { site: 'other', name: 'Local Homes' }));
+    await expect(as('boss', (tx, ctx) => portals.add(tx, ctx, { site: 'housing' }))).rejects.toThrow('includes 2 property sites');
+    const row = async (which = id) => (await as('boss', (tx, ctx) => portals.page(tx, ctx)))!.rows.find((r) => r.id === which)!;
+    await as('boss', (tx, ctx) => portals.asked(tx, ctx, { id }));
+    await as('boss', (tx, ctx) => portals.setOwner(tx, ctx, { id, ownerId: people.ravi.membershipId }));
+    const site = (await row()).secret;
+
+    // Opening the address, and a test, save nothing.
+    expect((await captureLead(companyId, site, {}, null)).body).toMatchObject({ ready: true });
+    expect((await captureLead(companyId, site, { name: 'Test Lead', phone: '9000000000' }, null)).body).toMatchObject({ test: true });
+    expect(await row()).toMatchObject({ state: 'waiting', leads: 0 });
+    // A lead without a phone is reported to the admin by its field names, never its contents.
+    expect((await captureLead(companyId, site, { name: 'Hidden Person', cell_no: '98' }, null)).status).toBe(422);
+    expect((await row()).problem).toMatch(/name, cell_no/);
+    expect((await row()).problem).not.toContain('Hidden');
+
+    const phone = `98${String(Date.now()).slice(-8)}`;
+    const listing = 'Skyline Lakeview, Kakkanad';
+    expect((await captureLead(companyId, site, { lead_name: 'Site Buyer', lead_phone: phone, project_name: listing, source: 'spoofed' }, 'Magicbricks')).body).toMatchObject({ ok: true, repeat: false });
+    expect(await row()).toMatchObject({ state: 'connected', leads: 1, problem: null, listings: { [listing]: null } });
+    const lead = async () => (await as('boss', (tx, ctx) => leads.list(tx, ctx, { q: phone }))).rows[0];
+    expect(await lead()).toMatchObject({ source: '99acres', ownerId: people.ravi.membershipId, projectId: null });
+    // The salesperson sees it in their list of things to do.
+    expect((await as('ravi', (tx, ctx) => queue.myQueue(tx, ctx))).some((x) => x.title === 'New lead: Site Buyer')).toBe(true);
+
+    const { id: projectId } = (await as('boss', (tx, ctx) => units.projects(tx, ctx)))[0];
+    expect(await as('boss', (tx, ctx) => portals.match(tx, ctx, { id, listing, projectId }))).toEqual({ filled: 1 });
+    expect((await lead()).projectId).toBe(projectId);
+    // Leads that arrive together are all counted, and the match now applies by itself.
+    await Promise.all([1, 2, 3].map((n) => captureLead(companyId, site, { name: `Together ${n}`, phone: `97${String(Date.now()).slice(-7)}${n}`, project_name: listing }, null)));
+    expect((await row()).leads).toBe(4);
+    expect((await captureLead(companyId, site, [{ name: 'A', phone: '9' }, { name: 'List Buyer', phone: `96${String(Date.now()).slice(-8)}`, project_name: listing }], null)).body).toMatchObject({ saved: 1, skipped: 1 });
+
+    // Its key can be changed alone: the old one stops, the other site and the main key go on.
+    await as('boss', (tx, ctx) => portals.newKey(tx, ctx, { id }));
+    expect((await captureLead(companyId, site, { name: 'Late', phone: '9845012345' }, null)).status).toBe(404);
+    expect((await captureLead(companyId, (await row(other.id)).secret, {}, null)).status).toBe(200);
+    expect((await captureLead(companyId, key, {}, null)).status).toBe(200);
   });
 
   it('keeps companies apart', async () => {

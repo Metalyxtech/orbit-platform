@@ -1,7 +1,8 @@
 import { PRODUCT } from '../config';
-import { PACKAGES } from '../packages';
+import { DEFAULT_PICK, EXTRA_PERSON, EXTRA_SITE, PACKAGES } from '../packages';
+import { PlanPicker } from './PlanPicker';
 
-const start = (pkg?: string) => `/crm/start?mode=new${pkg ? `&package=${pkg}` : ''}`;
+const inr = (n: number) => `₹${n.toLocaleString('en-IN')}`;
 const BUILDING = ['100200', '011021', '110120', '111012', '101111', '111110', '111111'];
 const JOURNEY = [
   ['A buyer enquires', 'From your website, Google, Facebook, 99acres, a walk-in or a phone call. The lead goes to the right executive by itself, and a repeat enquiry never becomes a second lead.', 'Sales executive'],
@@ -17,7 +18,7 @@ export function Landing({ trialDays, legal }: { trialDays: number; legal: React.
     <div className="crm-site">
       <header className="wrap crm-top">
         <a className="crm-logo" href="/crm">EstateDesk<small>by SteelConnect360</small></a>
-        <nav><a href="#how">How it works</a><a href="#packages">Packages</a><a className="btn" href="/crm/start?mode=signin">Sign in</a></nav>
+        <nav><a href="#how">How it works</a><a href="#packages">Prices</a><a className="btn" href="/crm/start?mode=signin">Sign in</a></nav>
       </header>
       <section className="crm-hero"><div className="wrap">
         <div className="copy"><h1>Know every buyer and every flat.</h1><p>The CRM for builders and property sales teams, from the first call to the last payment.</p>
@@ -28,7 +29,7 @@ export function Landing({ trialDays, legal }: { trialDays: number; legal: React.
 
       <section className="crm-sec" id="start"><div className="wrap"><h2>How do you want to start?</h2>
         <div className="crm-ways">
-          <a href="#packages"><strong>My company is new here</strong><span>Choose a package and register. Free for {trialDays} days.</span><em>Choose a package</em></a>
+          <a href="#packages"><strong>My company is new here</strong><span>Choose your plan and register. Free for {trialDays} days.</span><em>Choose a plan</em></a>
           <a href="/crm/start?mode=join"><strong>My company already uses it</strong><span>Sign in and ask to join. Your company admin approves you.</span><em>Join my company</em></a>
           <a href="/crm/start?mode=signin"><strong>I have an account</strong><span>Go straight to your leads and today’s follow-ups.</span><em>Sign in</em></a>
         </div></div></section>
@@ -36,9 +37,12 @@ export function Landing({ trialDays, legal }: { trialDays: number; legal: React.
       <section className="crm-sec crm-journey" id="how"><div className="wrap"><h2>One sale, start to finish</h2><ol>{JOURNEY.map(([t, d, who]) => <li key={t}><strong>{t}</strong><p>{d}</p><span>{who}</span></li>)}</ol>
         <p>Your team also checks in each morning with a selfie and their location. No fingerprint machine to buy.</p></div></section>
 
-      <section className="crm-sec" id="packages"><div className="wrap"><h2>Choose a package</h2><p>Every package has every feature. The difference is how many people can use it. Prices are per year, GST extra.</p>
-        <div className="crm-plans">{PACKAGES.map((p) => <article key={p.id} className={p.popular ? 'pop' : undefined}><h3>{p.name}{p.popular && <small>Suits most teams</small>}</h3><div className="price">₹{p.yearly.toLocaleString('en-IN')} <small>a year</small></div><p><strong>Up to {p.users} people.</strong> {p.for}.</p><ul>{p.features.map((f) => <li key={f}>{f}</li>)}</ul><a className={`btn${p.popular ? ' main' : ''}`} href={start(p.id)}>Start with {p.name}</a></article>)}</div>
-        <p>The first {trialDays} days are free. WhatsApp charges for messages sent through the API are paid to Meta directly.</p></div></section>
+      <section className="crm-sec" id="packages"><div className="wrap"><h2>Pay for the size of your team</h2><p>Say how many people will use it and where you advertise. We work out the cheapest plan. The first {trialDays} days are free.</p>
+        <PlanPicker mode="link" start={DEFAULT_PICK} />
+        <div className="crm-prices"><table><caption>All prices, GST extra</caption><thead><tr><th scope="col">Plan</th><th scope="col">People</th><th scope="col">Property sites</th><th scope="col">Monthly</th><th scope="col">Yearly</th></tr></thead>
+          <tbody>{PACKAGES.map((p) => <tr key={p.id}><th scope="row">{p.name}</th><td>{p.users}</td><td>{p.sites ?? 'All'}</td><td>{inr(p.monthly)}</td><td>{inr(p.yearly)}</td></tr>)}
+            <tr><th scope="row">Each extra person</th><td>1</td><td /><td>{inr(EXTRA_PERSON.monthly)}</td><td>{inr(EXTRA_PERSON.yearly)}</td></tr><tr><th scope="row">Each extra site</th><td /><td>1</td><td>{inr(EXTRA_SITE.monthly)}</td><td>{inr(EXTRA_SITE.yearly)}</td></tr></tbody></table></div>
+        <p>Connecting property sites is included. You pay the sites themselves for your adverts, and Meta for WhatsApp messages sent through the API.</p></div></section>
 
       <footer className="crm-foot"><div className="wrap"><span>{PRODUCT} by SteelConnect360. <a href="/start">Manufacturing or production company?</a></span><span>{legal}</span></div></footer>
     </div>

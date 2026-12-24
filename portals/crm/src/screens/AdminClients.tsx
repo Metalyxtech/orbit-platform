@@ -5,7 +5,9 @@ import { Button, Chip, ConfirmDialog, Field, Toggle } from '@orbit/ui';
 import { addRuleAction, addSiteAction, connectWhatsAppAction, disconnectWhatsAppAction, generateUnitsAction, loadSampleAction, removeRuleAction, removeSampleAction, removeSiteAction, rotateSecretAction, saveProjectAction, saveSettingsAction, saveTemplateAction } from '../actions';
 import { DEFAULT_PLAN, inr, planTotal, SOURCES, UNIT_TYPES } from '../config';
 import type { ConnectPage } from '../server/admin';
+import { Copy } from './Copy';
 import { ago } from './format';
+import { PropertySites } from './PropertySites';
 import { useRun } from './useRun';
 
 export function SampleButtons({ has, empty }: { has: boolean; empty: boolean }) {
@@ -103,17 +105,11 @@ export function SettingsAdmin({ d }: { d: Settings }) {
   );
 }
 
-function Copy({ value, label }: { value: string; label: string }) {
-  const [ok, setOk] = useState(false);
-  return <div className="crm-copy"><span>{label}</span><code>{value}</code><Button size="small" onClick={() => void navigator.clipboard.writeText(value).then(() => (setOk(true), setTimeout(() => setOk(false), 2000)))}>{ok ? 'Copied' : 'Copy'}</Button></div>;
-}
-
 type Guide = { id: string; name: string; detail: string; steps: string[]; address?: boolean };
 const GUIDES: Guide[] = [
   { id: 'Website', name: 'Your website', detail: 'WordPress, or any contact form', address: true, steps: ['Open your form’s settings. In WordPress, use a form plugin that has a “Webhook” option (WPForms, Gravity Forms, Elementor Forms).', 'Choose method POST and paste the address below.', 'Send the fields name, phone, email and message.', 'Submit your form once. The lead appears under Leads.'] },
   { id: 'Google Ads', name: 'Google Ads lead form', detail: 'Direct, no other tool needed', address: true, steps: ['In Google Ads, open your lead form asset and find “Export leads from Google Ads”.', 'Open “Other data integration options”.', 'Webhook URL: paste the address below. Key: paste the lead key.', 'Click “Send test data”. Google should say it worked. Test data is not saved as a lead.'] },
   { id: 'Facebook', name: 'Facebook and Instagram lead ads', detail: 'Through Zapier, Make or Pabbly Connect', address: true, steps: ['Make an account on Zapier, Make or Pabbly Connect. Check their price first; the free plans are limited.', 'Trigger: Facebook Lead Ads, new lead. Sign in with Facebook and choose your page and form.', 'Action: Webhook, POST. Paste the address below.', 'Map full name to name and phone number to phone. Add source with the value Facebook. Test it, then switch it on.'] },
-  { id: '99acres', name: '99acres, Magicbricks and Housing.com', detail: 'Your account manager switches it on', address: true, steps: ['Write to your account manager at the property site: “Please send my leads to our CRM by webhook (POST).”', 'Give them the address below. For each site, change the end to &source=99acres, &source=Magicbricks or &source=Housing.com.', 'Ask them to send name, phone, email and project.', 'If they only offer Excel, download it and use Leads, Import file.'] },
   { id: 'Google Forms', name: 'Google Forms or Google Sheets', detail: 'Free, with a small script', steps: ['Open the Google Sheet with the answers, then Extensions, Apps Script.', 'Delete what is there and paste the script below. Save.', 'Open Triggers (the clock), Add trigger, function sendLead, event “On form submit”. Allow access.', 'Send your form once and check Leads.'] },
 ];
 
@@ -129,8 +125,10 @@ export function ConnectAdmin({ d, origin, serverReady }: { d: ConnectPage; origi
   return (
     <div className="o-stack crm-narrow">
       <section className="o-panel crm-first"><h2>Fastest: share your enquiry page</h2><p>It is ready now and needs no setup. Put it in your WhatsApp status, Instagram bio, Google Business profile or a QR code. Every enquiry becomes a lead.</p><Copy label="Page" value={`${origin}/enquiry/${d.companyId}`} /><a href={`/enquiry/${d.companyId}`} target="_blank" rel="noreferrer">Open the page</a></section>
+      {d.portals && <PropertySites d={d.portals} company={d.company} address={`${origin}/api/crm/leads/${d.companyId}`} />}
+      <h2>Other lead sources</h2>
 
-      {GUIDES.map((g) => { const s = g.id === '99acres' ? (seen('99acres') ?? seen('Magicbricks') ?? seen('Housing.com')) : (seen(g.id) ?? (g.id === 'Facebook' ? seen('Instagram') : undefined)); return (
+      {GUIDES.map((g) => { const s = seen(g.id) ?? (g.id === 'Facebook' ? seen('Instagram') : undefined); return (
         <section key={g.id} className="o-panel crm-guide"><button type="button" aria-expanded={open === g.id} onClick={() => setOpen(open === g.id ? null : g.id)}><span><strong>{g.name}</strong><small>{g.detail}</small></span>{s ? <Chip tone="ok">{s.n} leads, last <span suppressHydrationWarning>{ago(s.last)}</span> ago</Chip> : <Chip>No leads yet</Chip>}</button>
           {open === g.id && <><ol>{g.steps.map((x) => <li key={x}>{x}</li>)}</ol>{g.address && <Copy label="Address" value={g.id === 'Google Ads' ? `${origin}/api/crm/leads/${d.companyId}` : `${url}&source=${encodeURIComponent(g.id)}`} />}{g.id === 'Google Ads' && <Copy label="Lead key" value={d.leadSecret} />}{g.id === 'Google Forms' && <><pre>{script}</pre><Copy label="Script" value={script} /></>}</>}
         </section>); })}
@@ -155,7 +153,7 @@ export function ConnectAdmin({ d, origin, serverReady }: { d: ConnectPage; origi
 
       <section className="o-panel"><div className="o-panel-head"><h2>Message templates</h2><Button size="small" onClick={() => setTpl({ name: '', body: '' })}>Add template</Button></div>
         {d.templates.map((t) => <div key={t.id} className="crm-task"><div><strong>{t.name}</strong><small>{t.body}</small></div><Button size="small" onClick={() => setTpl({ ...t, metaName: t.metaName ?? '' })}>Edit</Button></div>)}</section>
-      <section className="o-panel"><h2>Change the lead key</h2><p className="muted">Do this if the address was shared with the wrong person. Every connection above then needs the new address, and the WhatsApp verify token changes too.</p><Button onClick={() => setAsk(true)}>Make a new key</Button></section>
+      <section className="o-panel"><h2>Change the lead key</h2><p className="muted">Do this if the address was shared with the wrong person. Website, Google and Facebook connections then need the new address, and the WhatsApp verify token changes too. Property sites have their own addresses and are not affected.</p><Button onClick={() => setAsk(true)}>Make a new key</Button></section>
 
       <ConfirmDialog open={ask} title="Make a new lead key?" confirmLabel="Make new key" variant="danger" confirmDisabled={busy} onCancel={() => setAsk(false)} onConfirm={async () => { if (await run(() => rotateSecretAction(), 'New key made')) setAsk(false); }}><p>Leads stop coming in from connected sources until you paste the new address there.</p></ConfirmDialog>
       <ConfirmDialog open={!!tpl} title={tpl?.id ? 'Edit template' : 'Add a template'} confirmLabel="Save" confirmDisabled={busy} onCancel={() => setTpl(null)} onConfirm={async () => { if (await run(() => saveTemplateAction({ id: tpl!.id, name: tpl!.name, body: tpl!.body, metaName: tpl!.metaName, metaLang: tpl!.metaLang }), 'Template saved')) setTpl(null); }}>

@@ -5,6 +5,7 @@ export * as tasks from './tasks';
 export * as attendance from './attendance';
 export * as whatsapp from './whatsapp';
 export * as admin from './admin';
+export * as portals from './portals';
 export * as dashboard from './dashboard';
 export * as queue from './queue';
 export { approvalFlows } from './queue';

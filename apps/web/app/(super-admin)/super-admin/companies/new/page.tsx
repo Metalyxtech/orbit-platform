@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { PACKAGES } from '@orbit/portal-crm/packages';
+import { DEFAULT_PICK } from '@orbit/portal-crm/packages';
+import { PlanPicker } from '@orbit/portal-crm/plan-picker';
 import { TRIAL_DAYS } from '@/billing/plans';
 import { INDUSTRIES, isIndustry } from '@orbit/core';
 import { PORTAL_DETAIL, portalsForIndustry } from '@/industry-portals';
@@ -153,16 +154,9 @@ export default async function NewCompany({ searchParams }: { searchParams: Promi
                 <input className="o-input" name="trialDays" type="number" min={0} max={90} defaultValue={TRIAL_DAYS} />
               </label>
               {industry === 'realestate' ? (
-                <label className="o-field">
-                  CRM package
-                  <select className="o-select" name="crmPackage" defaultValue="professional">
-                    {PACKAGES.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}: ₹{p.yearly.toLocaleString('en-IN')} a year, up to {p.users} people
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <div style={{ gridColumn: '1 / -1' }}>
+                  <PlanPicker mode="form" start={DEFAULT_PICK} />
+                </div>
               ) : (
                 <label className="o-field">
                   Subscription plans

@@ -110,18 +110,20 @@ export async function create(tx: Tx, ctx: SessionContext, raw: z.input<typeof le
 }
 
 /** A lead that arrived by itself (form, portal, WhatsApp). A known number becomes a repeat enquiry on the same lead. */
-export async function capture(tx: Tx, ctx: SessionContext, v: { name: string; phone: string; email?: string; source: string; project?: string; requirement?: string; budget?: string }) {
+export async function capture(tx: Tx, ctx: SessionContext, v: { name: string; phone: string; email?: string; source: string; project?: string; requirement?: string; budget?: string; projectId?: string | null; ownerId?: string | null }) {
   const phoneNorm = normalizePhone(v.phone);
   if (!phoneNorm) return null;
   const source = sourceName(v.source);
-  const [project] = v.project
+  const [project] = v.projectId
+    ? [{ id: v.projectId }]
+    : v.project
     ? await tx.select({ id: crmProjects.id }).from(crmProjects).where(and(eq(crmProjects.companyId, ctx.companyId), sql`lower(${crmProjects.name}) = lower(${v.project.trim()})`))
     : [];
   const requirement = [v.requirement, v.project && !project ? `Asked about: ${v.project}` : ''].filter(Boolean).join('. ').slice(0, 1000) || null;
   const find = async () => (await tx.select().from(crmLeads).where(and(eq(crmLeads.companyId, ctx.companyId), eq(crmLeads.phoneNorm, phoneNorm))).for('update'))[0];
   let known = await find();
   if (!known) {
-    const ownerId = await pickOwner(tx, ctx, source, project?.id ?? null);
+    const ownerId = v.ownerId ?? (await pickOwner(tx, ctx, source, project?.id ?? null));
     const id = await insertLead(tx, ctx, { name: (v.name.trim() || `Buyer ${phoneNorm.slice(-4)}`).slice(0, 120), phone: v.phone.trim().slice(0, 40), phoneNorm, email: v.email?.trim().slice(0, 200) || null, source, projectId: project?.id ?? null, requirement, budgetLakh: budgetLakh(v.budget ?? ''), ownerId });
     if (id) return { id, repeat: false };
     known = await find(); // Two copies of the same enquiry arrived together.
@@ -249,3 +251,8 @@ export async function pickList(tx: Tx, ctx: SessionContext) {
   if (me !== 'exec' && !isBoss(me)) return [];
   return tx.select({ id: crmLeads.id, name: crmLeads.name, phone: crmLeads.phone, requirement: crmLeads.requirement }).from(crmLeads).where(and(eq(crmLeads.companyId, ctx.companyId), leadScope(me, ctx), inArray(crmLeads.stage, OPEN_STAGES))).orderBy(desc(crmLeads.updatedAt)).limit(500);
 }
+
+/** Leads given to this person that they have not contacted yet, newest first. */
+export const newLeads = (tx: Tx, ctx: SessionContext) =>
+  tx.select({ id: crmLeads.id, name: crmLeads.name, source: crmLeads.source, requirement: crmLeads.requirement }).from(crmLeads)
+    .where(and(eq(crmLeads.companyId, ctx.companyId), eq(crmLeads.ownerId, ctx.membershipId), eq(crmLeads.stage, 'new'), isNull(crmLeads.firstContactAt), eq(crmLeads.isSample, false))).orderBy(desc(crmLeads.createdAt)).limit(20);

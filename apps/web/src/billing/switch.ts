@@ -1,6 +1,7 @@
 import { and, desc, eq } from 'drizzle-orm';
 import type { ActionContext } from '@orbit/core';
 import { billingEvents, companySubscriptions, type Tx } from '@orbit/db';
+import type { CrmChange } from '../crm/limits';
 import * as rz from './razorpay';
 
 // Changing plan safely (standard and custom checkout share this):
@@ -46,6 +47,8 @@ export interface PendingCheckout {
   seats?: number;
   /** Crew places bought (workers without a login). */
   crew?: number;
+  /** CRM companies: the people and property sites this checkout pays for. */
+  crm?: CrmChange;
 }
 
 /** Notes a started checkout; nothing about the current subscription changes yet. */

@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm';
 import { boolean, date, doublePrecision, index, integer, jsonb, numeric, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { companies, memberships } from './platform';
 
-// CRM for real estate (migration 0052). Used by portals/crm only.
+// CRM for real estate (migrations 0052 and 0053). Used by portals/crm only.
 const id = () => uuid('id').primaryKey().default(sql`gen_random_uuid()`);
 const companyId = () => uuid('company_id').notNull().references(() => companies.id);
 const member = (name: string) => uuid(name).references(() => memberships.id);
@@ -266,3 +266,36 @@ export const crmTargets = pgTable(
   },
   (t) => [primaryKey({ columns: [t.membershipId, t.month] })],
 );
+
+/** The subscription's size (migration 0053). sites: property sites included, null = all of them. */
+export const crmPlans = pgTable('crm_plans', {
+  companyId: uuid('company_id').primaryKey().references(() => companies.id),
+  people: integer('people').notNull(),
+  sites: integer('sites'),
+  /** A smaller plan that starts when the paid period ends. */
+  next: jsonb('next').$type<{ people: number; sites: number | null; from: string }>(),
+  /** An upgrade paid up front; its unused days count towards the next upgrade. */
+  paid: jsonb('paid').$type<{ amount: number; from: string; until: string }>(),
+  updatedAt: tz('updated_at').notNull().defaultNow(),
+});
+
+/** One property site (99acres, Magicbricks...) that sends its leads here (migration 0053). */
+export const crmPortals = pgTable('crm_portals', {
+  id: id(),
+  companyId: companyId(),
+  site: text('site').notNull(),
+  name: text('name').notNull(),
+  secret: text('secret').notNull().default(sql`replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '')`),
+  state: text('state').$type<'chosen' | 'waiting' | 'connected'>().notNull().default('chosen'),
+  askedAt: tz('asked_at'),
+  connectedAt: tz('connected_at'),
+  testedAt: tz('tested_at'),
+  lastAt: tz('last_at'),
+  leads: integer('leads').notNull().default(0),
+  ownerId: member('owner_id'),
+  /** What the site calls each project, and which project that is (null: not matched yet). */
+  listings: jsonb('listings').$type<Record<string, string | null>>().notNull().default({}),
+  problem: text('problem'),
+  problemAt: tz('problem_at'),
+  createdAt: tz('created_at').notNull().defaultNow(),
+});

@@ -2,7 +2,7 @@
 // Server actions of the CRM: each runs as the signed-in member in one RLS transaction, and only
 // for people who may open the CRM. The server functions check the CRM role again.
 import { runPortalAction } from '@orbit/core/next';
-import { admin, attendance, bookings, leads, tasks, units, whatsapp } from './server';
+import { admin, attendance, bookings, leads, portals, tasks, units, whatsapp } from './server';
 
 const PORTAL = 'estatedesk';
 type In<F> = F extends (tx: never, ctx: never, input: infer I) => unknown ? I : never;
@@ -54,6 +54,12 @@ export async function removeSiteAction(i: In<typeof admin.removeSite>) { return 
 export async function addRuleAction(i: In<typeof admin.addRule>) { return runPortalAction(PORTAL, (tx, ctx) => admin.addRule(tx, ctx, i)); }
 export async function removeRuleAction(i: In<typeof admin.removeRule>) { return runPortalAction(PORTAL, (tx, ctx) => admin.removeRule(tx, ctx, i)); }
 export async function rotateSecretAction() { return runPortalAction(PORTAL, (tx, ctx) => admin.rotateSecret(tx, ctx)); }
+export async function addPortalAction(i: In<typeof portals.add>) { return runPortalAction(PORTAL, (tx, ctx) => portals.add(tx, ctx, i)); }
+export async function removePortalAction(i: In<typeof portals.remove>) { return runPortalAction(PORTAL, (tx, ctx) => portals.remove(tx, ctx, i)); }
+export async function askedPortalAction(i: In<typeof portals.asked>) { return runPortalAction(PORTAL, (tx, ctx) => portals.asked(tx, ctx, i)); }
+export async function newPortalKeyAction(i: In<typeof portals.newKey>) { return runPortalAction(PORTAL, (tx, ctx) => portals.newKey(tx, ctx, i)); }
+export async function portalOwnerAction(i: In<typeof portals.setOwner>) { return runPortalAction(PORTAL, (tx, ctx) => portals.setOwner(tx, ctx, i)); }
+export async function matchListingAction(i: In<typeof portals.match>) { return runPortalAction(PORTAL, (tx, ctx) => portals.match(tx, ctx, i)); }
 export async function saveTargetAction(i: In<typeof admin.saveTarget>) { return runPortalAction(PORTAL, (tx, ctx) => admin.saveTarget(tx, ctx, i)); }
 export async function loadSampleAction() { return runPortalAction(PORTAL, (tx, ctx) => admin.loadSample(tx, ctx)); }
 export async function removeSampleAction() { return runPortalAction(PORTAL, (tx, ctx) => admin.removeSample(tx, ctx)); }

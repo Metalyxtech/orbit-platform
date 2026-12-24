@@ -36,7 +36,8 @@ export const newCompanyInput = z.object({
   trialDays: z.coerce.number().int().min(0).max(90).default(TRIAL_DAYS),
   showPlans: z.boolean(),
   /** Real estate only: the CRM package. */
-  crmPackage: z.string().max(40).optional(),
+  crmPeople: z.string().max(10).optional(),
+  crmSites: z.string().max(200).optional(),
 });
 export type NewCompanyInput = z.input<typeof newCompanyInput>;
 
@@ -59,7 +60,8 @@ export function readNewCompanyForm(form: FormData): NewCompanyInput {
     customOnly: form.get('customOnly') === 'on',
     trialDays: v('trialDays') || TRIAL_DAYS,
     showPlans: v('showPlans') !== 'hide',
-    crmPackage: v('crmPackage') || undefined,
+    crmPeople: v('crmPeople') || undefined,
+    crmSites: v('crmSites') || undefined,
   };
 }
 
@@ -91,7 +93,7 @@ export async function createCompany(db: Db, superUserId: string, raw: NewCompany
     const m2 = second ? await addCompanyAdmin(tx, company.id, second) : null;
     for (const p of portals) await setPortal(tx, company.id, p, true);
     await saveBillingSettings(tx, company.id, { currency: COUNTRY_CURRENCY[input.country], showPlans: input.showPlans, trialDays: input.trialDays });
-    if (input.industry === 'realestate') await startCrmPlan(tx, company.id, { currency: COUNTRY_CURRENCY[input.country], trialDays: input.trialDays, pkg: input.crmPackage });
+    if (input.industry === 'realestate') await startCrmPlan(tx, company.id, { currency: COUNTRY_CURRENCY[input.country], trialDays: input.trialDays, people: input.crmPeople, sites: input.crmSites });
     await audit(tx, {
       companyId: company.id,
       actorId: null,

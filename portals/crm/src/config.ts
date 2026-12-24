@@ -27,7 +27,7 @@ export const STAGES: { id: Stage; label: string; tone: Tone }[] = [
 export const OPEN_STAGES: Stage[] = ['new', 'contacted', 'visit', 'negotiation'];
 export const stageOf = (s: string) => STAGES.find((x) => x.id === s) ?? STAGES[0];
 
-export const SOURCES = ['99acres', 'Magicbricks', 'Housing.com', 'Facebook', 'Instagram', 'Google Ads', 'WhatsApp', 'Website', 'Phone', 'Walk-in', 'Referral', 'Channel partner', 'Other'];
+export const SOURCES = ['99acres', 'Magicbricks', 'Housing.com', 'NoBroker', 'Square Yards', 'PropTiger', 'CommonFloor', 'Facebook', 'Instagram', 'Google Ads', 'WhatsApp', 'Website', 'Phone', 'Walk-in', 'Referral', 'Channel partner', 'Other'];
 /** The source as we list it, whatever a lead source calls itself ("99 Acres", "fb"). */
 export function sourceName(raw: string | null | undefined) {
   const s = (raw ?? '').trim();
@@ -193,12 +193,12 @@ export function parseCsv(text: string): string[][] {
 }
 
 const FIELDS: Record<string, string[]> = {
-  name: ['name', 'fullname', 'customername', 'buyername', 'contactname', 'yourname', 'sendername', 'leadname'],
-  phone: ['phone', 'mobile', 'phonenumber', 'mobilenumber', 'mobileno', 'contact', 'contactnumber', 'whatsapp', 'whatsappnumber', 'userphone', 'phoneno', 'yourphone', 'contactno'],
-  email: ['email', 'emailid', 'emailaddress', 'useremail', 'youremail', 'mail'],
+  name: ['name', 'fullname', 'customername', 'buyername', 'contactname', 'yourname', 'sendername', 'leadname', 'username'],
+  phone: ['phone', 'mobile', 'phonenumber', 'mobilenumber', 'mobileno', 'contact', 'contactnumber', 'whatsapp', 'whatsappnumber', 'userphone', 'phoneno', 'yourphone', 'contactno', 'leadphone', 'customerphone', 'customermobile', 'buyerphone'],
+  email: ['email', 'emailid', 'emailaddress', 'useremail', 'youremail', 'mail', 'leademail', 'customeremail'],
   source: ['source', 'leadsource', 'platform', 'channel'],
-  project: ['project', 'projectname', 'property', 'propertyname', 'campaign', 'campaignname'],
-  requirement: ['requirement', 'message', 'type', 'unittype', 'query', 'details', 'comments', 'configuration', 'bhk', 'yourmessage', 'remarks'],
+  project: ['project', 'projectname', 'property', 'propertyname', 'campaign', 'campaignname', 'listing', 'listingname', 'listingtitle', 'propertytitle', 'projecttitle'],
+  requirement: ['requirement', 'message', 'type', 'unittype', 'query', 'details', 'comments', 'configuration', 'bhk', 'yourmessage', 'remarks', 'msg', 'querytext'],
   budget: ['budget', 'budgetlakh', 'budgetinlakh', 'price'],
 };
 export type LeadFields = { name: string; phone: string; email: string; source: string; project: string; requirement: string; budget: string };
@@ -224,4 +224,35 @@ export function budgetLakh(raw: string): number | null {
   const n = Number(m[0]);
   const v = /cr/i.test(raw) ? n * 100 : n >= 100000 ? n / 100000 : n;
   return v > 0 && v < 1e6 ? paise(v) : null;
+}
+
+/** A site's address was given out but nothing came for this long, or a connected site went quiet. */
+const WAIT_DAYS = 3;
+const QUIET_DAYS = 7;
+export interface SiteHealth { state: 'chosen' | 'waiting' | 'connected'; askedAt: Date | string | null; testedAt: Date | string | null; lastAt: Date | string | null; problem: string | null; problemAt: Date | string | null }
+/** One property site's status in words. attention: the admin has something to do. */
+export function siteStatus(p: SiteHealth, now = Date.now()): { label: string; tone: Tone; attention?: string } {
+  const t = (d: Date | string | null) => (d ? new Date(d).getTime() : 0);
+  const days = (d: Date | string | null) => Math.floor((now - t(d)) / 864e5);
+  if (p.problem && t(p.problemAt) > Math.max(t(p.lastAt), t(p.testedAt))) return { label: 'Needs attention', tone: 'bad', attention: p.problem };
+  if (p.state === 'connected') {
+    return days(p.lastAt) >= QUIET_DAYS ? { label: 'Gone quiet', tone: 'warn', attention: `No lead for ${days(p.lastAt)} days. Check your adverts there, and ask your account manager if leads are still being sent.` } : { label: 'Connected', tone: 'ok' };
+  }
+  if (p.testedAt) return { label: 'Test arrived', tone: 'ok' };
+  if (p.state === 'waiting') return days(p.askedAt) >= WAIT_DAYS ? { label: 'Still waiting', tone: 'warn', attention: `Nothing has arrived for ${days(p.askedAt)} days. Remind your account manager.` } : { label: 'Waiting for the site', tone: 'steel' };
+  return { label: 'Not started', tone: 'grey' };
+}
+/** A test delivery, by its flag or by a name such as "Test Lead". */
+export const isTestLead = (raw: Record<string, unknown>, name: string) => raw.is_test === true || raw.is_test === 'true' || /^(test|dummy)( (lead|buyer|user|name|enquiry|customer))?$/i.test(name.trim());
+/** Leads in one delivery: one record, a list, or a list inside "leads" or "data". */
+export function leadRecords(body: unknown): Record<string, unknown>[] {
+  const ok = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
+  if (Array.isArray(body)) return body.filter(ok);
+  if (!ok(body)) return [];
+  for (const k of ['leads', 'lead', 'data']) {
+    const v = body[k];
+    if (Array.isArray(v) && v.some(ok)) return v.filter(ok);
+    if (ok(v)) return [{ ...body, ...v }];
+  }
+  return [body];
 }

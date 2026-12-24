@@ -12,6 +12,7 @@
     "./landing": "./src/landing/Landing.tsx",
     "./capture": "./src/server/capture.ts",
     "./packages": "./src/packages.ts",
+    "./plan-picker": "./src/landing/PlanPicker.tsx",
     "./styles.css": "./src/crm.css"
   },
   "scripts": {

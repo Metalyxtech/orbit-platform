@@ -1,3 +1,4 @@
+import { planLabel } from '@orbit/portal-crm/packages';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { audit, enqueue, newEvent, type ActionContext, type PlatformEvent, type SessionContext } from '@orbit/core';
@@ -186,6 +187,7 @@ function linesFor(p: Payment, taxable: number, companyType: 'manufacturing' | 'p
   if (n.kind === 'seats') return [{ description: `SteelConnect360: ${n.seats} more ${n.seats === '1' ? 'seat' : 'seats'}`, detail: 'Extra user seats on your plan', amount: taxable }];
   if (n.kind === 'crew') return [{ description: `SteelConnect360: ${n.crew} more crew ${n.crew === '1' ? 'place' : 'places'}`, detail: 'Workers without a login (crew sheet)', amount: taxable }];
   const plan = n.plan ?? p.checkout?.plan ?? '';
+  if (plan === 'custom' && p.checkout?.crm) return [{ description: planLabel(p.checkout.crm), detail: cycleLabel, amount: taxable }];
   if (plan === 'custom') return [{ description: 'SteelConnect360 subscription (custom plan)', detail: cycleLabel, amount: taxable }];
   const name = planNameFor(plan, companyType) ?? 'SteelConnect360 subscription';
   const seats = p.checkout?.seats ?? 0;

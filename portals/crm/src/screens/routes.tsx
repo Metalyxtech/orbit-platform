@@ -52,6 +52,7 @@ const Dashboard = screen(async () => {
     d.discounts > 0 && { n: d.discounts, text: d.discounts === 1 ? 'discount request waits for you' : 'discount requests wait for you', href: `${BASE}/approvals` },
     s && s.nobody > 0 && { n: s.nobody, text: s.nobody === 1 ? 'open lead belongs to nobody' : 'open leads belong to nobody', href: `${BASE}/leads?owner=none` },
     m && m.late.length > 0 && { n: m.late.length, text: `${m.late.length === 1 ? 'booking has' : 'bookings have'} overdue payments, ${short(m.overdue)} in all`, href: `${BASE}/bookings` },
+    d.sites.length > 0 && { n: d.sites.length, text: d.sites.length === 1 ? 'property site is not sending leads' : 'property sites are not sending leads', href: `${BASE}/admin/connect` },
   ].filter((x) => !!x);
   const kpis: KpiItem[] = [
     ...(s ? [{ value: String(s.fresh), label: 'New leads this month', href: `${BASE}/leads` }, { value: String(s.open), label: 'Open leads', href: `${BASE}/leads` }, { value: String(s.visits), label: 'Site visits in 7 days', href: `${BASE}/calendar` }] : []),
@@ -248,7 +249,7 @@ const Projects = screen(async () => {
 const Connect = screen(async () => {
   const d = await query((tx, ctx) => admin.connectPage(tx, ctx));
   const origin = (process.env.APP_BASE_URL ?? 'http://localhost:3000').replace(/\/$/, '');
-  return <Page crumb="Connect" title="Connect lead sources" lead="Open one, follow the steps, and buyers from there land in Leads by themselves."><ConnectAdmin d={d} origin={origin} serverReady={!!(await findSecret('accountingTokenKey'))} /></Page>;
+  return <Page crumb="Connect" title="Connect lead sources" lead="Follow the steps once, and buyers from there land in Leads by themselves."><ConnectAdmin d={d} origin={origin} serverReady={!!(await findSecret('accountingTokenKey'))} /></Page>;
 });
 const Settings = screen(async () => {
   const d = await query((tx, ctx) => admin.settingsPage(tx, ctx));

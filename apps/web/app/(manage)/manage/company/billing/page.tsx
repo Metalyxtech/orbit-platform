@@ -3,6 +3,7 @@ import { getSession, query } from '@orbit/core/next';
 import { listInvoices, readBuyer } from '@/billing/invoices';
 import { billingHistory, billingState } from '@/billing/state';
 import { customCredit, customPrice, findCustomPlan } from '@/custom/plan';
+import { crmBilling } from '@/crm/plan';
 import { BillingClient } from './BillingClient';
 import { BillingDetails } from './BillingDetails';
 
@@ -14,8 +15,10 @@ export default async function Billing() {
   if (s.state !== 'ok' || s.ctx.role !== 'company_admin') redirect('/manage');
   const d = await query(async (tx, ctx) => {
     const plan = await findCustomPlan(tx, ctx.companyId);
+    const state = await billingState(tx, ctx);
     return {
-      state: await billingState(tx, ctx),
+      state,
+      crm: await crmBilling(tx, ctx.companyId, state),
       history: await billingHistory(tx, ctx),
       invoices: await listInvoices(tx, ctx),
       buyer: await readBuyer(tx, ctx.companyId),
@@ -31,6 +34,7 @@ export default async function Billing() {
         state={d.state}
         company={s.ctx.companyName}
         custom={d.custom}
+        crm={d.crm}
         history={d.history.map((h) => ({ id: h.id, type: h.type, amount: h.amount, currency: ((h.data ?? {}) as { currency?: string }).currency ?? null, ref: h.razorpayId, at: h.createdAt.toISOString() }))}
       />
       <div className="o-page" style={{ paddingTop: 0 }}>

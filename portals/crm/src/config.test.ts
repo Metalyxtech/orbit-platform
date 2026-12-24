@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { budgetLakh, costSheet, DEFAULT_PLAN, emi, fillTemplate, normalizePhone, parseCsv, placeOf, planTotal, readLeadFields, splitPlan, templateParams, unitStatus } from './config';
+import { budgetLakh, costSheet, DEFAULT_PLAN, emi, fillTemplate, isTestLead, leadRecords, normalizePhone, parseCsv, placeOf, planTotal, readLeadFields, siteStatus, splitPlan, templateParams, unitStatus } from './config';
 
 describe('price', () => {
   const project = { rate: 5000, floorRise: 20, parkingPrice: 300000, amenitiesPrice: 200000 };
@@ -58,4 +58,30 @@ it('knows whether a check-in was at the office', () => {
 it('puts a unit back on sale when its hold runs out', () => {
   expect(unitStatus({ status: 'held', holdUntil: new Date(Date.now() - 1000) })).toBe('available');
   expect(unitStatus({ status: 'held', holdUntil: new Date(Date.now() + 60000) })).toBe('held');
+});
+
+describe('property sites', () => {
+  const now = Date.parse('2027-01-20T10:00:00Z');
+  const ago = (d: number) => new Date(now - d * 864e5);
+  const base = { state: 'waiting' as const, askedAt: ago(1), testedAt: null, lastAt: null, problem: null, problemAt: null };
+  it('says when the admin has something to do', () => {
+    expect(siteStatus({ ...base, state: 'chosen', askedAt: null }, now)).toEqual({ label: 'Not started', tone: 'grey' });
+    expect(siteStatus(base, now).attention).toBeUndefined();
+    expect(siteStatus({ ...base, askedAt: ago(4) }, now).attention).toContain('4 days');
+    expect(siteStatus({ ...base, state: 'connected', lastAt: ago(2) }, now).label).toBe('Connected');
+    expect(siteStatus({ ...base, state: 'connected', lastAt: ago(9) }, now).attention).toContain('9 days');
+    expect(siteStatus({ ...base, state: 'connected', lastAt: ago(1), problem: 'No phone', problemAt: ago(0) }, now).tone).toBe('bad');
+    expect(siteStatus({ ...base, state: 'connected', lastAt: ago(0), problem: 'No phone', problemAt: ago(1) }, now).tone).toBe('ok');
+  });
+  it('knows a test lead from a buyer', () => {
+    expect(isTestLead({}, 'Test Lead')).toBe(true);
+    expect(isTestLead({ is_test: 'true' }, 'Asha')).toBe(true);
+    expect(isTestLead({}, 'Testa Rossi')).toBe(false);
+  });
+  it('finds the leads in whatever wrapping they come in', () => {
+    expect(leadRecords([{ a: 1 }, 'x', { a: 2 }])).toHaveLength(2);
+    expect(leadRecords({ leads: [{ a: 1 }, { a: 2 }] })).toHaveLength(2);
+    expect(leadRecords({ id: 9, data: { phone: '1' } })).toEqual([{ id: 9, data: { phone: '1' }, phone: '1' }]);
+    expect(leadRecords('nope')).toEqual([]);
+  });
 });

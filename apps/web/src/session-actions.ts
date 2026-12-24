@@ -78,7 +78,9 @@ export async function registerCompanyAction(form: FormData) {
     await setCompanyIndustry(tx, company.id, industry);
     // Prices and payments in the company's own currency: rupees in India, pounds in the UK, US dollars elsewhere.
     await saveBillingSettings(tx, company.id, { currency: COUNTRY_CURRENCY[country], showPlans: true, trialDays: TRIAL_DAYS });
-    if (crm) await startCrmPlan(tx, company.id, { currency: COUNTRY_CURRENCY[country], trialDays: TRIAL_DAYS, pkg: String(form.get('crmPackage') ?? '') });
+    if (crm) await startCrmPlan(tx, company.id, { currency: COUNTRY_CURRENCY[country], trialDays: TRIAL_DAYS, people: form.get('crmPeople'), sites: form.get('crmSites') });
+    const needs = crm ? String(form.get('crmNeeds') ?? '').trim() : '';
+    if (needs) await requestFromSignUp(tx, { companyId: company.id, membershipId: m.id, name: s.name, details: needs, title: 'CRM: asked at sign-up' });
     // Requested portals start switched off; Super Admin switches them on when approving.
     if (portals.length) await tx.insert(companyPortals).values(portals.map((portal) => ({ companyId: company.id, portal, enabled: false })));
     if (custom) await requestFromSignUp(tx, { companyId: company.id, membershipId: m.id, name: s.name, details: String(form.get('customDetails') ?? '') });

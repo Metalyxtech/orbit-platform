@@ -12,8 +12,9 @@ Do Part A once. Part B is done by each client, only for the sources they use.
 ## Part A. Put it live (you, once)
 
 ### 1. Update the database
-Migration `0052_crm.sql` adds the CRM tables. The GitHub deploy workflows run `pnpm db:migrate`. To run
-it yourself, set `DATABASE_OWNER_URL` as in `docs/AWS_SETUP.md`, then:
+Migrations `0052_crm.sql` (the CRM) and `0053_crm_plans.sql` (plans by size, property sites) add its tables.
+The GitHub deploy workflows run `pnpm db:migrate`, but only when the repository variable
+`AWS_DEPLOY_ROLE_DEV` is set; without it they are skipped and you run it yourself. Set `DATABASE_OWNER_URL` as in `docs/AWS_SETUP.md`, then:
 
     pnpm db:migrate
 
@@ -31,12 +32,27 @@ purchase quote), nothing is needed. If your web address is new, add it to `corsO
 deploy that stack.
 
 ### 4. Check payments
-CRM packages are paid through Razorpay as a yearly subscription. Follow `docs/RAZORPAY_SETUP.md` if it is
-not live yet. Prices are in `portals/crm/src/packages.ts`.
+CRM plans are paid through Razorpay, monthly or yearly. Follow `docs/RAZORPAY_SETUP.md` if it is not live
+yet. Prices are in `portals/crm/src/packages.ts`, GST extra:
+
+| Plan | People | Property sites | Monthly | Yearly |
+|---|---|---|---|---|
+| Starter | 3 | 1 | ₹1,849 | ₹18,499 |
+| Professional | 8 | 3 | ₹3,699 | ₹36,999 |
+| Enterprise | 20 | All | ₹6,849 | ₹68,499 |
+| Each extra person | 1 | | ₹370 | ₹3,700 |
+| Each extra site | | 1 | ₹300 | ₹3,000 |
+
+- The client picks people and sites; the cheapest plan is worked out for them.
+- More people or sites: paid at once, less the unused days, and a new month or year starts.
+- Fewer, or a switch between monthly and yearly: starts when the paid period ends.
+- A price you set by hand under Super Admin replaces all this for that company: no self-service, no site
+  limit. Outside India you always set the price there.
+- Old customers keep their price when you change this list, but they then count as a price set by hand.
 
 ### 5. Try it
 1. Open your site in a private window and choose CRM.
-2. Choose a package, sign in with an email that has no company, and register a test company.
+2. Choose a plan, sign in with an email that has no company, and register a test company.
 3. Sign in as Super Admin and approve it. Set its stage to Live, or emails go only to test addresses.
 4. Sign in as the owner again and press **Try it with sample data**.
 5. On your phone, open Check-in and take a selfie. Allow the camera and location when asked.
@@ -80,8 +96,19 @@ Google's help: https://support.google.com/google-ads/answer/16729613
 A direct connection is possible later, but Meta must first review and approve an app.
 
 ### 99acres, Magicbricks and Housing.com
-Ask the account manager to send leads to your CRM by webhook, and give them the address. Whether they offer
-it depends on your plan with them. If they do not, download the Excel file and import it.
+Also NoBroker, Square Yards, PropTiger, CommonFloor, or any other site.
+1. Connect lead sources, Property sites, add the site. It gets its own address.
+2. Copy the message there and send it to your account manager at the site.
+3. When they send a lead named "Test Lead", the status changes to **Test arrived**. It is not saved in Leads.
+4. Choose who gets these leads, and match the site's project names to yours.
+
+A warning shows on the dashboard if nothing arrives within 3 days, if a connected site sends nothing for
+7 days, or if leads come without a phone number. Whether a site can send leads depends on your plan with
+them. If they cannot, download the Excel file and import it. Leads are accepted as JSON, form fields or in
+the web address, one or up to 100 at a time.
+
+**Lead extraction** (the CRM collects leads from 99acres or Housing.com by itself) is shown as "Coming
+soon". It needs their API documents and access, which each site gives only to its customers.
 
 ### WhatsApp Business (optional)
 1. Get a phone number that is not used in any WhatsApp app.

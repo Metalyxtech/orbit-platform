@@ -1,33 +1,30 @@
 'use client';
-import { Fragment, useMemo, useState } from 'react';
-import { Button, Chip, Icon } from '@orbit/ui';
+import Link from 'next/link';
+import { useMemo, useState } from 'react';
+import { Button, Chip } from '@orbit/ui';
 import { shownEmail } from '@orbit/core/no-login';
-import type { PeopleData } from '@/company-admin/people';
-import { RemoveMemberButton } from '@/company-admin/RemoveMemberButton';
-import { removePersonAction } from '../actions';
-import { everyPortal, usePeopleActions, type Person } from './usePeopleActions';
+import type { AccessChoices } from './access';
+import { ManyPeople, type SaveManyAction } from './ManyPeople';
+import type { PeopleData } from './people';
+import { initials } from './PersonEditor';
 
-// One compact row per person: who they are, their company role and the portals they use as
-// chips. "Manage" opens their portals and roles under the row. Search, filters and pages keep a
+// One compact row per person: who they are, their company role, the portals they use and the sites
+// they are limited to. "Manage" opens the person's page; ticking several opens a bar to change them
+// together. Used by the company admin and by Super Admin. Search, filters and pages keep a
 // 200-person company easy to check.
 
-const PAGE = 25;
-const initials = (n: string) =>
-  n
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]!.toUpperCase())
-    .join('') || '?';
+type Person = PeopleData['people'][number];
+const everyPortal = (p: Person) => p.role === 'company_admin' || p.role === 'management';
 
-export function PeopleList({ data, people, me, crew, onLocked }: { data: PeopleData; people: Person[]; me: string; crew: boolean; onLocked: (name: string) => void }) {
-  const { change, setRole, roleLabel, dialog } = usePeopleActions(data);
+const PAGE = 25;
+export function PeopleList({ data, choices, people, me, crew, base, saveMany }: { data: PeopleData; choices: AccessChoices; people: Person[]; me: string; crew: boolean; /** Address of a person's page, without their id. */ base: string; saveMany: SaveManyAction }) {
+  const roleLabel = (p: Person, x: PeopleData['portals'][number]) => x.roles?.find((r) => r.id === p.portalRole[x.id])?.label ?? null;
   const [q, setQ] = useState('');
   const [role, setRoleFilter] = useState('');
   const [portal, setPortal] = useState('');
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(0);
-  const [open, setOpen] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string[]>([]);
 
   const rows = useMemo(() => {
     const t = q.trim().toLowerCase();
@@ -46,6 +43,16 @@ export function PeopleList({ data, people, me, crew, onLocked }: { data: PeopleD
     <T,>(set: (v: T) => void) =>
     (v: T) => (set(v), setPage(0));
   const filtered = !!(q || role || portal || status);
+  const all = rows.length > 0 && rows.every((p) => picked.includes(p.membershipId));
+  const limit = (p: Person) => {
+    const c = !everyPortal(p) && p.access.estatedesk === 'on' ? choices.crm?.people[p.membershipId] : undefined;
+    const teams = everyPortal(p) ? 0 : (choices.teams ?? []).filter((t) => t.members.includes(p.membershipId)).length;
+    return [
+      c?.projects && (c.projects.length === 1 ? (choices.crm!.projects.find((x) => x.id === c.projects![0])?.name ?? '1 project') : `${c.projects.length} of ${choices.crm!.projects.length} projects`),
+      c?.sites && (c.sites.length ? `Leads from ${c.sites.join(', ')}` : 'No property site leads'),
+      teams > 0 ? `On ${teams} project ${teams === 1 ? 'team' : 'teams'}` : !everyPortal(p) && choices.teams?.some((t) => t.members.length) && 'On no project team',
+    ].filter((x): x is string => !!x);
+  };
 
   return (
     <>
@@ -93,36 +100,41 @@ export function PeopleList({ data, people, me, crew, onLocked }: { data: PeopleD
 
       <div className="o-panel flush">
         <div className="o-scroll">
-          <table className="o-table o-pp-table">
+          <table className="o-table o-pp-table pa-people">
             <thead>
               <tr>
+                <th className="pa-tick"><input type="checkbox" aria-label="Select everyone in this list" checked={all} onChange={() => setPicked(all ? [] : rows.map((p) => p.membershipId))} /></th>
                 <th>Person</th>
                 <th>Company role</th>
                 <th>Portals</th>
+                <th>Projects and sites</th>
                 <th aria-label="Actions" />
               </tr>
             </thead>
             <tbody>
               {shown.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="muted" style={{ textAlign: 'center', padding: 28 }}>
+                  <td colSpan={6} className="muted" style={{ textAlign: 'center', padding: 28 }}>
                     {filtered ? 'Nobody matches. Clear the filters to see everyone.' : crew ? 'No crew without login yet. Supervisors add them from their crew timesheet.' : 'Nobody here yet.'}
                   </td>
                 </tr>
               )}
               {shown.map((p) => {
-                const isOpen = open === p.membershipId;
+                const limits = limit(p);
+                const ticked = picked.includes(p.membershipId);
                 const on = data.portals.filter((x) => p.access[x.id] !== 'off');
                 return (
-                  <Fragment key={p.membershipId}>
-                    <tr className={isOpen ? 'o-pp-open' : undefined}>
+                    <tr key={p.membershipId} className={ticked ? 'o-pp-open' : undefined}>
+                      <td className="pa-tick">
+                        <input type="checkbox" aria-label={`Select ${p.name}`} checked={ticked} onChange={() => setPicked(ticked ? picked.filter((x) => x !== p.membershipId) : [...picked, p.membershipId])} />
+                      </td>
                       <td>
                         <div className="o-pp-who">
                           <span className="o-avatar" aria-hidden>
                             {initials(p.name)}
                           </span>
                           <div style={{ minWidth: 0 }}>
-                            <strong>{p.name}</strong>
+                            <Link href={`${base}/${p.membershipId}`}><strong>{p.name}</strong></Link>
                             {p.membershipId === me && <span className="faint"> (you)</span>}
                             <div className="faint o-pp-sub">
                               {crew ? (p.title ?? 'Crew') : shownEmail(p.email)}
@@ -151,78 +163,13 @@ export function PeopleList({ data, people, me, crew, onLocked }: { data: PeopleD
                           )}
                         </div>
                       </td>
+                      <td className="o-pp-role">{everyPortal(p) ? <span className="faint">Everything</span> : limits.length ? limits.map((l) => <div key={l}>{l}</div>) : <span className="faint">No limits</span>}</td>
                       <td className="o-pp-act">
-                        <Button size="small" variant={isOpen ? 'primary' : undefined} onClick={() => setOpen(isOpen ? null : p.membershipId)} aria-expanded={isOpen}>
-                          {isOpen ? 'Close' : 'Manage'}
-                        </Button>
+                        <Link className="o-btn small" href={`${base}/${p.membershipId}`} aria-label={`Manage ${p.name}`}>
+                          Manage
+                        </Link>
                       </td>
                     </tr>
-                    {isOpen && (
-                      <tr className="o-pp-detail">
-                        <td colSpan={4}>
-                          <div className="o-pp-grid">
-                            {data.portals.map((x) => {
-                              const a = p.access[x.id];
-                              return (
-                                <div key={x.id} className={`o-pp-card ${a}`}>
-                                  <div className="o-row" style={{ justifyContent: 'space-between', gap: 6 }}>
-                                    <strong>{x.name}</strong>
-                                    <Chip tone={a === 'on' ? 'ok' : a === 'requested' ? 'warn' : 'grey'}>{a === 'on' ? 'On' : a === 'requested' ? 'Asked for' : 'Off'}</Chip>
-                                  </div>
-                                  {x.roles &&
-                                    a !== 'off' &&
-                                    (p.role === 'company_admin' ? (
-                                      <span className="faint" style={{ fontSize: 12 }}>
-                                        Admin
-                                      </span>
-                                    ) : (
-                                      <select className="o-select" value={p.portalRole[x.id] ?? ''} onChange={(e) => setRole(p, x.id, e.target.value)} aria-label={`${x.name} role for ${p.name}`}>
-                                        {x.roles
-                                          .filter((r) => r.id !== 'admin')
-                                          .map((r) => (
-                                            <option key={r.id} value={r.id}>
-                                              {r.label}
-                                            </option>
-                                          ))}
-                                      </select>
-                                    ))}
-                                  {everyPortal(p) ? (
-                                    <span className="faint" style={{ fontSize: 12 }}>
-                                      Always on for this role
-                                    </span>
-                                  ) : (
-                                    p.status !== 'disabled' && (
-                                      <Button size="small" variant={a === 'on' ? undefined : 'ok'} onClick={() => change(p, x.id, a === 'on' ? 'remove' : 'grant')}>
-                                        {a === 'on' ? 'Remove access' : a === 'requested' ? 'Approve' : 'Give access'}
-                                      </Button>
-                                    )
-                                  )}
-                                </div>
-                              );
-                            })}
-                            {data.locked.map((x) => (
-                              <button key={x.id} type="button" className="o-pp-card o-locked" onClick={() => onLocked(x.name)}>
-                                <strong>
-                                  <Icon name="lock" size={12} /> {x.name}
-                                </strong>
-                                <span className="faint" style={{ fontSize: 12 }}>
-                                  Needs a subscription
-                                </span>
-                              </button>
-                            ))}
-                          </div>
-                          {p.membershipId !== me && (
-                            <div className="o-pp-remove">
-                              <span className="faint" style={{ fontSize: 12 }}>
-                                Leaving the company? Their records stay.
-                              </span>
-                              <RemoveMemberButton name={p.name} company="this company" remove={(typed) => removePersonAction(p.membershipId, typed)} />
-                            </div>
-                          )}
-                        </td>
-                      </tr>
-                    )}
-                  </Fragment>
                 );
               })}
             </tbody>
@@ -243,7 +190,7 @@ export function PeopleList({ data, people, me, crew, onLocked }: { data: PeopleD
           </Button>
         </div>
       )}
-      {dialog}
+      <ManyPeople ids={picked} data={data} choices={choices} save={saveMany} onClear={() => setPicked([])} />
     </>
   );
 }

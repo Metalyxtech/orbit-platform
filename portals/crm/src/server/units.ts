@@ -3,9 +3,11 @@ import { z } from 'zod';
 import type { SessionContext } from '@orbit/core';
 import { crmDiscounts, crmLeads, crmProjects, crmUnits, type Tx } from '@orbit/db';
 import { costSheet, DEFAULT_PLAN, fillTemplate, isBoss, listPrice, planTotal, unitStatus, waLink, type CrmRole } from '../config';
+import { inProjects, myAccess, saleAccess } from './access';
 import { marketOf, isDuplicate, lockLead, log, myRole, names, requireRole, settings, touched } from './shared';
 
-export const projects = (tx: Tx, ctx: SessionContext) => tx.select().from(crmProjects).where(eq(crmProjects.companyId, ctx.companyId)).orderBy(asc(crmProjects.createdAt));
+/** The projects this person works with. */
+export const projects = async (tx: Tx, ctx: SessionContext) => tx.select().from(crmProjects).where(and(eq(crmProjects.companyId, ctx.companyId), inProjects(await myAccess(tx, ctx), crmProjects.id))).orderBy(asc(crmProjects.createdAt));
 
 const money = z.coerce.number().min(0).max(1e11);
 const projectInput = z.object({
@@ -74,7 +76,7 @@ export async function updateUnit(tx: Tx, ctx: SessionContext, raw: { id: string;
 }
 
 export async function lockUnit(tx: Tx, ctx: SessionContext, id: string) {
-  const [u] = await tx.select().from(crmUnits).where(and(eq(crmUnits.companyId, ctx.companyId), eq(crmUnits.id, z.uuid().parse(id)))).for('update');
+  const [u] = await tx.select().from(crmUnits).where(and(eq(crmUnits.companyId, ctx.companyId), eq(crmUnits.id, z.uuid().parse(id)), inProjects(await myAccess(tx, ctx), crmUnits.projectId))).for('update');
   if (!u) throw new Error('Unit not found');
   return u;
 }
@@ -173,6 +175,8 @@ export async function askDiscount(tx: Tx, ctx: SessionContext, raw: z.input<type
 
 export async function decideDiscount(tx: Tx, ctx: SessionContext, raw: { id: string; approve: boolean }) {
   requireRole(await myRole(tx, ctx), 'manager');
+  const [ask] = await tx.select({ unitId: crmDiscounts.unitId }).from(crmDiscounts).where(and(eq(crmDiscounts.companyId, ctx.companyId), eq(crmDiscounts.id, z.uuid().parse(raw.id))));
+  if (ask) await lockUnit(tx, ctx, ask.unitId); // Only for projects this manager works with.
   const [d] = await tx.update(crmDiscounts).set({ status: raw.approve ? 'approved' : 'rejected', decidedBy: ctx.membershipId, decidedAt: new Date() }).where(and(eq(crmDiscounts.companyId, ctx.companyId), eq(crmDiscounts.id, z.uuid().parse(raw.id)), eq(crmDiscounts.status, 'pending'))).returning();
   if (!d) throw new Error('This request was already decided');
   await log(tx, ctx, d.leadId, 'unit', `${d.pct}% discount ${raw.approve ? 'approved' : 'not approved'}`);
@@ -183,15 +187,15 @@ export async function discountList(tx: Tx, ctx: SessionContext) {
   const me = await myRole(tx, ctx);
   requireRole(me, 'exec', 'manager');
   const rows = await tx.select({ d: crmDiscounts, lead: crmLeads.name, unit: crmUnits, project: crmProjects }).from(crmDiscounts).innerJoin(crmLeads, eq(crmLeads.id, crmDiscounts.leadId)).innerJoin(crmUnits, eq(crmUnits.id, crmDiscounts.unitId)).innerJoin(crmProjects, eq(crmProjects.id, crmUnits.projectId))
-    .where(and(eq(crmDiscounts.companyId, ctx.companyId), isBoss(me) ? undefined : eq(crmDiscounts.byId, ctx.membershipId))).orderBy(sql`${crmDiscounts.status} = 'pending' desc`, desc(crmDiscounts.createdAt)).limit(100);
+    .where(and(eq(crmDiscounts.companyId, ctx.companyId), isBoss(me) ? undefined : eq(crmDiscounts.byId, ctx.membershipId), saleAccess(await myAccess(tx, ctx)))).orderBy(sql`${crmDiscounts.status} = 'pending' desc`, desc(crmDiscounts.createdAt)).limit(100);
   const who = await names(tx, rows.flatMap((r) => [r.d.byId, r.d.decidedBy]));
   return { me, rows: rows.map((r) => ({ id: r.d.id, leadId: r.d.leadId, lead: r.lead, unitNo: r.unit.unitNo, project: r.project.name, pct: r.d.pct, value: Math.round((listPrice(r.unit, r.project) * r.d.pct) / 100), reason: r.d.reason, status: r.d.status, by: who.get(r.d.byId) ?? '', decidedBy: r.d.decidedBy ? (who.get(r.d.decidedBy) ?? '') : null, at: r.d.createdAt })) };
 }
-export const pendingDiscounts = async (tx: Tx, ctx: SessionContext) => (await tx.select({ n: count() }).from(crmDiscounts).where(and(eq(crmDiscounts.companyId, ctx.companyId), eq(crmDiscounts.status, 'pending'))))[0].n;
+export const pendingDiscounts = async (tx: Tx, ctx: SessionContext) => (await tx.select({ n: count() }).from(crmDiscounts).innerJoin(crmLeads, eq(crmLeads.id, crmDiscounts.leadId)).innerJoin(crmUnits, eq(crmUnits.id, crmDiscounts.unitId)).where(and(eq(crmDiscounts.companyId, ctx.companyId), eq(crmDiscounts.status, 'pending'), saleAccess(await myAccess(tx, ctx)))))[0].n;
 
 /** Units per project and status, for the project list and the dashboard. */
 export async function stock(tx: Tx, ctx: SessionContext) {
-  const rows = await tx.select({ projectId: crmUnits.projectId, status: crmUnits.status, holdUntil: crmUnits.holdUntil }).from(crmUnits).where(eq(crmUnits.companyId, ctx.companyId));
+  const rows = await tx.select({ projectId: crmUnits.projectId, status: crmUnits.status, holdUntil: crmUnits.holdUntil }).from(crmUnits).where(and(eq(crmUnits.companyId, ctx.companyId), inProjects(await myAccess(tx, ctx), crmUnits.projectId)));
   const out = new Map<string, { total: number; available: number; held: number; booked: number; blocked: number }>();
   for (const r of rows) {
     const s = out.get(r.projectId) ?? { total: 0, available: 0, held: 0, booked: 0, blocked: 0 };

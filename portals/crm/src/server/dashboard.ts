@@ -3,6 +3,7 @@ import type { SessionContext } from '@orbit/core';
 import { crmLeads, crmProjects, crmTasks, type Tx } from '@orbit/db';
 import { canBill, isBoss, OPEN_STAGES, STAGES } from '../config';
 import { list as bookingList } from './bookings';
+import { leadAccess, myAccess } from './access';
 import { marketOf, leadScope, myRole, settings, team, sellers, today, zoned } from './shared';
 import { overdueCount } from './tasks';
 import { portalsNeedingWork, portalsToStart } from './portals';
@@ -14,7 +15,7 @@ export async function overview(tx: Tx, ctx: SessionContext) {
   const day = today(ctx);
   const month = zoned(`${day.slice(0, 7)}-01`, '00:00', ctx.timezone);
   const sells = me === 'exec' || isBoss(me);
-  const mine = and(eq(crmLeads.companyId, ctx.companyId), leadScope(me, ctx));
+  const mine = and(eq(crmLeads.companyId, ctx.companyId), await leadScope(tx, ctx, me));
   const setup = me === 'admin' ? await setupSteps(tx, ctx) : null;
 
   const sales = !sells ? null : await (async () => {
@@ -22,9 +23,9 @@ export async function overview(tx: Tx, ctx: SessionContext) {
     const n = (ids: string[]) => stages.filter((s) => ids.includes(s.stage)).reduce((t, s) => t + s.n, 0);
     const [{ fresh }] = await tx.select({ fresh: count() }).from(crmLeads).where(and(mine, gte(crmLeads.createdAt, month)));
     const [{ waiting }] = await tx.select({ waiting: count() }).from(crmLeads).where(and(mine, eq(crmLeads.stage, 'new'), isNull(crmLeads.firstContactAt), lt(crmLeads.createdAt, new Date(Date.now() - 864e5))));
-    const [{ nobody }] = isBoss(me) ? await tx.select({ nobody: count() }).from(crmLeads).where(and(eq(crmLeads.companyId, ctx.companyId), isNull(crmLeads.ownerId), inArray(crmLeads.stage, OPEN_STAGES))) : [{ nobody: 0 }];
+    const [{ nobody }] = isBoss(me) ? await tx.select({ nobody: count() }).from(crmLeads).where(and(mine, isNull(crmLeads.ownerId), inArray(crmLeads.stage, OPEN_STAGES))) : [{ nobody: 0 }];
     const start = zoned(day, '00:00', ctx.timezone);
-    const [{ visits }] = await tx.select({ visits: count() }).from(crmTasks).where(and(eq(crmTasks.companyId, ctx.companyId), eq(crmTasks.kind, 'visit'), isNull(crmTasks.doneAt), gte(crmTasks.dueAt, start), lt(crmTasks.dueAt, new Date(start.getTime() + 7 * 864e5)), isBoss(me) ? undefined : eq(crmTasks.ownerId, ctx.membershipId)));
+    const [{ visits }] = await tx.select({ visits: count() }).from(crmTasks).innerJoin(crmLeads, eq(crmLeads.id, crmTasks.leadId)).where(and(leadAccess(await myAccess(tx, ctx)), eq(crmTasks.companyId, ctx.companyId), eq(crmTasks.kind, 'visit'), isNull(crmTasks.doneAt), gte(crmTasks.dueAt, start), lt(crmTasks.dueAt, new Date(start.getTime() + 7 * 864e5)), isBoss(me) ? undefined : eq(crmTasks.ownerId, ctx.membershipId)));
     const sources = await tx.select({ source: crmLeads.source, n: count(), booked: sql<number>`(count(*) filter (where ${crmLeads.stage} = 'booked'))::int` }).from(crmLeads).where(and(mine, gte(crmLeads.createdAt, new Date(Date.now() - 90 * 864e5)))).groupBy(crmLeads.source).orderBy(sql`count(*) desc`).limit(8);
     const local = sql<string>`to_char(${crmLeads.createdAt} at time zone ${sql.raw(`'${ctx.timezone.replace(/[^\w/+-]/g, '')}'`)}, 'YYYY-MM-DD')`;
     const perDay = await tx.select({ day: local, n: count() }).from(crmLeads).where(and(mine, gte(crmLeads.createdAt, new Date(Date.now() - 15 * 864e5)))).groupBy(local);
@@ -40,7 +41,7 @@ export async function overview(tx: Tx, ctx: SessionContext) {
   })();
 
   const crew = !isBoss(me) ? null : await (async () => {
-    const rows = await tx.select({ id: crmLeads.ownerId, open: sql<number>`(count(*) filter (where ${crmLeads.stage} in ('new','contacted','visit','negotiation')))::int`, booked: sql<number>`(count(*) filter (where ${crmLeads.stage} = 'booked'))::int`, total: count() }).from(crmLeads).where(eq(crmLeads.companyId, ctx.companyId)).groupBy(crmLeads.ownerId);
+    const rows = await tx.select({ id: crmLeads.ownerId, open: sql<number>`(count(*) filter (where ${crmLeads.stage} in ('new','contacted','visit','negotiation')))::int`, booked: sql<number>`(count(*) filter (where ${crmLeads.stage} = 'booked'))::int`, total: count() }).from(crmLeads).where(mine).groupBy(crmLeads.ownerId);
     return sellers(await team(tx, ctx)).map((p) => {
       const r = rows.find((x) => x.id === p.id);
       return { id: p.id, name: p.name, role: p.role, open: r?.open ?? 0, booked: r?.booked ?? 0, total: r?.total ?? 0 };

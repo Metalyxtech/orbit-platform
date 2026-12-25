@@ -165,6 +165,8 @@ export async function addProject(tx: Tx, ctx: ActionContext, input: { code: stri
   return { id: p.id };
 }
 
+const SYSTEM_MEMBER = '00000000-0000-0000-0000-000000000000';
+
 /** Sets a project's team (an empty list removes the team: the project is open to everyone again). */
 export async function saveTeam(tx: Tx, ctx: ActionContext, input: { kind: ProjectKind; key: string; memberIds: string[] }) {
   if (!canManageTeams(ctx)) throw new Error('Only the GM or a company admin can set up project teams');
@@ -187,7 +189,7 @@ export async function saveTeam(tx: Tx, ctx: ActionContext, input: { kind: Projec
       : (
           await tx
             .insert(projectTeams)
-            .values({ companyId: ctx.companyId, ...(input.kind === 'sales' ? { salesOrderId: o.id } : { projectId: o.id }), createdBy: ctx.membershipId })
+            .values({ companyId: ctx.companyId, ...(input.kind === 'sales' ? { salesOrderId: o.id } : { projectId: o.id }), createdBy: ctx.membershipId === SYSTEM_MEMBER ? null : ctx.membershipId })
             .returning({ id: projectTeams.id })
         )[0].id;
     await tx.delete(projectTeamMembers).where(eq(projectTeamMembers.teamId, teamId));

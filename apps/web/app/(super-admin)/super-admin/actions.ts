@@ -6,7 +6,8 @@ import { and, eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { activateRequestedPortals, audit, companyIndustry, Effects, industryName, isIndustry, newEvent, setCompanyIndustry, setMemberPortal, uuidv7 } from '@orbit/core';
-import { getDb } from '@orbit/core/next';
+import { getDb, runForCompany } from '@orbit/core/next';
+import { saveManyAccess, savePersonAccess, type SaveAccess, type SaveMany } from '@/company-admin/access';
 import { companies, companyPortals, memberships, withTenant } from '@orbit/db';
 import { portalModules } from '@/portals';
 import { confirmed, removeMembership, REMOVE_WORD } from '@/company-admin/remove-member';
@@ -266,4 +267,18 @@ export async function setCompanyTradesAction(companyId: string, trades: string[]
   }
   revalidatePath(`/super-admin/companies/${id}`);
   return { ok: true };
+}
+
+/** A person's page: details, portals, projects and sites, with the same rules as for the company admin. */
+export async function saveCompanyPersonAction(companyId: string, input: SaveAccess) {
+  await requireSuperAdmin();
+  const res = await runForCompany(z.uuid().parse(companyId), (tx, ctx) => savePersonAccess(tx, ctx, input));
+  if (res.ok) revalidatePath('/super-admin', 'layout');
+  return res;
+}
+export async function saveCompanyManyAction(companyId: string, input: SaveMany) {
+  await requireSuperAdmin();
+  const res = await runForCompany(z.uuid().parse(companyId), (tx, ctx) => saveManyAccess(tx, ctx, input));
+  if (res.ok) revalidatePath('/super-admin', 'layout');
+  return res;
 }

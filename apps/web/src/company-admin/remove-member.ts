@@ -1,4 +1,5 @@
 import { and, eq, ne } from 'drizzle-orm';
+import { access } from '@orbit/portal-crm/server';
 import { memberPortals, memberships, projects, workflowTasks, type Tx } from '@orbit/db';
 
 /** The word the Super Admin must type to confirm a removal. */
@@ -57,6 +58,7 @@ export async function removeMembership(tx: Tx, companyId: string, membershipId: 
   } catch {
     // member_portals does not exist before migration 0005; nothing to clear then.
   }
+  await access.clear(tx, membershipId);
   return { supervisorLinksCleared: unsupervised.length, projectsWithoutManager: unmanaged.length, approvalsMoved: moved.length };
 }
 

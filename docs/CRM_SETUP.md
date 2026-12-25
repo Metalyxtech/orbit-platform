@@ -12,7 +12,7 @@ Do Part A once. Part B is done by each client, only for the sources they use.
 ## Part A. Put it live (you, once)
 
 ### 1. Update the database
-Migrations `0052` (the CRM), `0053` (plans by size, property sites), `0054` (WhatsApp messages) and `0055` (dirhams)
+Migrations `0052` (the CRM), `0053` (plans by size, property sites), `0054` (WhatsApp messages), `0055` (dirhams) and `0056` (projects and sites per person)
 prepare the database. They only add, so run them before the new version goes live.
 The GitHub deploy workflows run `pnpm db:migrate`, but only when the repository variable
 `AWS_DEPLOY_ROLE_DEV` is set; without it they are skipped and you run it yourself. Set `DATABASE_OWNER_URL` as in `docs/AWS_SETUP.md`, then:
@@ -193,3 +193,18 @@ and why before you switch it on. Photos stay until they are deleted from storage
 
 With `CRM_TEST_DB=1` and local database settings, it also tests double booking, lead privacy and webhook
 signatures on a real database. Use a local database only: it leaves test companies behind.
+
+## Who sees what
+
+The company admin (Company admin > People and portals) and SteelConnect360 (Super Admin > a company > Manage people
+and access) open a person and set, on one page: their details, the portals they open and their role in each, the CRM
+projects and property sites they work with, and, for manufacturing companies, the project teams they are on. Ticking
+several people changes them together.
+
+- No limit set means every project and every property site, also ones added later.
+- "Only these projects" hides the leads, units, bookings, payments, discounts and follow-ups of all others, in every
+  list, page and download. A lead without a project stays visible to whoever has it.
+- "Only leads from these sites" hides leads from the other property sites. Leads from the website, phone or walk-ins
+  are not affected.
+- New leads are given only to people who may open them.
+- Company admins and management always see everything. Every change is in Change history.

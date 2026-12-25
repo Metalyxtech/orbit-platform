@@ -393,6 +393,13 @@
       "when": 1798182700000,
       "tag": "0055_aed",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1798182800000,
+      "tag": "0056_crm_access",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,5 @@
 import { eq } from 'drizzle-orm';
+import Link from 'next/link';
 import { INDUSTRIES } from '@orbit/core';
 import { LANGUAGES, LANGUAGE_REGIONS } from '@orbit/core/i18n';
 import { allowedLanguages, companyLanguages } from '@orbit/core/i18n-store';
@@ -7,12 +8,11 @@ import { shownEmail } from '@orbit/core/no-login';
 import { companies, companyProfile, withTenant } from '@orbit/db';
 import { StatusChip } from '@orbit/ui';
 import { enterCompanyAction } from '@/support-actions';
-import { approveCompanyAction, approveMemberAction, resetSandboxAction, setAllowedLanguagesAction, setCompanyBlockedAction, setCompanyIndustryAction, setMemberBlockedAction, setStageAction } from '../actions';
+import { approveCompanyAction, approveMemberAction, resetSandboxAction, setAllowedLanguagesAction, setCompanyBlockedAction, setCompanyIndustryAction, setStageAction } from '../actions';
 import { addCompanyAdminAction } from '../billing-actions';
-import { fmtDate, memberStatusChip, ROLE_LABEL, type loadMemberPortals, type loadPortals, type Person } from '../data';
+import { memberStatusChip, ROLE_LABEL, type loadMemberPortals, type loadPortals, type Person } from '../data';
 import { MemberPortals } from '../MemberPortals';
 import { MAX_COMPANY_ADMINS } from '../new-company';
-import { RemoveMemberButton } from '../RemoveMemberButton';
 import { ResetButton } from '../ResetButton';
 
 // Parts of a company's Super Admin page, shared by the manufacturing and the CRM version of it.
@@ -61,24 +61,23 @@ export function StatusButtons({ c, canEnter }: { c: Company; canEnter: boolean }
   );
 }
 
-export function PeoplePanel({ c, people, portals, rows }: { c: Company; people: Person[]; portals: Awaited<ReturnType<typeof loadPortals>>; rows: Awaited<ReturnType<typeof loadMemberPortals>> }) {
+export function PeoplePanel({ c, base, people, portals, rows }: { c: Company; /** This company's Super Admin address. */ base: string; people: Person[]; portals: Awaited<ReturnType<typeof loadPortals>>; rows: Awaited<ReturnType<typeof loadMemberPortals>> }) {
   return (
     <div className="o-panel flush" id="people">
       <div className="o-panel-head" style={{ padding: '12px 16px 0' }}>
         <h2>
           People <span className="faint" style={{ fontSize: 12, fontWeight: 400 }}>{people.length}</span>
         </h2>
+        <Link className="o-btn small primary" href={`${base}/people`}>Manage people and access</Link>
       </div>
       <div className="o-scroll">
       <table className="o-table">
         <thead>
           <tr>
             <th>Name</th>
-            <th>Email</th>
             <th>Role</th>
             <th>Portals</th>
             <th>Status</th>
-            <th>Joined</th>
             <th />
           </tr>
         </thead>
@@ -86,42 +85,24 @@ export function PeoplePanel({ c, people, portals, rows }: { c: Company; people: 
           {people.map((m) => (
             <tr key={m.id}>
               <td>
-                {m.name}
-                {m.title && <div className="faint" style={{ fontSize: 11 }}>{m.title}</div>}
+                <Link href={`${base}/people/${m.id}`}><strong>{m.name}</strong></Link>
+                <div className="faint" style={{ fontSize: 11 }}>{shownEmail(m.email)}{m.title ? ` · ${m.title}` : ''}</div>
               </td>
-              <td>{shownEmail(m.email)}</td>
               <td>{ROLE_LABEL[m.role]}</td>
               <td>
-                <MemberPortals
-                  companyId={c.id}
-                  membershipId={m.id}
-                  role={m.role}
-                  memberStatus={m.status}
-                  companyPortals={portals}
-                  rows={rows}
-                />
+                <MemberPortals membershipId={m.id} role={m.role} companyPortals={portals} rows={rows} />
               </td>
               <td>
                 <StatusChip status={memberStatusChip(m.status)} />
               </td>
-              <td>{fmtDate(m.joinedAt)}</td>
               <td>
                 <form className="o-row" style={{ justifyContent: 'flex-end' }}>
+                  <Link className="o-btn small" href={`${base}/people/${m.id}`} aria-label={`Manage ${m.name}`}>Manage</Link>
                   {m.status === 'pending' && c.status === 'active' && (
                     <button className="o-btn small ok" formAction={approveMemberAction.bind(null, c.id, m.id)}>
                       Approve
                     </button>
                   )}
-                  {m.status === 'disabled' ? (
-                    <button className="o-btn small" formAction={setMemberBlockedAction.bind(null, c.id, m.id, false)}>
-                      Unblock
-                    </button>
-                  ) : (
-                    <button className="o-btn small danger" formAction={setMemberBlockedAction.bind(null, c.id, m.id, true)}>
-                      Block
-                    </button>
-                  )}
-                  <RemoveMemberButton companyId={c.id} membershipId={m.id} name={m.name} company={c.name} />
                 </form>
               </td>
             </tr>

@@ -1,11 +1,11 @@
 import { createHmac } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { setMemberPortal, type SessionContext } from '@orbit/core';
+import { setMemberPortal, writePortalRole, type SessionContext } from '@orbit/core';
 import { getDb, runAsSystem } from '@orbit/core/next';
 import { companies, companyBilling, companyPortals, crmPlans, customPlans, memberships, users, withTenant, type Tx } from '@orbit/db';
 import { captureLead, submitEnquiry, verifyWebhook, whatsappEvent } from './capture';
 import { quote } from '../packages';
-import { admin, bookings, credits, leads, platform, portals, queue, units, whatsapp } from './index';
+import { access, admin, bookings, credits, dashboard, leads, platform, portals, queue, units, whatsapp } from './index';
 import { settings } from './shared';
 
 // Runs against a real, migrated Postgres (local only): CRM_TEST_DB=1 with the app's database settings.
@@ -229,5 +229,61 @@ describe.skipIf(!process.env.CRM_TEST_DB)('CRM on a real database', () => {
   it('keeps companies apart', async () => {
     const [other] = await (await getDb()).insert(companies).values({ name: `Other ${tag}`, slug: `other-${tag}`, status: 'active', timezone: 'Asia/Kolkata', emailDomains: [] }).returning();
     expect(await runAsSystem(other.id, 't', async (tx, ctx) => (await leads.list(tx, ctx)).total)).toBe(0);
+  });
+
+  it('keeps everyone inside the projects and property sites given to them', async () => {
+    const mkProject = (name: string) => as('boss', async (tx, ctx) => {
+      const p = await units.saveProject(tx, ctx, { name: `${name} ${tag}`, location: '', reraNo: '', possession: '', rate: 5000, floorRise: 0, parkingPrice: 0, amenitiesPrice: 0, plan: [{ name: 'Booking', pct: 100 }], active: true });
+      await units.generateUnits(tx, ctx, { projectId: p.id, tower: 'Z', from: 1, to: 1, stack: [{ type: '2BHK', area: 1000, facing: '' }] });
+      const [u] = (await units.board(tx, ctx, p.id)).units;
+      return { id: p.id, unit: u.id };
+    });
+    const [north, south] = [await mkProject('North'), await mkProject('South')];
+    const lead = (n: number, projectId: string, owner = 'asha', source = 'Phone') => as('boss', (tx, ctx) => leads.create(tx, ctx, { name: `Access ${n}`, phone: `984733000${n}`, source, ownerId: people[owner].membershipId, projectId, requirement: '', budget: '', email: '' }));
+    const inNorth = (await lead(1, north.id)).id;
+    const inSouth = (await lead(2, south.id)).id;
+    const ofSite = (await lead(3, north.id, 'asha', '99acres')).id;
+    await as('boss', async (tx, ctx) => { await portals.add(tx, ctx, { site: '99acres' }).catch(() => null); });
+    // Ravi is a manager here: no limit to own leads, so only the given projects hold them back.
+    await as('boss', (tx) => writePortalRole(tx, { companyId, membershipId: people.ravi.membershipId, portal: 'estatedesk', role: 'manager' }));
+    const book = await as('boss', (tx, ctx) => bookings.book(tx, ctx, { unitId: south.unit, leadId: inSouth, parking: 0, discountPct: 0 }));
+    expect(await as('ravi', (tx, ctx) => bookings.detail(tx, ctx, book.id))).toBeTruthy();
+
+    const limit = (who: string, projects: string[] | null, sites: string[] | null) => as('boss', (tx) => access.save(tx, companyId, people[who].membershipId, { projects, sites }));
+    await limit('ravi', [north.id], []);
+    expect(await as('ravi', (tx, ctx) => leads.detail(tx, ctx, inNorth))).toBeTruthy();
+    for (const id of [inSouth, ofSite]) expect(await as('ravi', (tx, ctx) => leads.detail(tx, ctx, id))).toBeNull();
+    await expect(as('ravi', (tx, ctx) => leads.addNote(tx, ctx, { id: inSouth, kind: 'note', text: 'x' }))).rejects.toThrow('not in your list');
+    await expect(as('ravi', (tx, ctx) => leads.assign(tx, ctx, { ids: [inSouth], ownerId: people.asha.membershipId }))).rejects.toThrow('No leads found');
+    const seen = await as('ravi', async (tx, ctx) => ({ rows: (await leads.list(tx, ctx, {}, 1000)).rows.map((r) => r.id), projects: (await units.projects(tx, ctx)).map((p) => p.id), bookings: (await bookings.list(tx, ctx)).rows.map((b) => b.id), stock: [...(await units.stock(tx, ctx)).keys()], overview: await dashboard.overview(tx, ctx) }));
+    expect(seen.rows).toContain(inNorth);
+    expect(seen.rows).not.toContain(inSouth);
+    expect(seen.projects).toEqual([north.id]);
+    expect(seen.stock).toEqual([north.id]);
+    expect(seen.bookings).not.toContain(book.id);
+    expect(seen.overview.units?.total).toBe(1);
+    expect(await as('ravi', (tx, ctx) => bookings.detail(tx, ctx, book.id))).toBeNull();
+    await expect(as('ravi', (tx, ctx) => bookings.cancel(tx, ctx, { id: book.id, reason: 'not mine' }))).rejects.toThrow('Booking not found');
+    await expect(as('ravi', (tx, ctx) => units.hold(tx, ctx, { unitId: south.unit, leadId: inNorth }))).rejects.toThrow('Unit not found');
+    await expect(as('ravi', (tx, ctx) => leads.create(tx, ctx, { name: 'Other', phone: '9847330009', source: 'Phone', ownerId: '', projectId: south.id, requirement: '', budget: '', email: '' }))).rejects.toThrow('Project not found');
+
+    // The admin is told about leads left outside, and nobody is given a lead they cannot open.
+    expect(await limit('asha', [north.id], null)).toEqual({ outside: 0 }); // The South buyer has booked, so is no longer open.
+    await expect(lead(4, south.id)).rejects.toThrow('no access');
+    // A lead that moves to another project moves on from someone who cannot open it there.
+    await as('boss', (tx, ctx) => leads.update(tx, ctx, { id: inNorth, name: 'Access 1', phone: '9847330001', source: 'Phone', projectId: south.id, requirement: '', budget: '', email: '', interest: 'warm' }));
+    expect((await as('boss', (tx, ctx) => leads.detail(tx, ctx, inNorth)))?.lead.ownerId).not.toBe(people.asha.membershipId);
+    // Leads that arrive by themselves skip people without access.
+    for (let i = 0; i < 3; i++) {
+      const got = await captureLead(companyId, key, { name: 'Auto', phone: `984733100${i}`, project: `South ${tag}` }, 'Website');
+      const l = await as('boss', (tx, ctx) => leads.detail(tx, ctx, (got.body as { lead: string }).lead));
+      expect([people.asha.membershipId, people.ravi.membershipId]).not.toContain(l?.lead.ownerId);
+    }
+    // Deleting nothing opens nothing: an empty list means no project, not all of them.
+    await limit('ravi', [], null);
+    expect(await as('ravi', (tx, ctx) => units.projects(tx, ctx))).toEqual([]);
+    await limit('ravi', null, null);
+    await limit('asha', null, null);
+    expect((await as('ravi', (tx, ctx) => units.projects(tx, ctx))).length).toBeGreaterThan(1);
   });
 });

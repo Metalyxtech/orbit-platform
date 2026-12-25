@@ -1,6 +1,7 @@
 'use server';
 import { revalidatePath } from 'next/cache';
 import { runAction } from '@orbit/core/next';
+import { saveManyAccess, savePersonAccess, type SaveAccess, type SaveMany } from '@/company-admin/access';
 import { addPerson, changePersonPortal, removePerson, setPersonPortalRole } from '@/company-admin/people';
 import { cancelCompanyPortal, requestCompanyPortal } from '@/company-admin/portals';
 import { savePurchaseLevels, setTimesheetRole } from '@/company-admin/approvals';
@@ -37,5 +38,16 @@ export async function savePurchaseLevelsAction(input: In<typeof savePurchaseLeve
 export async function setTimesheetRoleAction(input: In<typeof setTimesheetRole>) {
   const res = await runAction((tx, ctx) => setTimesheetRole(tx, ctx, input));
   if (res.ok) revalidatePath('/manage/company/people');
+  return res;
+}
+/** A person's page: details, portals, projects and sites, saved together. */
+export async function savePersonAccessAction(input: SaveAccess) {
+  const res = await runAction((tx, ctx) => savePersonAccess(tx, ctx, input));
+  if (res.ok) revalidatePath('/', 'layout');
+  return res;
+}
+export async function saveManyAccessAction(input: SaveMany) {
+  const res = await runAction((tx, ctx) => saveManyAccess(tx, ctx, input));
+  if (res.ok) revalidatePath('/', 'layout');
   return res;
 }

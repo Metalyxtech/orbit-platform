@@ -5,8 +5,8 @@ import { crmLeads, crmPlans, crmPortals, crmProjects, customPlans, type Tx } fro
 import { siteStatus, sourceName, type LeadFields } from '../config';
 import { atListPrice, PROPERTY_SITES, sitesText, sizeFromPeople } from '../packages';
 import { MARKETS } from '../market';
-import { capture } from './leads';
-import { isDuplicate, marketOf, myRole, notReady, requireRole, sellers, team } from './shared';
+import { capture, settleOwners } from './leads';
+import { isDuplicate, marketOf, myRole, notReady, requireRole, seller, sellers, team } from './shared';
 
 // Property sites (99acres, Magicbricks...). Each one gets its own address with its own key, which the
 // client gives to their account manager there; the site then sends every enquiry to it.
@@ -93,7 +93,7 @@ export async function newKey(tx: Tx, ctx: SessionContext, raw: { id: string }) {
 export async function setOwner(tx: Tx, ctx: SessionContext, raw: { id: string; ownerId: string }) {
   const p = await own(tx, ctx, raw.id);
   const ownerId = raw.ownerId || null;
-  if (ownerId && !sellers(await team(tx, ctx)).some((x) => x.id === ownerId)) throw new Error('Choose someone from the sales team');
+  if (ownerId) await seller(tx, ctx, ownerId, null, p.name);
   await set(tx, p, { ownerId });
   return { ok: true as const };
 }
@@ -107,6 +107,7 @@ export async function match(tx: Tx, ctx: SessionContext, raw: { id: string; list
   await set(tx, p, { listings: { ...p.listings, [listing]: projectId } });
   if (!projectId) return { filled: 0 };
   const rows = await tx.update(crmLeads).set({ projectId }).where(and(eq(crmLeads.companyId, ctx.companyId), eq(crmLeads.source, p.name), isNull(crmLeads.projectId), sql`position(${`Asked about: ${listing}`} in coalesce(${crmLeads.requirement}, '')) > 0`)).returning({ id: crmLeads.id });
+  await settleOwners(tx, ctx, rows.map((r) => r.id));
   return { filled: rows.length };
 }
 
@@ -130,7 +131,7 @@ export async function siteLead(tx: Tx, ctx: SessionContext, p: Portal, f: LeadFi
     return null;
   }
   const listing = f.project.slice(0, 200);
-  const owner = p.ownerId && sellers(await team(tx, ctx)).some((x) => x.id === p.ownerId) ? p.ownerId : null;
+  const owner = p.ownerId && sellers(await team(tx, ctx)).some((x) => x.id === p.ownerId) ? p.ownerId : null; // capture skips someone without access to the project
   const got = await capture(tx, ctx, { ...f, project: listing, source: p.name, projectId: (listing && Object.hasOwn(p.listings, listing) && p.listings[listing]) || null, ownerId: owner });
   if (listing && !Object.hasOwn(p.listings, listing) && Object.keys(p.listings).length < MAX_LISTINGS) {
     // A name we already know as a project matches by itself; anything else waits for the admin.

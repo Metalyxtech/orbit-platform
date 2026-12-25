@@ -1,3 +1,4 @@
+export * as access from './access';
 export * as leads from './leads';
 export * as units from './units';
 export * as bookings from './bookings';

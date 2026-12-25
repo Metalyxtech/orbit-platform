@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { SessionContext } from '@orbit/core';
 import { crmBookings, crmLeads, crmProjects, crmRules, crmSettings, crmSites, crmTargets, crmTasks, crmUnits, type Tx } from '@orbit/db';
 import { DEFAULT_PLAN, isBoss } from '../config';
-import { marketOf, myRole, requireRole, sellers, settings, team, today, zoned } from './shared';
+import { marketOf, myRole, requireRole, seller, sellers, settings, team, today, zoned } from './shared';
 import { visitsDone } from './tasks';
 import { page as portalsPage } from './portals';
 import { creditUse } from './credits';
@@ -44,7 +44,7 @@ export async function addRule(tx: Tx, ctx: SessionContext, raw: { source?: strin
   requireRole(await myRole(tx, ctx), 'admin');
   const v = z.object({ source: opt, projectId: opt, ownerId: z.uuid('Choose who gets the leads') }).parse(raw);
   if (!v.source && !v.projectId) throw new Error('Choose a source or a project');
-  if (!sellers(await team(tx, ctx)).some((p) => p.id === v.ownerId)) throw new Error('Choose someone from the sales team');
+  await seller(tx, ctx, v.ownerId, v.projectId, v.source);
   if (v.projectId && !(await tx.select({ id: crmProjects.id }).from(crmProjects).where(and(eq(crmProjects.companyId, ctx.companyId), eq(crmProjects.id, v.projectId)))).length) throw new Error('Project not found');
   await tx.insert(crmRules).values({ ...v, companyId: ctx.companyId });
   return { ok: true as const };

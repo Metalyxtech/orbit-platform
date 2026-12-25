@@ -7,7 +7,9 @@ import type { FlowEditors } from '@/company-admin/approvals';
 import type { PeopleData } from '@/company-admin/people';
 import { PlanLockDialog } from '@/billing/PlanLock';
 import { AddPersonWizard } from './AddPersonWizard';
-import { PeopleList } from './PeopleList';
+import type { AccessChoices } from '@/company-admin/access';
+import { PeopleList } from '@/company-admin/PeopleList';
+import { saveManyAccessAction } from '../actions';
 import { PortalView } from './PortalView';
 
 // Company admin > People and portals, in three views (each its own address):
@@ -18,7 +20,7 @@ import { PortalView } from './PortalView';
 export type PeopleView = 'staff' | 'crew' | 'portals';
 const BASE = '/manage/company/people';
 
-export function PeopleClient({ data, me, seats, view, flows }: { data: PeopleData; me: string; seats: { used: number; total: number } | null; view: PeopleView; flows: FlowEditors | null }) {
+export function PeopleClient({ data, choices, me, seats, view, flows }: { data: PeopleData; choices: AccessChoices; me: string; seats: { used: number; total: number } | null; view: PeopleView; flows: FlowEditors | null }) {
   const [adding, setAdding] = useState(false);
   // A portal switched on but outside the paid plan shows locked, with "needs a subscription".
   const [lock, setLock] = useState<string | null>(null);
@@ -38,7 +40,7 @@ export function PeopleClient({ data, me, seats, view, flows }: { data: PeopleDat
       <div className="o-page-head">
         <div>
           <h1>People and portals</h1>
-          <p>Who works here, which portals they use and what they do in each. Changes apply straight away.</p>
+          <p>Who works here, which portals they open, and the projects and sites they work on. Open a person, or tick several to change them together.</p>
         </div>
         <div className="o-row">
           <Link className="o-btn" href="/manage/company/portals">
@@ -91,11 +93,11 @@ export function PeopleClient({ data, me, seats, view, flows }: { data: PeopleDat
         ))}
       </nav>
 
-      {view === 'staff' && <PeopleList key="staff" data={data} people={staff} me={me} crew={false} onLocked={setLock} />}
+      {view === 'staff' && <PeopleList key="staff" data={data} choices={choices} people={staff} me={me} crew={false} base={BASE} saveMany={saveManyAccessAction} />}
       {view === 'crew' && (
         <>
           <p className="muted o-pp-note">Crew do not sign in. Their supervisor fills in their hours on the crew timesheet. They use no seat.</p>
-          <PeopleList key="crew" data={data} people={crew} me={me} crew onLocked={setLock} />
+          <PeopleList key="crew" data={data} choices={choices} people={crew} me={me} crew base={BASE} saveMany={saveManyAccessAction} />
         </>
       )}
       {view === 'portals' && <PortalView data={data} flows={flows} onLocked={setLock} />}

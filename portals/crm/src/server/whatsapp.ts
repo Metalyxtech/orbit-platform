@@ -8,6 +8,7 @@ import { crmLeads, crmMessages, crmProjects, crmSettings, crmTemplates, type Tx 
 import { DEFAULT_TEMPLATES, fillTemplate, isBoss, templateParams, waLink } from '../config';
 import { creditUse, isHosted, release, reserve, setHosted, settle } from './credits';
 import { capture } from './leads';
+import { leadAccess, myAccess } from './access';
 import { isDuplicate, leadScope, lockLead, log, myRole, requireRole, settings, SYSTEM, touched } from './shared';
 
 // Two ways to write to a buyer:
@@ -187,9 +188,9 @@ export async function inbox(tx: Tx, ctx: SessionContext, leadId?: string) {
   const cfg = await settings(tx, ctx.companyId);
   const at = sql<string>`max(${crmMessages.at})`;
   const chats = await tx.select({ id: crmLeads.id, name: crmLeads.name, phone: crmLeads.phone, at, unread: sql<number>`(count(*) filter (where ${crmMessages.direction} = 'in' and ${crmMessages.readAt} is null))::int`, last: sql<string>`(array_agg(${crmMessages.body} order by ${crmMessages.at} desc))[1]` })
-    .from(crmMessages).innerJoin(crmLeads, eq(crmLeads.id, crmMessages.leadId)).where(and(eq(crmMessages.companyId, ctx.companyId), leadScope(me, ctx))).groupBy(crmLeads.id).orderBy(desc(at)).limit(100);
+    .from(crmMessages).innerJoin(crmLeads, eq(crmLeads.id, crmMessages.leadId)).where(and(eq(crmMessages.companyId, ctx.companyId), await leadScope(tx, ctx, me))).groupBy(crmLeads.id).orderBy(desc(at)).limit(100);
   const wanted = z.uuid().safeParse(leadId).success ? leadId! : chats[0]?.id;
-  const [lead] = wanted ? await tx.select({ id: crmLeads.id, name: crmLeads.name, phone: crmLeads.phone }).from(crmLeads).where(and(eq(crmLeads.companyId, ctx.companyId), eq(crmLeads.id, wanted), leadScope(me, ctx))) : [];
+  const [lead] = wanted ? await tx.select({ id: crmLeads.id, name: crmLeads.name, phone: crmLeads.phone }).from(crmLeads).where(and(eq(crmLeads.companyId, ctx.companyId), eq(crmLeads.id, wanted), await leadScope(tx, ctx, me))) : [];
   const messages = lead ? (await tx.select().from(crmMessages).where(eq(crmMessages.leadId, lead.id)).orderBy(desc(crmMessages.at)).limit(200)).reverse() : [];
   const last = lead ? await lastIn(tx, lead.id) : null;
   return { boss: isBoss(me), connected: !!cfg.waPhoneId, credits: await creditUse(tx, ctx.companyId), chats, lead: lead ?? null, messages, freeText: !!last && Date.now() - last.getTime() < DAY, templates: await templates(tx, ctx) };
@@ -201,4 +202,4 @@ export async function markRead(tx: Tx, ctx: SessionContext, raw: { leadId: strin
   return { ok: true as const };
 }
 export const unreadFor = async (tx: Tx, ctx: SessionContext) =>
-  (await tx.select({ n: sql<number>`count(distinct ${crmMessages.leadId})::int` }).from(crmMessages).innerJoin(crmLeads, eq(crmLeads.id, crmMessages.leadId)).where(and(eq(crmMessages.companyId, ctx.companyId), eq(crmMessages.direction, 'in'), isNull(crmMessages.readAt), isNotNull(crmLeads.ownerId), eq(crmLeads.ownerId, ctx.membershipId))))[0].n;
+  (await tx.select({ n: sql<number>`count(distinct ${crmMessages.leadId})::int` }).from(crmMessages).innerJoin(crmLeads, eq(crmLeads.id, crmMessages.leadId)).where(and(eq(crmMessages.companyId, ctx.companyId), eq(crmMessages.direction, 'in'), isNull(crmMessages.readAt), eq(crmLeads.ownerId, ctx.membershipId), leadAccess(await myAccess(tx, ctx)))))[0].n;

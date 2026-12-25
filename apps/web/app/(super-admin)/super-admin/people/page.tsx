@@ -73,6 +73,7 @@ export default async function People({
           </Link>
         </form>
 
+        {f.company && <p className="muted" style={{ margin: 0 }}>To change several people together, open <Link href={`/super-admin/companies/${f.company}/people`}>People and access</Link> of this company.</p>}
         <div className="o-panel flush">
           <div className="o-scroll">
           <table className="o-table">
@@ -91,7 +92,7 @@ export default async function People({
               {shown.map((m) => (
                 <tr key={m.id}>
                   <td>
-                    {m.name}
+                    <Link href={`/super-admin/companies/${m.companyId}/people/${m.id}`}><strong>{m.name}</strong></Link>
                     <div className="faint" style={{ fontSize: 11 }}>{shownEmail(m.email)}</div>
                   </td>
                   <td>
@@ -99,14 +100,7 @@ export default async function People({
                   </td>
                   <td>{ROLE_LABEL[m.role]}</td>
                   <td>
-                    <MemberPortals
-                      companyId={m.companyId}
-                      membershipId={m.id}
-                      role={m.role}
-                      memberStatus={m.status}
-                      companyPortals={portalsBy.get(m.companyId)!.company}
-                      rows={portalsBy.get(m.companyId)!.rows}
-                    />
+                    <MemberPortals membershipId={m.id} role={m.role} companyPortals={portalsBy.get(m.companyId)!.company} rows={portalsBy.get(m.companyId)!.rows} />
                   </td>
                   <td>
                     <StatusChip status={memberStatusChip(m.status)} />
@@ -114,6 +108,7 @@ export default async function People({
                   <td>{fmtDate(m.joinedAt)}</td>
                   <td>
                     <form className="o-row" style={{ justifyContent: 'flex-end' }}>
+                      <Link className="o-btn small" href={`/super-admin/companies/${m.companyId}/people/${m.id}`} aria-label={`Manage ${m.name}`}>Manage</Link>
                       {m.status === 'pending' && (
                         <button className="o-btn small ok" formAction={approveMemberAction.bind(null, m.companyId, m.id)}>
                           Approve

@@ -13,7 +13,7 @@ import { TRIAL_DAYS } from './billing/plans';
 import { startCrmPlan } from './crm/plan';
 
 /** Which currency a company pays in, by country (the same rule as Super Admin > Add company). */
-const COUNTRY_CURRENCY = { india: 'INR', uk: 'GBP', abroad: 'USD' } as const;
+const COUNTRY_CURRENCY = { india: 'INR', uk: 'GBP', uae: 'AED', abroad: 'USD' } as const;
 import { activeCompany } from './company-directory';
 import { requestFromSignUp } from './custom/requests';
 import { fileUnderCompany } from './legal/state';
@@ -48,7 +48,8 @@ export async function registerCompanyAction(form: FormData) {
   const industryRaw = String(form.get('industry') ?? '');
   const industry = isIndustry(industryRaw) ? industryRaw : 'manufacturing';
   const countryRaw = String(form.get('country') ?? '');
-  const country: keyof typeof COUNTRY_CURRENCY = countryRaw === 'uk' || countryRaw === 'abroad' ? countryRaw : 'india';
+  // Dirhams are for the CRM only; a manufacturer in the UAE pays in US dollars.
+  const country: keyof typeof COUNTRY_CURRENCY = countryRaw === 'uk' || countryRaw === 'abroad' ? countryRaw : countryRaw === 'uae' ? (industry === 'realestate' ? 'uae' : 'abroad') : 'india';
   const crm = industry === 'realestate';
   const page = crm ? '/crm/register' : '/register';
   // Only the chosen company type's portals.
@@ -78,7 +79,9 @@ export async function registerCompanyAction(form: FormData) {
     await setCompanyIndustry(tx, company.id, industry);
     // Prices and payments in the company's own currency: rupees in India, pounds in the UK, US dollars elsewhere.
     await saveBillingSettings(tx, company.id, { currency: COUNTRY_CURRENCY[country], showPlans: true, trialDays: TRIAL_DAYS });
-    if (crm) await startCrmPlan(tx, company.id, { currency: COUNTRY_CURRENCY[country], trialDays: TRIAL_DAYS, pkg: String(form.get('crmPackage') ?? '') });
+    if (crm) await startCrmPlan(tx, company.id, { currency: COUNTRY_CURRENCY[country], trialDays: TRIAL_DAYS, people: form.get('crmPeople'), sites: form.get('crmSites') });
+    const needs = crm ? String(form.get('crmNeeds') ?? '').trim() : '';
+    if (needs) await requestFromSignUp(tx, { companyId: company.id, membershipId: m.id, name: s.name, details: needs, title: 'CRM: asked at sign-up' });
     // Requested portals start switched off; Super Admin switches them on when approving.
     if (portals.length) await tx.insert(companyPortals).values(portals.map((portal) => ({ companyId: company.id, portal, enabled: false })));
     if (custom) await requestFromSignUp(tx, { companyId: company.id, membershipId: m.id, name: s.name, details: String(form.get('customDetails') ?? '') });

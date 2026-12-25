@@ -3,10 +3,11 @@ import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { Button, Chip, ConfirmDialog, EmptyState, Field, Icon } from '@orbit/ui';
 import { addNoteAction, assignAction, createLeadAction, importLeadsAction, openChatAction, setStageAction, updateLeadAction } from '../actions';
-import { INTEREST, LOST_REASONS, OPEN_STAGES, parseCsv, readLeadFields, short, SOURCES, stageOf, STAGES, UNIT_LABEL, type LeadFields } from '../config';
+import { INTEREST, LOST_REASONS, OPEN_STAGES, parseCsv, readLeadFields, sourcesIn, stageOf, STAGES, UNIT_LABEL, type LeadFields } from '../config';
 import type { LeadDetail, LeadRow } from '../server/leads';
 import { ago, date, dateTime } from './format';
 import { TaskButton, DoneButton } from './TaskClients';
+import { useMarket } from './market';
 import { useRun } from './useRun';
 
 type Opt = { id: string; name: string };
@@ -20,6 +21,7 @@ export function openLater() {
 }
 
 function LeadFieldsForm({ projects, people, lead }: { projects: Opt[]; people: Opt[] | null; lead?: LeadDetail['lead'] }) {
+  const M = useMarket();
   return (
     <div className="crm-form">
       <Field label="Buyer’s name"><input className="o-input" name="name" required minLength={2} maxLength={120} defaultValue={lead?.name} autoComplete="off" /></Field>
@@ -32,11 +34,11 @@ function LeadFieldsForm({ projects, people, lead }: { projects: Opt[]; people: O
       </Field>
       <Field label="Where they came from">
         <select className="o-select" name="source" defaultValue={lead?.source ?? 'Phone'}>
-          {[...new Set([...(lead ? [lead.source] : []), ...SOURCES])].map((s) => <option key={s}>{s}</option>)}
+          {[...new Set([...(lead ? [lead.source] : []), ...sourcesIn(M.id)])].map((s) => <option key={s}>{s}</option>)}
         </select>
       </Field>
       <Field label="Looking for"><input className="o-input" name="requirement" maxLength={1000} placeholder="2BHK, high floor" defaultValue={lead?.requirement ?? ''} /></Field>
-      <Field label="Budget (lakh)"><input className="o-input" name="budget" maxLength={40} placeholder="85 or 1.2 Cr" defaultValue={lead?.budgetLakh ?? ''} /></Field>
+      <Field label={M.budget.label}><input className="o-input" name="budget" maxLength={40} placeholder={M.budget.hint} defaultValue={lead?.budgetLakh ? M.budget.write(lead.budgetLakh) : ''} /></Field>
       <Field label="Email (optional)"><input className="o-input" name="email" type="email" maxLength={200} defaultValue={lead?.email ?? ''} autoComplete="off" /></Field>
       {people && !lead && (
         <Field label="Give to">
@@ -118,6 +120,7 @@ export function ImportButton({ people }: { people: Opt[] }) {
 }
 
 export function LeadTable({ rows, people, tz }: { rows: LeadRow[]; people: Opt[] | null; tz: string }) {
+  const { short } = useMarket();
   const { busy, run, router } = useRun();
   const [picked, setPicked] = useState<string[]>([]);
   const [owner, setOwner] = useState('');
@@ -171,6 +174,7 @@ function LostDialog({ id, onDone }: { id: string | null; onDone: (ok: boolean) =
 }
 
 export function LeadBoard({ columns }: { columns: { id: string; label: string; total: number; rows: LeadRow[] }[] }) {
+  const { short } = useMarket();
   const { run } = useRun();
   const [over, setOver] = useState<string | null>(null);
   return (
@@ -198,6 +202,7 @@ export function LeadBoard({ columns }: { columns: { id: string; label: string; t
 const KIND: Record<string, string> = { note: 'Note', call: 'Call', whatsapp: 'WhatsApp', visit: 'Site visit', meeting: 'Meeting', unit: 'Unit', money: 'Payment', stage: 'Stage', task: 'To-do', system: 'CRM' };
 
 export function LeadView({ d, projects, people, templates, tz, today }: { d: LeadDetail; projects: Opt[]; people: Opt[] | null; templates: Opt[]; tz: string; today: string }) {
+  const { short } = useMarket();
   const { busy, run } = useRun();
   const { lead } = d;
   const [edit, setEdit] = useState(false);

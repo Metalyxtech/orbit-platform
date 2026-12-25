@@ -2,9 +2,10 @@ import { createHmac } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { setMemberPortal, type SessionContext } from '@orbit/core';
 import { getDb, runAsSystem } from '@orbit/core/next';
-import { companies, companyPortals, memberships, users, withTenant, type Tx } from '@orbit/db';
+import { companies, companyBilling, companyPortals, crmPlans, customPlans, memberships, users, withTenant, type Tx } from '@orbit/db';
 import { captureLead, submitEnquiry, verifyWebhook, whatsappEvent } from './capture';
-import { admin, bookings, leads, units, whatsapp } from './index';
+import { quote } from '../packages';
+import { admin, bookings, credits, leads, platform, portals, queue, units, whatsapp } from './index';
 import { settings } from './shared';
 
 // Runs against a real, migrated Postgres (local only): CRM_TEST_DB=1 with the app's database settings.
@@ -89,6 +90,140 @@ describe.skipIf(!process.env.CRM_TEST_DB)('CRM on a real database', () => {
     for (let i = 0; i < 2; i++) expect((await whatsappEvent(companyId, raw, sign(secret))).status).toBe(200);
     const box = await as('boss', async (tx, ctx) => { const i = await whatsapp.inbox(tx, ctx); return whatsapp.inbox(tx, ctx, i.chats[0].id); });
     expect(box.messages.map((m) => m.body)).toEqual(['Is 2BHK available?']);
+  });
+
+  it('counts the free WhatsApp messages by what Meta bills, and stops at the plan', async () => {
+    const boss = <T,>(fn: (tx: Tx, ctx: SessionContext) => Promise<T>) => as('boss', fn);
+    const system = platform.platformCtx({ id: companyId, name: 'x', timezone: 'Asia/Kolkata' });
+    const use = async () => (await boss((tx) => credits.creditUse(tx, companyId)))!;
+    const mk = async (phone: string) => (await boss((tx, ctx) => leads.create(tx, ctx, { name: 'Wa Buyer', phone, source: 'Phone', ownerId: '', projectId: '', requirement: '', budget: '', email: '' }))).id;
+    const leadId = await mk('9847111222');
+    const { id: templateId } = await boss(async (tx, ctx) => { const t = (await whatsapp.templates(tx, ctx))[0]; await whatsapp.saveTemplate(tx, ctx, { id: t.id, name: t.name, body: t.body, metaName: 'first_reply' }); return t; });
+    const send = (id = leadId) => boss((tx, ctx) => whatsapp.prepare(tx, ctx, { leadId: id, templateId }));
+
+    // The client's own Meta account: Meta bills the client, nothing is counted.
+    await send();
+    expect(await use()).toMatchObject({ hosted: false, used: 0 });
+
+    const phoneId = `${Date.now()}`;
+    const keys = { phoneId, token: 'EAA'.padEnd(40, 'x'), appSecret: 'a'.repeat(32) };
+    await boss((tx) => whatsapp.connect(tx, system, keys));
+    await expect(boss((tx, ctx) => whatsapp.connect(tx, ctx, keys))).rejects.toThrow('SteelConnect360 runs this number');
+    await expect(boss((tx, ctx) => whatsapp.disconnect(tx, ctx))).rejects.toThrow('SteelConnect360 runs this number');
+    await boss((tx) => credits.setCredits(tx, companyId, 10));
+
+    const status = (id: string, status: string, pricing?: { billable: boolean; category: string }) => boss((tx, ctx) => whatsapp.receive(tx, ctx, { entry: [{ changes: [{ value: { metadata: { phone_number_id: phoneId }, statuses: [{ id, status, pricing }] } }] }] }));
+    const a = await send();
+    expect((await use()).used).toBe(8); // unknown template: set aside as marketing
+    await expect(send()).rejects.toThrow('Not enough WhatsApp messages left');
+    await boss((tx, ctx) => whatsapp.finish(tx, ctx, a.id, { waId: `wamid.a${tag}` }));
+    await status(`wamid.a${tag}`, 'delivered', { billable: true, category: 'utility' });
+    expect(await use()).toMatchObject({ used: 1, left: 9 });
+
+    // Now known as an update: 1 each. One Meta refuses, and one it cannot deliver, cost nothing.
+    const b = await send();
+    expect((await use()).used).toBe(2);
+    await boss((tx, ctx) => whatsapp.finish(tx, ctx, b.id, { error: 'refused' }));
+    expect((await use()).used).toBe(1);
+    const c = await send();
+    await boss((tx, ctx) => whatsapp.finish(tx, ctx, c.id, { waId: `wamid.c${tag}` }));
+    await status(`wamid.c${tag}`, 'failed');
+    expect((await use()).used).toBe(1);
+    // Meta moved the template to marketing.
+    const d = await send();
+    await boss((tx, ctx) => whatsapp.finish(tx, ctx, d.id, { waId: `wamid.d${tag}` }));
+    await status(`wamid.d${tag}`, 'sent', { billable: true, category: 'marketing' });
+    expect((await use()).used).toBe(9);
+    await expect(send(await mk('+971501234567'))).rejects.toThrow('Indian numbers');
+
+    // Two people sending the last message at once: one goes.
+    await boss((tx) => credits.setCredits(tx, companyId, 17));
+    expect((await Promise.allSettled([send(), send()])).filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect((await use()).left).toBe(0);
+    await boss((tx) => credits.setCredits(tx, companyId, null));
+    await boss((tx) => whatsapp.disconnect(tx, system));
+    expect((await use()).hosted).toBe(false);
+  });
+
+  it('connects a property site: test, first lead, project match, plan limit, and its own key', async () => {
+    await as('boss', (tx) => tx.insert(crmPlans).values({ companyId, people: 5, sites: 2 }));
+    const { yearly: yearlyPrice, monthly: monthlyPrice } = quote(5, 2);
+    await as('boss', (tx) => tx.insert(customPlans).values({ companyId, enabled: true, yearlyPrice, monthlyPrice, maxUsers: 5 }));
+    await expect(as('asha', (tx, ctx) => portals.add(tx, ctx, { site: '99acres' }))).rejects.toThrow('CRM role');
+    const { id } = await as('boss', (tx, ctx) => portals.add(tx, ctx, { site: '99acres' }));
+    await expect(as('boss', (tx, ctx) => portals.add(tx, ctx, { site: '99acres' }))).rejects.toThrow('already in your list');
+    const other = await as('boss', (tx, ctx) => portals.add(tx, ctx, { site: 'other', name: 'Local Homes' }));
+    await expect(as('boss', (tx, ctx) => portals.add(tx, ctx, { site: 'housing' }))).rejects.toThrow('includes 2 property sites');
+    const row = async (which = id) => (await as('boss', (tx, ctx) => portals.page(tx, ctx)))!.rows.find((r) => r.id === which)!;
+    await as('boss', (tx, ctx) => portals.asked(tx, ctx, { id }));
+    await as('boss', (tx, ctx) => portals.setOwner(tx, ctx, { id, ownerId: people.ravi.membershipId }));
+    const site = (await row()).secret;
+
+    // Opening the address, and a test, save nothing.
+    expect((await captureLead(companyId, site, {}, null)).body).toMatchObject({ ready: true });
+    expect((await captureLead(companyId, site, { name: 'Test Lead', phone: '9000000000' }, null)).body).toMatchObject({ test: true });
+    expect(await row()).toMatchObject({ state: 'waiting', leads: 0 });
+    // A lead without a phone is reported to the admin by its field names, never its contents.
+    expect((await captureLead(companyId, site, { name: 'Hidden Person', cell_no: '98' }, null)).status).toBe(422);
+    expect((await row()).problem).toMatch(/name, cell_no/);
+    expect((await row()).problem).not.toContain('Hidden');
+
+    const phone = `98${String(Date.now()).slice(-8)}`;
+    const listing = 'Skyline Lakeview, Kakkanad';
+    expect((await captureLead(companyId, site, { lead_name: 'Site Buyer', lead_phone: phone, project_name: listing, source: 'spoofed' }, 'Magicbricks')).body).toMatchObject({ ok: true, repeat: false });
+    expect(await row()).toMatchObject({ state: 'connected', leads: 1, problem: null, listings: { [listing]: null } });
+    const lead = async () => (await as('boss', (tx, ctx) => leads.list(tx, ctx, { q: phone }))).rows[0];
+    expect(await lead()).toMatchObject({ source: '99acres', ownerId: people.ravi.membershipId, projectId: null });
+    // The salesperson sees it in their list of things to do.
+    expect((await as('ravi', (tx, ctx) => queue.myQueue(tx, ctx))).some((x) => x.title === 'New lead: Site Buyer')).toBe(true);
+
+    const { id: projectId } = (await as('boss', (tx, ctx) => units.projects(tx, ctx)))[0];
+    expect(await as('boss', (tx, ctx) => portals.match(tx, ctx, { id, listing, projectId }))).toEqual({ filled: 1 });
+    expect((await lead()).projectId).toBe(projectId);
+    // Leads that arrive together are all counted, and the match now applies by itself.
+    await Promise.all([1, 2, 3].map((n) => captureLead(companyId, site, { name: `Together ${n}`, phone: `97${String(Date.now()).slice(-7)}${n}`, project_name: listing }, null)));
+    expect((await row()).leads).toBe(4);
+    expect((await captureLead(companyId, site, [{ name: 'A', phone: '9' }, { name: 'List Buyer', phone: `96${String(Date.now()).slice(-8)}`, project_name: listing }], null)).body).toMatchObject({ saved: 1, skipped: 1 });
+
+    // Its key can be changed alone: the old one stops, the other site and the main key go on.
+    await as('boss', (tx, ctx) => portals.newKey(tx, ctx, { id }));
+    expect((await captureLead(companyId, site, { name: 'Late', phone: '9845012345' }, null)).status).toBe(404);
+    expect((await captureLead(companyId, (await row(other.id)).secret, {}, null)).status).toBe(200);
+    expect((await captureLead(companyId, key, {}, null)).status).toBe(200);
+  });
+
+  it('works in dirhams, UAE taxes and UAE numbers for a UAE company', async () => {
+    const db = await getDb();
+    const [c] = await db.insert(companies).values({ name: `UAE ${tag}`, slug: `uae-${tag}`, status: 'active', timezone: 'Asia/Dubai', emailDomains: [] }).returning();
+    const [u] = await db.insert(users).values({ workosUserId: `t|${tag}|uae`, email: `uae-${tag}@example.com`, name: 'Dubai' }).returning();
+    let ctx = { ...people.boss, userId: u.id, companyId: c.id, companyName: c.name, timezone: c.timezone };
+    const run = async <T,>(fn: (tx: Tx) => Promise<T>) => withTenant(await getDb(), { companyId: c.id, userId: u.id }, fn);
+    await run(async (tx) => {
+      const [m] = await tx.insert(memberships).values({ companyId: c.id, userId: u.id, role: 'company_admin', title: 'Owner', status: 'active' }).returning();
+      ctx = { ...ctx, membershipId: m.id };
+      await tx.insert(companyPortals).values({ companyId: c.id, portal: 'estatedesk', enabled: true });
+      await tx.insert(companyBilling).values({ companyId: c.id, currency: 'AED' });
+    });
+    expect(await run((tx) => settings(tx, c.id))).toMatchObject({ gstPct: 0, stampPct: 4, regPct: 0 });
+    await expect(run((tx) => admin.saveSettings(tx, ctx, { gstin: '32ABCDE1234F1Z5' }))).rejects.toThrow('Check the TRN');
+    await run((tx) => admin.saveSettings(tx, ctx, { gstin: '100123456700003' }));
+    const lead = (phone: string) => run((tx) => leads.create(tx, ctx, { name: 'Dubai Buyer', phone, source: 'Bayut', ownerId: '', projectId: '', requirement: '', budget: '1.5M', email: '' }));
+    const { id } = await lead('050 123 4567');
+    expect((await run((tx) => leads.detail(tx, ctx, id)))!.lead).toMatchObject({ source: 'Bayut', budgetLakh: 15 });
+    await expect(lead('+971 50 123 4567')).rejects.toThrow('already in the CRM');
+
+    await run((tx) => admin.loadSample(tx, ctx));
+    expect((await run((tx) => leads.list(tx, ctx))).total).toBeGreaterThan(10);
+    const [home] = await run((tx) => units.projects(tx, ctx));
+    expect(home).toMatchObject({ name: 'Marina Heights (sample)', rate: 1900 });
+
+    // The plan's free messages: 200, to UAE numbers, a marketing one takes 4.
+    await run((tx) => whatsapp.connect(tx, platform.platformCtx(c), { phoneId: `9${Date.now()}`, token: 'EAA'.padEnd(40, 'x'), appSecret: 'a'.repeat(32) }));
+    const templateId = await run(async (tx) => { const t = (await whatsapp.templates(tx, ctx))[0]; await whatsapp.saveTemplate(tx, ctx, { id: t.id, name: t.name, body: t.body, metaName: 'first_reply' }); return t.id; });
+    await run((tx) => whatsapp.prepare(tx, ctx, { leadId: id, templateId }));
+    expect(await run((tx) => credits.creditUse(tx, c.id))).toMatchObject({ limit: 200, used: 4 });
+    const india = await lead('98470 21436');
+    await expect(run((tx) => whatsapp.prepare(tx, ctx, { leadId: india.id, templateId }))).rejects.toThrow('UAE numbers');
   });
 
   it('keeps companies apart', async () => {

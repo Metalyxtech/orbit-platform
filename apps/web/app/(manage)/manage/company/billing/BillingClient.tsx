@@ -7,7 +7,9 @@ import { Button, Chip, ConfirmDialog, DataTable, EmptyState, useToast } from '@o
 import { BundlePicker, CycleSwitch, SeatCalculator, seatRules, trustFor } from '@/billing/PlanCards';
 import { CREW_PRICE, FREE_VIEWERS, bundleFor, crewQuote, extraCrewQuote, roundMoney, withGst, bundleName as nameOfBundle, currencyWords, cycleOf, extraSeatsQuote, money, planOf, portalName, portalsOutside, seatQuote, taxNote, type Bundle, type Cycle } from '@/billing/plans';
 import type { BillingState } from '@/billing/state';
-import { cancelPlanAction, confirmCheckoutAction, confirmCrewCheckoutAction, confirmSeatsCheckoutAction, startCheckoutAction, startCrewCheckoutAction, startCustomCheckoutAction, startSeatsCheckoutAction } from './actions';
+import type { CrmBilling } from '@/crm/plan';
+import { CrmPlanPanel } from './CrmPlanPanel';
+import { cancelPlanAction, confirmCheckoutAction, confirmCrewCheckoutAction, confirmSeatsCheckoutAction, startCheckoutAction, startCrewCheckoutAction, startCrmCheckoutAction, startCustomCheckoutAction, startSeatsCheckoutAction } from './actions';
 
 type CustomDeal = { label: string; monthlyPrice: number | null; yearlyPrice: number | null; maxUsers: number | null; credit: number; installment: number | null };
 type CustomCycle = 'monthly' | 'yearly' | 'yearly_monthly';
@@ -59,11 +61,13 @@ export function BillingClient({
   company,
   history,
   custom,
+  crm,
 }: {
   state: BillingState;
   company: string;
   history: History[];
   custom?: CustomDeal | null;
+  crm?: CrmBilling | null;
 }) {
   // The suite on offer follows the company type: Production suite or Manufacturing suite.
   const companyType = state.companyType;
@@ -80,9 +84,11 @@ export function BillingClient({
   const [busy, setBusy] = useState(false);
   const current = state.plan ? planOf(state.plan) : undefined;
   // Name and price of the plan the company is on (standard or its custom plan).
-  const planLabel = state.planName ?? current?.name ?? null;
+  const planLabel = (crm?.selfServe && !crm.upcoming && state.plan === 'custom' ? crm.label : null) ?? state.planName ?? current?.name ?? null;
   const planPrice =
-    state.price !== null
+    crm?.selfServe && crm.cycle && !crm.upcoming
+      ? crm[crm.cycle]
+    : state.price !== null
       ? state.price
       : state.plan === 'custom' && custom
       ? state.cycle === 'yearly'
@@ -241,7 +247,7 @@ export function BillingClient({
             {statusChip}
           </div>
           <p className="muted" style={{ fontSize: 13, margin: '6px 0 0' }}>
-            {state.status === 'trial' && `${state.trialDaysLeft} days left, until ${date(state.trialEndsAt)}. Every portal for up to ${state.limits.users} people is included. Pick a plan any time; you are charged only when the trial ends.`}
+            {state.status === 'trial' && `${state.trialDaysLeft} days left, until ${date(state.trialEndsAt)}. ${crm ? `Everything for up to ${state.limits.users} people is included.` : `Every portal for up to ${state.limits.users} people is included.`} Pick a plan any time; you are charged only when the trial ends.`}
             {state.status === 'trial_ended' && 'Your free trial has ended. Choose a plan to keep adding people and portals.'}
             {state.status === 'pending_payment' && 'Checkout was started but not paid. Choose the plan again to pay.'}
             {state.status === 'active' &&
@@ -357,7 +363,9 @@ export function BillingClient({
         </div>
       )}
 
-      {custom ? (
+      {crm?.selfServe ? (
+        <CrmPlanPanel crm={crm} busy={busy} periodEnd={state.currentPeriodEnd} trialEndsAt={state.status === 'trial' ? state.trialEndsAt : null} ending={state.cancelAtPeriodEnd} onPay={(v) => void run(() => startCrmCheckoutAction(v))} />
+      ) : custom ? (
         <div className="o-panel">
           <h2 style={{ margin: 0 }}>Your custom plan: {custom.label}</h2>
           <p className="muted" style={{ fontSize: 13, margin: '6px 0 12px' }}>
@@ -489,7 +497,7 @@ export function BillingClient({
           columns={[
             { key: 'd', header: 'Date', render: (r) => date(r.at) },
             { key: 't', header: 'Event', render: (r) => EVENT[r.type] ?? r.type },
-            { key: 'a', header: 'Amount', num: true, render: (r) => (r.amount ? money(r.amount / 100, r.currency === 'USD' || r.currency === 'GBP' || r.currency === 'INR' ? r.currency : cur) : '-') },
+            { key: 'a', header: 'Amount', num: true, render: (r) => (r.amount ? money(r.amount / 100, r.currency === 'USD' || r.currency === 'GBP' || r.currency === 'AED' || r.currency === 'INR' ? r.currency : cur) : '-') },
             { key: 'r', header: 'Reference', render: (r) => <span className="faint" style={{ fontSize: 11 }}>{r.ref}</span> },
           ]}
         />

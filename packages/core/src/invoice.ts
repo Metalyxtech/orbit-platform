@@ -4,12 +4,12 @@
 // Tax, as agreed with Metalyx Technologies:
 //  - Indian clients (billed in rupees): 18% GST on top of the plan price, charged through Razorpay.
 //    Same state as the seller: CGST 9% + SGST 9%. Another state (or state not given): IGST 18%.
-//  - Foreign clients (US dollars, pounds): no GST. Export of services under LUT, without payment
+//  - Foreign clients (US dollars, pounds, dirhams): no GST. Export of services under LUT, without payment
 //    of IGST; the invoice says so with the LUT reference.
 
 export const GST_RATE = 0.18;
 
-export type InvoiceCurrency = 'INR' | 'USD' | 'GBP';
+export type InvoiceCurrency = 'INR' | 'USD' | 'GBP' | 'AED';
 
 /** The tax rate charged on top of the price, by billing currency. */
 export const taxRateFor = (currency: string) => (currency === 'INR' ? GST_RATE : 0);
@@ -145,7 +145,7 @@ function words(n: number, indian: boolean): string {
 export function amountInWords(amount: number, currency: string) {
   const whole = Math.floor(amount + 1e-9);
   const cents = Math.round((amount - whole) * 100);
-  const [unit, sub] = currency === 'INR' ? ['Rupees', 'Paise'] : currency === 'GBP' ? ['Pounds', 'Pence'] : ['US Dollars', 'Cents'];
+  const [unit, sub] = currency === 'INR' ? ['Rupees', 'Paise'] : currency === 'GBP' ? ['Pounds', 'Pence'] : currency === 'AED' ? ['Dirhams', 'Fils'] : ['US Dollars', 'Cents'];
   return `${unit} ${words(whole, currency === 'INR')}${cents ? ` and ${upTo99(cents)} ${sub}` : ''} Only`;
 }
 

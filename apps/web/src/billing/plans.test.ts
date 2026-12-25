@@ -36,7 +36,7 @@ describe('per-user pricing', () => {
     expect(billableSeats(12, 3)).toBe(10);
     expect(billableSeats(12, 1)).toBe(11);
     // Crew members (no login) are crew places, never seats.
-    expect(CREW_PRICE).toEqual({ INR: 75, USD: 0.99, GBP: 0.99 });
+    expect(CREW_PRICE).toEqual({ INR: 75, USD: 0.99, GBP: 0.99, AED: 3.49 });
     expect(crewQuote(40, 'monthly', 'INR')).toMatchObject({ crew: 40, perMonth: 3000, total: 3000 });
     expect(crewQuote(0, 'yearly', 'INR').total).toBe(0);
     // Paying for longer gives the same discount as seats.

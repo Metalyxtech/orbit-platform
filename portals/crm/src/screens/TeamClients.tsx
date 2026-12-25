@@ -24,7 +24,7 @@ const locate = () =>
 
 /** Selfie check-in: open the camera, one tap takes the photo, the place and the time together. */
 export function CheckIn({ d, tz }: { d: Attendance; tz: string }) {
-  const { busy, run, toast, router } = useRun();
+  const { busy, run, toast, refresh } = useRun();
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
   const [mode, setMode] = useState<'idle' | 'camera' | 'file'>('idle');
@@ -59,7 +59,7 @@ export function CheckIn({ d, tz }: { d: Attendance; tz: string }) {
     setMode('idle');
     setStep('');
     toast(at ? 'Checked in. Have a good day.' : 'Checked in, but your location was off.');
-    router.refresh();
+    refresh();
   }
   const t = d.today;
   if (t)

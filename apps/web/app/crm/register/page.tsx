@@ -1,12 +1,13 @@
 import { redirect } from 'next/navigation';
 import { getSession } from '@orbit/core/next';
-import { PACKAGES } from '@orbit/portal-crm/packages';
+import { DEFAULT_PICK, parsePick } from '@orbit/portal-crm/packages';
 import { TRIAL_DAYS } from '@/billing/plans';
 import { joinableCompanies } from '@/company-directory';
 import { crmChoice } from '@/crm/entry';
 import { requireAgreement } from '@/legal/gate';
 import { joinCompanyAction, registerCompanyAction } from '@/session-actions';
 import { CrmFrame } from '../CrmFrame';
+import { CountryPlan } from './CountryPlan';
 
 export const metadata = { title: 'Set up your company · EstateDesk CRM' };
 export const dynamic = 'force-dynamic';
@@ -18,7 +19,7 @@ const ERRORS: Record<string, string> = {
   no_portal: 'That company does not use the CRM. Check the name with your company admin.',
 };
 
-/** After the first sign-in: register a new company with its package, or ask to join one. */
+/** After the first sign-in: register a new company with its plan, or ask to join one. */
 export default async function CrmRegister({ searchParams }: { searchParams: Promise<{ error?: string; mode?: string }> }) {
   const s = await getSession();
   if (s.state === 'signed_out') redirect('/crm/start');
@@ -27,7 +28,7 @@ export default async function CrmRegister({ searchParams }: { searchParams: Prom
   const sp = await searchParams;
   const choice = await crmChoice();
   const join = sp.mode ? sp.mode === 'join' : choice === 'join';
-  const picked = PACKAGES.find((p) => p.id === choice) ?? PACKAGES.find((p) => p.popular)!;
+  const picked = parsePick(choice) ?? DEFAULT_PICK;
   const error = ERRORS[sp.error ?? ''];
   const list = join ? await joinableCompanies() : [];
   return (
@@ -72,37 +73,13 @@ export default async function CrmRegister({ searchParams }: { searchParams: Prom
             Your job title
             <input name="title" maxLength={100} placeholder="Owner" autoComplete="organization-title" />
           </label>
+          <CountryPlan picked={picked} />
           <label>
-            Country
-            <select name="country" defaultValue="india">
-              <option value="india">India (₹)</option>
-              <option value="uk">United Kingdom (£)</option>
-              <option value="abroad">Any other country ($)</option>
-            </select>
+            Anything else you need? (optional)
+            <textarea name="crmNeeds" rows={3} maxLength={2000} placeholder="For example: our own booking form, or another site to connect" />
           </label>
-          <label>
-            Time zone
-            <select name="timezone" defaultValue="Asia/Kolkata">
-              {['Asia/Kolkata', 'Asia/Dubai', 'Asia/Riyadh', 'Asia/Qatar', 'Asia/Singapore', 'Europe/London', 'America/New_York', 'Australia/Perth', 'UTC'].map((t) => (
-                <option key={t}>{t}</option>
-              ))}
-            </select>
-          </label>
-          <fieldset className="crm-pick">
-            <legend>Package</legend>
-            {PACKAGES.map((p) => (
-              <label key={p.id}>
-                <input type="radio" name="crmPackage" value={p.id} defaultChecked={p.id === picked.id} />
-                <span>
-                  {p.name}
-                  <small>Up to {p.users} people</small>
-                </span>
-                <span>₹{p.yearly.toLocaleString('en-IN')} a year</span>
-              </label>
-            ))}
-          </fieldset>
           <p>
-            Nothing to pay now. SteelConnect360 checks your registration, then you have {TRIAL_DAYS} free days. GST is extra. Outside India we send you the price in your currency.
+            Nothing to pay now. SteelConnect360 checks your registration, then you have {TRIAL_DAYS} free days. You choose monthly or yearly when you pay, and can change the numbers any time.
           </p>
           <button className="btn main" type="submit">
             Register company

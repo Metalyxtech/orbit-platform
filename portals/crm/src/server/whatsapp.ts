@@ -6,8 +6,9 @@ import { findSecret } from '@orbit/core/aws';
 import { seal, unseal } from '@orbit/core/seal';
 import { crmLeads, crmMessages, crmProjects, crmSettings, crmTemplates, type Tx } from '@orbit/db';
 import { DEFAULT_TEMPLATES, fillTemplate, isBoss, templateParams, waLink } from '../config';
+import { creditUse, isHosted, release, reserve, setHosted, settle } from './credits';
 import { capture } from './leads';
-import { isDuplicate, leadScope, lockLead, log, myRole, requireRole, settings, touched } from './shared';
+import { isDuplicate, leadScope, lockLead, log, myRole, requireRole, settings, SYSTEM, touched } from './shared';
 
 // Two ways to write to a buyer:
 //  - click to chat: opens WhatsApp on the person's own phone or computer. Free, nothing to set up.
@@ -34,16 +35,25 @@ const connectInput = z.object({
   token: z.string().trim().min(40, 'Paste the permanent access token').max(1000),
   appSecret: z.string().trim().regex(/^[0-9a-f]{32}$/i, 'The App secret is 32 letters and numbers'),
 });
+/** A number SteelConnect360 runs and pays for is changed by SteelConnect360 only. */
+async function ownNumber(tx: Tx, ctx: SessionContext) {
+  if (ctx.membershipId !== SYSTEM && (await isHosted(tx, ctx.companyId))) throw new Error('SteelConnect360 runs this number for you. Ask in the help chat to change it.');
+}
 export async function connect(tx: Tx, ctx: SessionContext, raw: z.input<typeof connectInput>) {
   requireRole(await myRole(tx, ctx), 'admin');
+  await ownNumber(tx, ctx);
   const v = connectInput.parse(raw);
   const key = await tokenKey();
   await settings(tx, ctx.companyId);
   await tx.update(crmSettings).set({ waPhoneId: v.phoneId, waToken: seal(v.token, key), waAppSecret: seal(v.appSecret, key), updatedAt: new Date() }).where(eq(crmSettings.companyId, ctx.companyId));
+  // Connected by SteelConnect360: its Meta account pays, so the plan's messages apply.
+  if (ctx.membershipId === SYSTEM) await setHosted(tx, ctx.companyId, true);
   return { ok: true as const };
 }
 export async function disconnect(tx: Tx, ctx: SessionContext) {
   requireRole(await myRole(tx, ctx), 'admin');
+  await ownNumber(tx, ctx);
+  if (ctx.membershipId === SYSTEM) await setHosted(tx, ctx.companyId, false);
   await tx.update(crmSettings).set({ waPhoneId: null, waToken: null, waAppSecret: null }).where(eq(crmSettings.companyId, ctx.companyId));
   return { ok: true as const };
 }
@@ -113,6 +123,7 @@ export async function prepare(tx: Tx, ctx: SessionContext, raw: { leadId: string
     message = { type: 'text', text: { body } };
   }
   const [m] = await tx.insert(crmMessages).values({ companyId: ctx.companyId, leadId: lead.id, direction: 'out', body, status: 'queued', byId: ctx.membershipId }).returning({ id: crmMessages.id });
+  await reserve(tx, ctx.companyId, { id: m.id, to: lead.phoneNorm, template: t?.metaName ?? null });
   return { id: m.id, phoneId: cfg.waPhoneId, token, payload: { messaging_product: 'whatsapp', to: lead.phoneNorm, ...message } };
 }
 export async function deliver(p: { phoneId: string; token: string; payload: unknown }): Promise<{ waId?: string; error?: string }> {
@@ -126,6 +137,7 @@ export async function deliver(p: { phoneId: string; token: string; payload: unkn
 }
 export async function finish(tx: Tx, ctx: SessionContext, id: string, r: { waId?: string; error?: string }) {
   const [m] = await tx.update(crmMessages).set(r.waId ? { waId: r.waId, status: 'sent' } : { status: 'failed', error: r.error }).where(and(eq(crmMessages.companyId, ctx.companyId), eq(crmMessages.id, id))).returning({ leadId: crmMessages.leadId });
+  if (!r.waId && m) await release(tx, ctx.companyId, id);
   if (r.waId && m) {
     const [lead] = await tx.select().from(crmLeads).where(eq(crmLeads.id, m.leadId));
     await touched(tx, lead);
@@ -134,7 +146,7 @@ export async function finish(tx: Tx, ctx: SessionContext, id: string, r: { waId?
 }
 
 const RANK = ['queued', 'sent', 'delivered', 'read'];
-type Hook = { entry?: { changes?: { value?: { metadata?: { phone_number_id?: string }; contacts?: { wa_id?: string; profile?: { name?: string } }[]; messages?: { id: string; from: string; type: string; text?: { body?: string }; button?: { text?: string } }[]; statuses?: { id: string; status: string; errors?: { title?: string }[] }[] } }[] }[] };
+type Hook = { entry?: { changes?: { value?: { metadata?: { phone_number_id?: string }; contacts?: { wa_id?: string; profile?: { name?: string } }[]; messages?: { id: string; from: string; type: string; text?: { body?: string }; button?: { text?: string } }[]; statuses?: { id: string; status: string; errors?: { title?: string }[]; pricing?: { billable?: boolean; category?: string } }[] } }[] }[] };
 
 /** Is this webhook call really from the company's Meta app? */
 export async function signedByMeta(tx: Tx, companyId: string, raw: string, header: string | null) {
@@ -160,6 +172,8 @@ export async function receive(tx: Tx, ctx: SessionContext, hook: Hook) {
     }
     for (const s of v.statuses ?? []) {
       const [m] = await tx.select().from(crmMessages).where(and(eq(crmMessages.companyId, ctx.companyId), eq(crmMessages.waId, s.id)));
+      if (m && s.status !== 'failed' && s.pricing) await settle(tx, ctx.companyId, m.id, s.pricing);
+      if (m && s.status === 'failed') await release(tx, ctx.companyId, m.id);
       // Ticks can arrive out of order: never go back from read to delivered.
       if (m && (s.status === 'failed' || RANK.indexOf(s.status) > RANK.indexOf(m.status))) await tx.update(crmMessages).set({ status: s.status, error: s.errors?.[0]?.title ?? null }).where(eq(crmMessages.id, m.id));
     }
@@ -178,7 +192,7 @@ export async function inbox(tx: Tx, ctx: SessionContext, leadId?: string) {
   const [lead] = wanted ? await tx.select({ id: crmLeads.id, name: crmLeads.name, phone: crmLeads.phone }).from(crmLeads).where(and(eq(crmLeads.companyId, ctx.companyId), eq(crmLeads.id, wanted), leadScope(me, ctx))) : [];
   const messages = lead ? (await tx.select().from(crmMessages).where(eq(crmMessages.leadId, lead.id)).orderBy(desc(crmMessages.at)).limit(200)).reverse() : [];
   const last = lead ? await lastIn(tx, lead.id) : null;
-  return { boss: isBoss(me), connected: !!cfg.waPhoneId, chats, lead: lead ?? null, messages, freeText: !!last && Date.now() - last.getTime() < DAY, templates: await templates(tx, ctx) };
+  return { boss: isBoss(me), connected: !!cfg.waPhoneId, credits: await creditUse(tx, ctx.companyId), chats, lead: lead ?? null, messages, freeText: !!last && Date.now() - last.getTime() < DAY, templates: await templates(tx, ctx) };
 }
 export type Inbox = Awaited<ReturnType<typeof inbox>>;
 export async function markRead(tx: Tx, ctx: SessionContext, raw: { leadId: string }) {

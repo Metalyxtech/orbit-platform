@@ -12,7 +12,7 @@ import { billingSettings, billingStateFor, missing } from './state';
 export const CONFIRMATIONS = ['checkout.completed', 'subscription.activated', 'subscription.charged'];
 
 export const settingsInput = z.object({
-  currency: z.enum(['INR', 'USD', 'GBP']),
+  currency: z.enum(['INR', 'USD', 'GBP', 'AED']),
   showPlans: z.boolean(),
   trialDays: z.coerce.number().int().min(0).max(3650),
 });
@@ -133,5 +133,5 @@ export type CompanyBillingSummary = Awaited<ReturnType<typeof companyBillingSumm
 /** Currency stored on an event (webhooks and checkout save it), else the company's currency. */
 export const eventCurrency = (e: { data: unknown }, fallback: Currency): Currency => {
   const c = (e.data as { currency?: string } | null)?.currency?.toUpperCase();
-  return c === 'USD' || c === 'GBP' || c === 'INR' ? c : fallback;
+  return c === 'USD' || c === 'GBP' || c === 'AED' || c === 'INR' ? c : fallback;
 };

@@ -1,11 +1,12 @@
 import { and, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { portalRoleFor, readMemberPortals, readPortalRoles, type SessionContext } from '@orbit/core';
-import { crmActivities, crmLeads, crmSettings, memberships, users, type Tx } from '@orbit/db';
+import { companyBilling, crmActivities, crmLeads, crmSettings, memberships, users, type Tx } from '@orbit/db';
+import { marketFor } from '../market';
 import { isBoss, type CrmRole } from '../config';
 import { crmManifest } from '../manifest';
 
 export const PORTAL = crmManifest.id;
-const SYSTEM = '00000000-0000-0000-0000-000000000000';
+export const SYSTEM = '00000000-0000-0000-0000-000000000000';
 
 const pgCode = (err: unknown) => (err as { code?: string })?.code ?? (err as { cause?: { code?: string } })?.cause?.code;
 /** Migration 0052 not run yet. */
@@ -34,11 +35,16 @@ export function zoned(day: string, time: string, timeZone: string) {
   return new Date(guess.getTime() - (shown(first) - first.getTime()));
 }
 
+/** How this company writes money, taxes and phone numbers. */
+export async function marketOf(tx: Tx, companyId: string) {
+  const [b] = await tx.select({ currency: companyBilling.currency }).from(companyBilling).where(eq(companyBilling.companyId, companyId));
+  return marketFor(b?.currency);
+}
 export async function settings(tx: Tx, companyId: string) {
   const read = () => tx.select().from(crmSettings).where(eq(crmSettings.companyId, companyId));
   const [row] = await read();
   if (row) return row;
-  await tx.insert(crmSettings).values({ companyId }).onConflictDoNothing();
+  await tx.insert(crmSettings).values({ companyId, ...(await marketOf(tx, companyId)).rates }).onConflictDoNothing();
   return (await read())[0];
 }
 /** Next running number (the row lock keeps two people from getting the same one). */
@@ -47,8 +53,11 @@ export async function nextNumber(tx: Tx, ctx: SessionContext, kind: 'booking' | 
   const col = kind === 'booking' ? crmSettings.bookingNo : crmSettings.invoiceNo;
   const [r] = await tx.update(crmSettings).set(kind === 'booking' ? { bookingNo: sql`${col} + 1` } : { invoiceNo: sql`${col} + 1` }).where(eq(crmSettings.companyId, ctx.companyId)).returning({ n: col });
   const [y, m] = today(ctx).split('-').map(Number);
+  const prefix = kind === 'booking' ? 'BKG' : 'INV';
+  // India counts by financial year, April to March; the UAE by calendar year.
+  if ((await marketOf(tx, ctx.companyId)).id === 'uae') return `${prefix}-${y}-${String(r.n).padStart(4, '0')}`;
   const fy = m >= 4 ? y : y - 1;
-  return `${kind === 'booking' ? 'BKG' : 'INV'}-${String(fy).slice(2)}${String(fy + 1).slice(2)}-${String(r.n).padStart(4, '0')}`;
+  return `${prefix}-${String(fy).slice(2)}${String(fy + 1).slice(2)}-${String(r.n).padStart(4, '0')}`;
 }
 
 export interface Person { id: string; name: string; role: CrmRole }

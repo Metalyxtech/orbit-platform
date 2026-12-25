@@ -3,8 +3,9 @@ import type { SessionContext } from '@orbit/core';
 import { crmLeads, crmProjects, crmTasks, type Tx } from '@orbit/db';
 import { canBill, isBoss, OPEN_STAGES, STAGES } from '../config';
 import { list as bookingList } from './bookings';
-import { leadScope, myRole, settings, team, sellers, today, zoned } from './shared';
+import { marketOf, leadScope, myRole, settings, team, sellers, today, zoned } from './shared';
 import { overdueCount } from './tasks';
+import { portalsNeedingWork, portalsToStart } from './portals';
 import { pendingDiscounts, stock } from './units';
 import { unreadFor } from './whatsapp';
 
@@ -46,7 +47,7 @@ export async function overview(tx: Tx, ctx: SessionContext) {
     }).filter((p) => p.total || p.role === 'exec').sort((a, b) => b.booked - a.booked || b.open - a.open);
   })();
   const units = sells ? [...(await stock(tx, ctx)).values()].reduce((t, s) => ({ total: t.total + s.total, available: t.available + s.available, held: t.held + s.held, booked: t.booked + s.booked }), { total: 0, available: 0, held: 0, booked: 0 }) : null;
-  return { me, name: ctx.name, setup, sales, money, crew, units, discounts: isBoss(me) ? await pendingDiscounts(tx, ctx) : 0 };
+  return { me, name: ctx.name, setup, sites: me === 'admin' ? await portalsNeedingWork(tx, ctx) : [], sales, money, crew, units, discounts: isBoss(me) ? await pendingDiscounts(tx, ctx) : 0 };
 }
 export type Overview = Awaited<ReturnType<typeof overview>>;
 
@@ -60,8 +61,9 @@ async function setupSteps(tx: Tx, ctx: SessionContext) {
   const steps = [
     { label: 'Add your first project and its units', href: '/estatedesk/admin/projects', done: real },
     { label: 'Invite your sales team and give each person a CRM role', href: '/manage/company/people', done: people.length > 1 },
+    ...((n) => (n === null ? [] : [{ label: 'Connect the property sites you advertise on', href: '/estatedesk/admin/connect', done: n === 0 }]))(await portalsToStart(tx, ctx)),
     { label: 'Bring in leads: add one, import a file or connect a source', href: '/estatedesk/admin/connect', done: leads > 0 },
-    { label: 'Fill in your company name and GSTIN for invoices', href: '/estatedesk/admin/settings', done: !!cfg.legalName },
+    { label: `Fill in your company name and ${(await marketOf(tx, ctx.companyId)).taxId} for invoices`, href: '/estatedesk/admin/settings', done: !!cfg.legalName },
   ];
   return { steps, done: steps.every((s) => s.done), empty: projects.length === 0, sample: projects.some((p) => p.isSample) };
 }

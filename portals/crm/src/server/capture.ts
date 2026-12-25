@@ -1,16 +1,19 @@
 import { z } from 'zod';
 import { companyPortalOn } from '@orbit/core/plan-portals';
 import { runAsSystem } from '@orbit/core/next';
-import { readLeadFields } from '../config';
+import { isTestLead, leadRecords, readLeadFields } from '../config';
+import { MARKETS } from '../market';
 import { crmProjects } from '@orbit/db';
 import { and, asc, eq } from 'drizzle-orm';
 import { capture } from './leads';
 import { PORTAL, settings } from './shared';
+import { siteByKey, siteLead, siteTested } from './portals';
 import { receive, same, signedByMeta, verifyToken } from './whatsapp';
 
 // The CRM's open doors: calls that arrive without a signed-in person. Each one proves itself first
 // (the company's secret key, or Meta's signature); the public enquiry page is limited by address.
 
+const MAX_AT_ONCE = 100;
 export type Result = { status: number; body: Record<string, unknown> | string };
 const NO: Result = { status: 404, body: { ok: false, error: 'Unknown address or key' } };
 
@@ -35,18 +38,38 @@ async function forCompany<T>(companyId: string, fn: Parameters<typeof runAsSyste
   }
 }
 
-/** One lead from a website, a property portal, Google Ads, Zapier... in whatever field names they use. */
-export async function captureLead(companyId: string, key: string | null, raw: Record<string, unknown>, source: string | null): Promise<Result> {
-  const given = key ?? (typeof raw.google_key === 'string' ? raw.google_key : '');
+/**
+ * Leads from a website, a property site, Google Ads, Zapier... in whatever field names they use.
+ * The key is the company's lead key, or a property site's own key (which says where the lead is from).
+ */
+export async function captureLead(companyId: string, key: string | null, body: unknown, source: string | null): Promise<Result> {
+  const records = leadRecords(body);
+  const given = key ?? (typeof records[0]?.google_key === 'string' ? records[0].google_key : '');
   if (tooMany(`lead:${companyId}`, 300, 60_000)) return { status: 429, body: { ok: false, error: 'Too many leads at once. Try again in a minute.' } };
+  if (records.length > MAX_AT_ONCE) return { status: 413, body: { ok: false, error: `Send at most ${MAX_AT_ONCE} leads at a time` } };
   const r = await forCompany<Result>(companyId, async (tx, ctx) => {
-    if (!given || !same(given, (await settings(tx, companyId)).leadSecret)) return NO;
-    const f = readLeadFields(raw);
-    // Google's "Send test data" button: answer yes without making a lead.
-    if (raw.is_test === true || raw.is_test === 'true') return { status: 200, body: { ok: true, test: true } };
-    const got = await capture(tx, ctx, { ...f, source: f.source || source || 'Website' });
-    if (!got) return { status: 422, body: { ok: false, error: 'No valid phone number found. Send at least name and phone.' } };
-    return { status: 200, body: { ok: true, lead: got.id, repeat: got.repeat } };
+    if (!given) return NO;
+    const site = await siteByKey(tx, companyId, given);
+    if (!site && !same(given, (await settings(tx, companyId)).leadSecret)) return NO;
+    // Someone opened the address in a browser to see if it is right.
+    if (!records.length || (records.length === 1 && !Object.keys(records[0]).length)) return { status: 200, body: { ok: true, ready: true, message: 'This address works. Send leads here.' } };
+    const done: { lead: string; repeat: boolean }[] = [];
+    let tests = 0;
+    for (const raw of records) {
+      const f = readLeadFields(raw);
+      // Google's "Send test data" button, or a site's first test: answer yes without making a lead.
+      if (site ? site.state !== 'connected' && isTestLead(raw, f.name) : raw.is_test === true || raw.is_test === 'true') {
+        tests++;
+        if (site) await siteTested(tx, site, !!MARKETS.india.phone(f.phone), raw);
+        continue;
+      }
+      const got = site ? await siteLead(tx, ctx, site, f, raw) : await capture(tx, ctx, { ...f, source: f.source || source || 'Website' });
+      if (got) done.push({ lead: got.id, repeat: got.repeat });
+    }
+    if (records.length > 1) return { status: 200, body: { ok: true, saved: done.length, tests, skipped: records.length - done.length - tests } };
+    if (tests) return { status: 200, body: { ok: true, test: true } };
+    if (!done.length) return { status: 422, body: { ok: false, error: 'No valid phone number found. Send at least name and phone.' } };
+    return { status: 200, body: { ok: true, ...done[0] } };
   });
   return r ?? NO;
 }

@@ -8,7 +8,7 @@ import { BUNDLES, CURRENCIES, SEAT_PRICE, TRIAL_DAYS, money, seatSavingPct, type
 export function PricingClient() {
   const [cycle, setCycle] = useState<Cycle>('yearly');
   const [bundle, setBundle] = useState<Bundle>('factory');
-  const [currency, setCurrency] = useState<Currency>('INR');
+  const [currency, setCurrency] = useState<(typeof CURRENCIES)[number]['id']>('INR');
   const [seats, setSeats] = useState(20);
   // Workers without a login (crew places), priced on their own.
   const [crew, setCrew] = useState(0);

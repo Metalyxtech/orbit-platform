@@ -3,8 +3,8 @@ import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { Button, Chip, ConfirmDialog, Field, Toggle } from '@orbit/ui';
 import { PRICES } from '../packages';
-import { addRuleAction, addSiteAction, connectWhatsAppAction, disconnectWhatsAppAction, generateUnitsAction, loadSampleAction, removeRuleAction, removeSampleAction, removeSiteAction, rotateSecretAction, saveProjectAction, saveSettingsAction, saveTemplateAction } from '../actions';
-import { DEFAULT_PLAN, planTotal, sourcesIn } from '../config';
+import { addRuleAction, addSiteAction, connectWhatsAppAction, disconnectWhatsAppAction, loadSampleAction, removeRuleAction, removeSampleAction, removeSiteAction, rotateSecretAction, saveSettingsAction, saveTemplateAction } from '../actions';
+import { sourcesIn } from '../config';
 import type { ConnectPage } from '../server/admin';
 import { Copy } from './Copy';
 import { ago } from './format';
@@ -17,67 +17,6 @@ export function SampleButtons({ has, empty }: { has: boolean; empty: boolean }) 
   if (empty) return <Button disabled={busy} onClick={() => void run(() => loadSampleAction(), 'Sample project added')}>Try it with sample data</Button>;
   if (has) return <Button disabled={busy} onClick={() => void run(() => removeSampleAction(), 'Sample data removed')}>Remove sample data</Button>;
   return null;
-}
-
-type Project = { id: string; name: string; location: string | null; reraNo: string | null; possession: string | null; rate: number; floorRise: number; parkingPrice: number; amenitiesPrice: number; plan: { name: string; pct: number }[]; active: boolean; units: number; available: number; booked: number };
-const MONEY = [['rate', 'Rate per sq ft ({c})', ''], ['floorRise', 'Extra per floor ({c} per sq ft)', 'Added for each floor above the first'], ['parkingPrice', 'One parking space ({c})', ''], ['amenitiesPrice', 'Amenities and club ({c})', '']] as const;
-
-export function ProjectsAdmin({ projects }: { projects: Project[] }) {
-  const M = useMarket();
-  const { inr } = M;
-  const { busy, run } = useRun();
-  const [edit, setEdit] = useState<Partial<Project> | null>(null);
-  const [plan, setPlan] = useState(DEFAULT_PLAN);
-  const [units, setUnits] = useState<Project | null>(null);
-  const [stack, setStack] = useState([{ type: M.units[1], area: '', facing: '' }]);
-  const [tower, setTower] = useState({ tower: 'A', from: '1', to: '10' });
-  const open = (p: Partial<Project>) => (setEdit(p), setPlan(p.plan?.length ? p.plan : DEFAULT_PLAN));
-  const total = planTotal(plan);
-  async function save(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
-    const num = (k: string) => Number(f[k]) || 0;
-    if (await run(() => saveProjectAction({ id: edit?.id, name: f.name, location: f.location, reraNo: f.reraNo, possession: f.possession, rate: num('rate'), floorRise: num('floorRise'), parkingPrice: num('parkingPrice'), amenitiesPrice: num('amenitiesPrice'), plan, active: f.active === 'on' }), 'Project saved')) setEdit(null);
-  }
-  const count = Math.max(0, Number(tower.to) - Number(tower.from) + 1) * stack.length;
-  return (
-    <>
-      <div><Button variant="primary" onClick={() => open({ active: true })}>Add project</Button></div>
-      <div className="crm-cards">
-        {projects.map((p) => (
-          <article key={p.id} className="o-panel"><h2>{p.name}</h2><p className="muted">{[p.location, p.possession ? `ready ${p.possession}` : null, p.active ? null : 'hidden from sales'].filter(Boolean).join(', ')}</p>
-            <p>{p.units} units, {p.available} available, {p.booked} booked. {inr(p.rate)} per sq ft.</p>
-            <div className="o-row crm-wrap"><Button size="small" onClick={() => open(p)}>Prices and payment plan</Button><Button size="small" onClick={() => setUnits(p)}>Add units</Button><Link className="o-btn small" href={`/estatedesk/units?project=${p.id}`}>See units</Link></div></article>
-        ))}
-      </div>
-      <ConfirmDialog open={!!edit} wide title={edit?.id ? 'Edit project' : 'Add a project'} confirmLabel="Save project" confirmDisabled={busy || total !== 100} onCancel={() => setEdit(null)} onConfirm={() => (document.getElementById('crm-project') as HTMLFormElement | null)?.requestSubmit()}>
-        {edit && (
-          <form id="crm-project" onSubmit={save} className="o-stack">
-            <div className="crm-form">
-              <Field label="Project name"><input className="o-input" name="name" required minLength={2} defaultValue={edit.name} /></Field><Field label="Place"><input className="o-input" name="location" defaultValue={edit.location ?? ''} placeholder={M.place} /></Field>
-              <Field label="RERA number"><input className="o-input" name="reraNo" defaultValue={edit.reraNo ?? ''} /></Field><Field label="Ready by"><input className="o-input" name="possession" defaultValue={edit.possession ?? ''} placeholder="Dec 2028" /></Field>
-              {MONEY.map(([k, l, help]) => <Field key={k} label={l.replace('{c}', M.symbol)} help={help || undefined}><input className="o-input" name={k} type="number" min={0} step="any" defaultValue={edit[k] ?? ''} /></Field>)}
-            </div>
-            <label className="o-row"><input type="checkbox" className="o-check" name="active" defaultChecked={edit.active ?? true} /> Show this project to the sales team</label>
-            <h3>Payment stages <Chip tone={total === 100 ? 'ok' : 'bad'}>{total}%</Chip></h3>
-            {plan.map((s, i) => <div key={i} className="crm-stage"><input className="o-input" aria-label={`Stage ${i + 1}`} value={s.name} onChange={(e) => setPlan(plan.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} /><input className="o-input" type="number" min={0} max={100} step="any" aria-label={`Stage ${i + 1} percent`} value={s.pct} onChange={(e) => setPlan(plan.map((x, j) => (j === i ? { ...x, pct: Number(e.target.value) } : x)))} /><Button size="small" aria-label={`Remove ${s.name}`} onClick={() => setPlan(plan.filter((_, j) => j !== i))}>Remove</Button></div>)}
-            <div><Button size="small" onClick={() => setPlan([...plan, { name: '', pct: Math.max(0, 100 - total) }])}>Add stage</Button></div>
-            <p className="faint">Changes apply to new bookings. Bookings already made keep their stages and price.</p>
-            <button type="submit" hidden />
-          </form>
-        )}
-      </ConfirmDialog>
-      <ConfirmDialog open={!!units} wide title={`Add units to ${units?.name ?? ''}`} confirmLabel={`Add ${count} units`} confirmDisabled={busy || !count || stack.some((s) => !Number(s.area))} onCancel={() => setUnits(null)} onConfirm={async () => { const r = await run(() => generateUnitsAction({ projectId: units!.id, ...tower, stack }), 'Units added'); if (r) setUnits(null); }}>
-        <div className="o-stack">
-          <p className="muted">Describe one floor once. The same units are made on every floor, numbered {tower.tower || 'A'}-0101, {tower.tower || 'A'}-0102 and so on.</p>
-          <div className="crm-form three"><Field label="Tower or block"><input className="o-input" value={tower.tower} maxLength={12} onChange={(e) => setTower({ ...tower, tower: e.target.value })} /></Field><Field label="From floor"><input className="o-input" type="number" min={0} value={tower.from} onChange={(e) => setTower({ ...tower, from: e.target.value })} /></Field><Field label="To floor"><input className="o-input" type="number" min={0} value={tower.to} onChange={(e) => setTower({ ...tower, to: e.target.value })} /></Field></div>
-          {stack.map((s, i) => { const set = (v: Partial<typeof s>) => setStack(stack.map((x, j) => (j === i ? { ...x, ...v } : x))); return (
-            <div key={i} className="crm-stage four"><select className="o-select" aria-label="Type" value={s.type} onChange={(e) => set({ type: e.target.value })}>{M.units.map((t) => <option key={t}>{t}</option>)}</select><input className="o-input" type="number" placeholder="Area in sq ft" aria-label="Area in sq ft" value={s.area} onChange={(e) => set({ area: e.target.value })} /><input className="o-input" placeholder="Facing" aria-label="Facing" value={s.facing} onChange={(e) => set({ facing: e.target.value })} /><Button size="small" disabled={stack.length === 1} onClick={() => setStack(stack.filter((_, j) => j !== i))}>Remove</Button></div>); })}
-          <div><Button size="small" onClick={() => setStack([...stack, { ...stack[stack.length - 1] }])}>Add another unit on the floor</Button></div>
-        </div>
-      </ConfirmDialog>
-    </>
-  );
 }
 
 type Settings = { cfg: { discountLimit: number; holdHours: number; gstPct: number; stampPct: number; regPct: number; workStart: string; graceMinutes: number; selfieRequired: boolean; autoAssign: boolean; legalName: string | null; gstin: string | null; address: string | null }; people: { id: string; name: string }[]; projects: { id: string; name: string }[]; sites: { id: string; name: string; lat: number; lng: number; radiusM: number }[]; rules: { id: string; source: string | null; project: string | null; owner: string }[] };

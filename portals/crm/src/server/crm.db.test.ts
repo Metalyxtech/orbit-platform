@@ -52,12 +52,50 @@ describe.skipIf(!process.env.CRM_TEST_DB)('CRM on a real database', () => {
     await expect(as('ravi', (tx, ctx) => admin.rotateSecret(tx, ctx))).rejects.toThrow();
   });
 
+  it('sets up a project: two flat types on one floor, prices for many units, and sold units left alone', async () => {
+    const two = { type: '2BHK', area: 1000 }, three = { type: '3BHK', area: 1500 };
+    const id = await as('boss', async (tx, ctx) => {
+      const p = await units.saveProject(tx, ctx, { name: `Setup ${tag}`, rate: 5000, floorRise: 50, parkingPrice: 0, amenitiesPrice: 0, active: true });
+      const tower = { projectId: p.id, tower: 'A', frontFacing: 'East', backFacing: 'West', floors: [{ from: 1, to: 2, front: [two, two], back: [three] }] };
+      expect(await units.addTower(tx, ctx, tower)).toEqual({ added: 6, kept: 0 });
+      expect(await units.addTower(tx, ctx, tower)).toEqual({ added: 0, kept: 6 });
+      return p.id;
+    });
+    const read = async () => new Map((await as('boss', (tx, ctx) => units.setup(tx, ctx, id)))!.units.map((u) => [u.unitNo, u]));
+    let u = await read();
+    const ids = (...no: string[]) => no.map((n) => u.get(n)!.id);
+    expect([u.get('A-0103')!.type, u.get('A-0103')!.facing, u.get('A-0203')!.list]).toEqual(['3BHK', 'West', 1500 * 5050]);
+    const change = (v: Omit<Parameters<typeof units.changeUnits>[2], 'projectId'>) => as('boss', (tx, ctx) => units.changeUnits(tx, ctx, { projectId: id, ...v }));
+    await change({ ids: ids('A-0103', 'A-0203'), price: { how: 'rate', value: 6000 } });
+    await change({ ids: ids('A-0101', 'A-0201'), price: { how: 'percent', value: 10 } });
+    await change({ ids: ids('A-0102'), price: { how: 'amount', value: -100000 } });
+    u = await read();
+    expect(['A-0103', 'A-0203', 'A-0101', 'A-0201', 'A-0102'].map((n) => u.get(n)!.list)).toEqual([9000000, 9075000, 5500000, 5555000, 4900000]);
+    await change({ ids: ids('A-0101'), price: { how: 'project' } });
+    expect((await read()).get('A-0101')!.list).toBe(5000000);
+    await expect(change({ ids: ids('A-0101', 'A-0102'), price: { how: 'amount', value: -4950000 } })).rejects.toThrow(/valid price/);
+    expect((await read()).get('A-0101')!.list).toBe(5000000);
+
+    const lead = await as('boss', (tx, ctx) => leads.create(tx, ctx, { name: 'Setup buyer', phone: '9847119001', source: 'Phone', ownerId: '', projectId: '', requirement: '', budget: '', email: '' }));
+    await as('boss', (tx, ctx) => bookings.book(tx, ctx, { unitId: u.get('A-0101')!.id, leadId: lead.id, parking: 0, discountPct: 0 }));
+    expect(await change({ ids: [...u.values()].map((x) => x.id), sale: 'closed', type: '4BHK' })).toEqual({ changed: 5, skipped: 1 });
+    u = await read();
+    expect([u.get('A-0101')!.status, u.get('A-0101')!.type, u.get('A-0102')!.status, u.get('A-0102')!.type]).toEqual(['booked', '2BHK', 'blocked', '4BHK']);
+    expect(await as('boss', (tx, ctx) => units.removeUnits(tx, ctx, { projectId: id, ids: ids('A-0101', 'A-0102') }))).toEqual({ removed: 1, kept: 1 });
+    await expect(as('boss', (tx, ctx) => units.removeUnits(tx, ctx, { projectId: id, ids: ids('A-0101') }))).rejects.toThrow(/stay/);
+    for (const who of ['asha', 'ravi'] as const) {
+      await expect(as(who, (tx, ctx) => units.setup(tx, ctx, id))).rejects.toThrow();
+      await expect(as(who, (tx, ctx) => units.changeUnits(tx, ctx, { projectId: id, ids: ids('A-0201'), price: { how: 'fixed', value: 1 } }))).rejects.toThrow();
+      await expect(as(who, (tx, ctx) => units.removeUnits(tx, ctx, { projectId: id, ids: ids('A-0201') }))).rejects.toThrow();
+    }
+  });
+
   it('never sells one unit twice, even when two people book at the same moment', async () => {
     const mk = (n: number) => as('boss', (tx, ctx) => leads.create(tx, ctx, { name: `Race ${n}`, phone: `984711000${n}`, source: 'Phone', ownerId: '', projectId: '', requirement: '', budget: '', email: '' }));
     const buyers = [await mk(1), await mk(2), await mk(3)];
     const unit = await as('boss', async (tx, ctx) => {
       const p = await units.saveProject(tx, ctx, { name: `Tower ${tag}`, location: '', reraNo: '', possession: '', rate: 5000, floorRise: 0, parkingPrice: 0, amenitiesPrice: 0, plan: [{ name: 'Booking', pct: 10 }, { name: 'Handover', pct: 90 }], active: true });
-      await units.generateUnits(tx, ctx, { projectId: p.id, tower: 'A', from: 1, to: 1, stack: [{ type: '2BHK', area: 1000, facing: '' }] });
+      await units.addTower(tx, ctx, { projectId: p.id, tower: 'A', floors: [{ from: 1, to: 1, front: [{ type: '2BHK', area: 1000 }], back: [] }] });
       return (await units.board(tx, ctx, p.id)).units[0];
     });
     await expect(as('asha', (tx, ctx) => bookings.book(tx, ctx, { unitId: unit.id, leadId: buyers[0].id, parking: 0, discountPct: 0 }))).rejects.toThrow();
@@ -234,7 +272,7 @@ describe.skipIf(!process.env.CRM_TEST_DB)('CRM on a real database', () => {
   it('keeps everyone inside the projects and property sites given to them', async () => {
     const mkProject = (name: string) => as('boss', async (tx, ctx) => {
       const p = await units.saveProject(tx, ctx, { name: `${name} ${tag}`, location: '', reraNo: '', possession: '', rate: 5000, floorRise: 0, parkingPrice: 0, amenitiesPrice: 0, plan: [{ name: 'Booking', pct: 100 }], active: true });
-      await units.generateUnits(tx, ctx, { projectId: p.id, tower: 'Z', from: 1, to: 1, stack: [{ type: '2BHK', area: 1000, facing: '' }] });
+      await units.addTower(tx, ctx, { projectId: p.id, tower: 'Z', floors: [{ from: 1, to: 1, front: [{ type: '2BHK', area: 1000 }], back: [] }] });
       const [u] = (await units.board(tx, ctx, p.id)).units;
       return { id: p.id, unit: u.id };
     });

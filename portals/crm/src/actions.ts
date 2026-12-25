@@ -15,7 +15,9 @@ export async function addNoteAction(i: In<typeof leads.addNote>) { return runPor
 export async function importLeadsAction(i: In<typeof leads.importRows>) { return runPortalAction(PORTAL, (tx, ctx) => leads.importRows(tx, ctx, i)); }
 
 export async function saveProjectAction(i: In<typeof units.saveProject>) { return runPortalAction(PORTAL, (tx, ctx) => units.saveProject(tx, ctx, i)); }
-export async function generateUnitsAction(i: In<typeof units.generateUnits>) { return runPortalAction(PORTAL, (tx, ctx) => units.generateUnits(tx, ctx, i)); }
+export async function addTowerAction(i: In<typeof units.addTower>) { return runPortalAction(PORTAL, (tx, ctx) => units.addTower(tx, ctx, i)); }
+export async function changeUnitsAction(i: In<typeof units.changeUnits>) { return runPortalAction(PORTAL, (tx, ctx) => units.changeUnits(tx, ctx, i)); }
+export async function removeUnitsAction(i: In<typeof units.removeUnits>) { return runPortalAction(PORTAL, (tx, ctx) => units.removeUnits(tx, ctx, i)); }
 export async function updateUnitAction(i: In<typeof units.updateUnit>) { return runPortalAction(PORTAL, (tx, ctx) => units.updateUnit(tx, ctx, i)); }
 export async function holdUnitAction(i: In<typeof units.hold>) { return runPortalAction(PORTAL, (tx, ctx) => units.hold(tx, ctx, i)); }
 export async function releaseUnitAction(i: In<typeof units.release>) { return runPortalAction(PORTAL, (tx, ctx) => units.release(tx, ctx, i)); }

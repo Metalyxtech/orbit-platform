@@ -62,7 +62,7 @@ export function UnitsView({ d, buyers, leadId, unitId, tz, company }: { d: UnitB
         {show3d ? (
           <section className="o-panel flush crm-3d-box">
             <Suspense fallback={<div className="crm-3d wait">Opening the building…</div>}><Building units={units} selected={sel} faded={faded} floor={level} tz={tz} onPick={setSel} onFail={() => setNo3d(true)} /></Suspense>
-            <p>Drag to turn the building. Click a unit for its price and to hold or book it. Prices above are the list price.</p>
+            <p>Drag to turn the building. Click a unit for its price and to hold or book it. In the evening view, sold homes have their lights on.</p>
           </section>
         ) : view === null ? <div className="o-panel flush crm-3d-box"><div className="crm-3d wait">Opening the building…</div></div> : (
         <div className="crm-towers">

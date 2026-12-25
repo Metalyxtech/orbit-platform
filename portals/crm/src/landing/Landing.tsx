@@ -35,7 +35,7 @@ export function Landing({ market = 'india', trialDays, legal }: { market?: Marke
         <div className="copy"><h1>Know every buyer and every {M.home}.</h1><p>The CRM for {market === 'uae' ? 'developers, brokerages' : 'builders'} and property sales teams, from the first call to the last payment.</p>
           <div className="acts"><a className="btn main" href="#start">Get started</a><a className="btn" href="/crm/start?mode=signin">Sign in</a></div></div>
         <figure className="crm-building"><div className="sky" aria-hidden>{BUILDING.map((f, i) => <div className="fl" key={i}>{[...f].map((u, j) => <i key={j} className={u === '1' ? 'b' : u === '2' ? 'h' : undefined} />)}</div>)}<div className="door" /></div>
-          <figcaption><span className="b">Booked</span><span className="h">On hold</span><span>Available</span></figcaption></figure>
+          <figcaption><span className="b">Sold</span><span className="h">On hold</span><span>Available</span></figcaption></figure>
       </div></section>
 
       <section className="crm-sec" id="start"><div className="wrap"><h2>How do you want to start?</h2>

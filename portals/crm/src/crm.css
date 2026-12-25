@@ -1,6 +1,6 @@
 /* The CRM's own look: deep green on white. .crm-theme wraps the whole shell, sidebar included. */
 .crm-theme { display: contents; }
-.crm-theme, .crm-site { --steel: #0f5c50; --steel-dark: #0a463d; --steel-tint: #e3f0ed; --ring: 0 0 0 3px rgba(15, 92, 80, 0.22); }
+.crm-theme, .crm-site { --steel: #0f5c50; --steel-dark: #0a463d; --steel-tint: #e3f0ed; --ring: 0 0 0 3px rgba(15, 92, 80, 0.22); --u-available: #35a878; --u-held: #e5a02f; --u-booked: #2f5f96; --u-blocked: #b4bdc4; }
 .crm-theme .o-side .o-nav a[aria-current='page'] { background: #dcebe7; color: var(--steel-dark); }
 .crm h2 { margin: 0; font-size: 15px; }
 .crm h3 { margin: 0; font-size: 13.5px; }
@@ -49,8 +49,8 @@
 .crm-goal, .crm-stock { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; padding: 10px 0; border-top: 1px solid var(--line-2); font-size: 13.5px; color: var(--ink); }
 .crm-goal > i, .crm-stock > i { grid-column: 1 / -1; display: flex; gap: 2px; height: 10px; background: var(--line-2); }
 .crm-goal b { background: var(--steel); }
-.crm-stock > i { background: none; } .crm-stock b { flex: 0 1 0; background: #d5e4e0; } .crm-stock b.booked { background: #0f5c50; } .crm-stock b.held { background: #f2b84b; }
-.crm-key { display: flex; gap: 16px; font-size: 12.5px; color: var(--ink-2); } .crm-key span::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 6px; background: #d5e4e0; } .crm-key .booked::before { background: #0f5c50; } .crm-key .held::before { background: #f2b84b; }
+.crm-stock > i { background: none; } .crm-stock b { flex: 0 1 0; background: var(--u-available); } .crm-stock b.booked { background: var(--u-booked); } .crm-stock b.held { background: var(--u-held); } .crm-stock b.off { background: var(--u-blocked); }
+.crm-key { display: flex; gap: 16px; font-size: 12.5px; color: var(--ink-2); } .crm-key span::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 6px; background: var(--u-available); } .crm-key .booked::before { background: var(--u-booked); } .crm-key .held::before { background: var(--u-held); }
 .crm-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .crm-filters .o-input { flex: 1 1 200px; }
 .crm-filters .o-select { width: auto; }
@@ -92,15 +92,30 @@
 .crm-agenda.late h2, .crm-agenda.late time { color: var(--bad); }
 .crm-agenda summary { cursor: pointer; font-weight: 600; }
 
-/* Units: each tower drawn floor by floor, the top floor at the top. */
-.crm-legend { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.crm-legend button { display: inline-flex; gap: 7px; align-items: center; font: inherit; font-size: 13px; padding: 7px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; cursor: pointer; }
-.crm-legend button[aria-pressed='true'] { border-color: var(--steel); box-shadow: inset 0 0 0 1px var(--steel); }
-.crm-legend i { width: 12px; height: 12px; border-radius: 3px; background: #dff1e6; border: 1px solid #8cc7a3; }
-.crm-legend .held i { background: #fdeecb; border-color: #dfb052; }
-.crm-legend .booked i { background: #0f5c50; border-color: #0f5c50; }
-.crm-legend .blocked i { background: #e7eaed; border-color: #c3cad0; }
-.crm-legend .o-select { width: auto; margin-left: auto; }
+/* Units: the building in 3D, or each tower drawn floor by floor. */
+.crm-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.crm-stats button { --c: var(--u-available); display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; align-items: start; padding: 12px 16px; text-align: left; font: inherit; color: var(--ink); background: #fff; border: 1px solid var(--line); border-top: 5px solid var(--c); cursor: pointer; }
+.crm-stats .held { --c: var(--u-held); } .crm-stats .booked { --c: var(--u-booked); } .crm-stats .blocked { --c: var(--u-blocked); }
+.crm-stats button:hover { background: #fafcfb; } .crm-stats button[aria-pressed='true'] { box-shadow: inset 0 0 0 2px var(--c); }
+.crm-stats span { font-weight: 600; font-size: 14px; } .crm-stats span small { display: block; font-weight: 400; font-size: 12.5px; color: var(--ink-2); }
+.crm-stats strong { font-size: 32px; line-height: 1; letter-spacing: -0.02em; text-align: right; } .crm-stats strong small { display: block; margin-top: 4px; font-size: 12.5px; font-weight: 500; letter-spacing: 0; color: var(--ink-2); }
+.crm-stats em { font-style: normal; font-size: 13.5px; color: var(--ink-2); }
+.crm-mix { display: flex; gap: 2px; height: 8px; } .crm-mix i { flex: 1 1 0; background: var(--u-available); } .crm-mix .held { background: var(--u-held); } .crm-mix .booked { background: var(--u-booked); } .crm-mix .blocked { background: var(--u-blocked); }
+.crm-legend { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; }
+.crm-legend .crm-view { margin: 0; } .crm-legend .o-select { width: auto; } .crm-legend .crm-link { align-self: center; }
+.crm-3d-box { overflow: hidden; min-width: 0; } .crm .crm-3d-box > p { margin: 0; padding: 10px 16px; font-size: 13px; color: var(--ink-2); border-top: 1px solid var(--line); }
+.crm-3d { position: relative; height: clamp(420px, calc(100vh - 300px), 760px); overflow: hidden; background: linear-gradient(#cfe0e6, #edf3f2 62%, #e6ecea); }
+.crm-3d.wait { display: grid; place-items: center; color: var(--ink-2); }
+.crm-3d-stage, .crm-3d-stage canvas { position: absolute; inset: 0; } .crm-3d-stage canvas { display: block; cursor: grab; } .crm-3d-stage canvas:active { cursor: grabbing; }
+.crm-3d-pins { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.crm-3d-pins span { position: absolute; left: 0; top: 0; white-space: nowrap; font-weight: 600; } .crm-3d-pins .tower { padding: 5px 12px; background: #0b3b34; color: #fff; font-size: 13px; }
+.crm-3d-pins .unit { padding: 2px 6px; background: rgba(255, 255, 255, 0.94); color: #16231f; font-size: 11.5px; } .crm-3d-pins .unit.on { background: #16231f; color: #fff; }
+.crm-3d-tip { position: absolute; z-index: 2; width: 220px; box-sizing: border-box; display: grid; gap: 3px; padding: 11px 13px; background: #fff; box-shadow: 0 10px 30px rgba(11, 31, 26, 0.24); font-size: 12.5px; color: var(--ink-2); pointer-events: none; }
+.crm-3d-tip strong { display: flex; justify-content: space-between; gap: 8px; font-size: 15px; color: var(--ink); } .crm-3d-tip b { font-size: 16px; color: var(--ink); }
+.crm-3d-tip em { display: inline-flex; align-items: center; gap: 6px; font-style: normal; font-size: 12px; font-weight: 500; } .crm-3d-tip em::before { content: ''; width: 10px; height: 10px; background: var(--u-available); }
+.crm-3d-tip em.held::before { background: var(--u-held); } .crm-3d-tip em.booked::before { background: var(--u-booked); } .crm-3d-tip em.blocked::before { background: var(--u-blocked); }
+.crm-3d-tools { position: absolute; right: 12px; top: 12px; display: grid; gap: 1px; background: var(--line); border: 1px solid var(--line); }
+.crm-3d-tools button { width: 40px; height: 40px; display: grid; place-items: center; padding: 0; border: 0; background: #fff; color: #0b3b34; font-family: inherit; font-size: 20px; font-weight: 500; cursor: pointer; } .crm-3d-tools button:hover { background: var(--steel-tint); } .crm-3d-tools button:focus-visible, .crm-stats button:focus-visible { outline: 3px solid var(--steel); outline-offset: -3px; }
 .crm-units.open { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 18px; align-items: start; }
 .crm-towers { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; min-width: 0; }
 .crm-tower { max-width: 100%; }
@@ -111,7 +126,7 @@
 .crm-unit strong { font-size: 13px; }
 .crm-unit span, .crm-unit em { font-size: 11.5px; font-style: normal; }
 .crm-unit.held { background: #fdf3da; border-color: #dfb052; color: #6b4708; }
-.crm-unit.booked { background: #0f5c50; border-color: #0f5c50; color: #fff; }
+.crm-unit.booked { background: var(--u-booked); border-color: var(--u-booked); color: #fff; }
 .crm-unit.blocked { background: #eef0f2; border-color: #d3d9de; color: #5d6872; }
 .crm-unit.dim { opacity: 0.22; }
 .crm-unit:hover { filter: brightness(0.96); }
@@ -191,6 +206,7 @@
 
 @media (max-width: 1100px) { .crm-lead, .crm-units.open { grid-template-columns: minmax(0, 1fr); } .crm-units.open .crm-sheet { grid-row: 1; position: static; max-height: none; } }
 @media (max-width: 767px) {
+  .crm-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .crm-3d { height: 62vh; min-height: 360px; }
   .crm-two, .crm-form, .crm-form.three { grid-template-columns: minmax(0, 1fr); }
   .crm-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .crm-steps { grid-template-columns: repeat(3, 1fr); }
@@ -239,11 +255,11 @@
 .crm-building .sky { display: grid; gap: 6px; padding: 18px 18px 0; background: #dfe9e6; border-radius: var(--radius) var(--radius) 0 0; }
 .crm-building .fl { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
 .crm-building .fl i { height: 34px; border-radius: 2px; background: #fff; }
-.crm-building .fl i.b { background: #0f5c50; } .crm-building .fl i.h { background: #f2b84b; }
+.crm-building .fl i.b { background: var(--u-booked); } .crm-building .fl i.h { background: var(--u-held); }
 .crm-building .door { height: 40px; width: 64px; margin: 4px auto 0; background: #0b3b34; border-radius: var(--radius) var(--radius) 0 0; }
 .crm-building figcaption { display: flex; gap: 18px; font-size: 14px; color: #0b3b34; padding: 10px 18px; background: #c9d9d5; }
 .crm-building figcaption span::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 7px; border-radius: 2px; background: #fff; }
-.crm-building figcaption .b::before { background: #0f5c50; } .crm-building figcaption .h::before { background: #f2b84b; }
+.crm-building figcaption .b::before { background: var(--u-booked); } .crm-building figcaption .h::before { background: var(--u-held); }
 .crm-sec { padding: 76px 0; }
 .crm-sec > .wrap > p { color: #55655f; max-width: 60ch; margin: 12px 0 0; }
 .crm-ways { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 30px; }

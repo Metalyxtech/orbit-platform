@@ -25,15 +25,17 @@
     "@orbit/db": "workspace:*",
     "@orbit/ui": "workspace:*",
     "drizzle-orm": "0.45.4",
+    "three": "0.180.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "22.20.5",
-    "typescript": "5.9.3",
-    "vitest": "4.1.12",
+    "@types/react": "19.1.17",
+    "@types/three": "0.180.0",
     "next": "15.5.28",
     "react": "19.1.10",
-    "@types/react": "19.1.17"
+    "typescript": "5.9.3",
+    "vitest": "4.1.12"
   },
   "peerDependencies": {
     "next": ">=15",

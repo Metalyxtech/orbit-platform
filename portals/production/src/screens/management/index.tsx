@@ -14,10 +14,10 @@ async function ProductionHeadline() {
     return (
       <KpiStrip
         items={[
-          { value: String(k.open), label: 'Open work orders' },
-          { value: String(k.floor), label: 'On the shop floor' },
-          { value: String(k.late), label: 'Past due date', tone: k.late ? 'hivis' : undefined },
-          { value: `${fmtQty(k.hoursToday)} h`, label: 'Hours reported today' },
+          { value: String(k.open), icon: 'wrench', label: 'Open work orders' },
+          { value: String(k.floor), icon: 'wrench', label: 'On the shop floor' },
+          { value: String(k.late), icon: 'clock', label: 'Past due date', tone: k.late ? 'hivis' : undefined },
+          { value: `${fmtQty(k.hoursToday)} h`, icon: 'calendar', label: 'Hours reported today' },
         ]}
       />
     );

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { SessionContext } from '@orbit/core';
 import { crmBookings, crmLeads, crmMilestones, crmProjects, crmReceipts, crmUnits, type Tx } from '@orbit/db';
 import { canBill, costSheet, DEFAULT_PLAN, splitPlan, unitStatus } from '../config';
+import { myAccess, saleAccess } from './access';
 import { marketOf, isDuplicate, lockLead, log, myRole, names, nextNumber, requireRole, settings, today } from './shared';
 import { lockUnit } from './units';
 
@@ -44,9 +45,16 @@ export async function book(tx: Tx, ctx: SessionContext, raw: z.input<typeof book
   return { id };
 }
 
+/** Only bookings in the projects and from the property sites this person works with. */
+async function checkMine(tx: Tx, ctx: SessionContext, id: string) {
+  const [b] = await tx.select({ id: crmBookings.id }).from(crmBookings).innerJoin(crmLeads, eq(crmLeads.id, crmBookings.leadId)).innerJoin(crmUnits, eq(crmUnits.id, crmBookings.unitId)).where(and(eq(crmBookings.companyId, ctx.companyId), eq(crmBookings.id, id), saleAccess(await myAccess(tx, ctx))));
+  if (!b) throw new Error('Booking not found');
+}
+
 export async function cancel(tx: Tx, ctx: SessionContext, raw: { id: string; reason: string }) {
   requireRole(await myRole(tx, ctx), 'manager');
   const reason = z.string().trim().min(3, 'Write why the booking is cancelled').max(500).parse(raw.reason);
+  await checkMine(tx, ctx, z.uuid().parse(raw.id));
   const [b] = await tx.update(crmBookings).set({ status: 'cancelled', cancelReason: reason }).where(and(eq(crmBookings.companyId, ctx.companyId), eq(crmBookings.id, z.uuid().parse(raw.id)), eq(crmBookings.status, 'active'))).returning();
   if (!b) throw new Error('This booking is already cancelled');
   await tx.update(crmUnits).set({ status: 'available', leadId: null, heldBy: null, holdUntil: null }).where(eq(crmUnits.id, b.unitId));
@@ -70,7 +78,7 @@ async function load(tx: Tx, ctx: SessionContext, id?: string) {
   requireRole(me, 'exec', 'manager', 'accounts');
   const rows = await tx.select({ b: crmBookings, lead: crmLeads, unitNo: crmUnits.unitNo, type: crmUnits.type, area: crmUnits.area, floor: crmUnits.floor, project: crmProjects.name, location: crmProjects.location, reraNo: crmProjects.reraNo }).from(crmBookings)
     .innerJoin(crmLeads, eq(crmLeads.id, crmBookings.leadId)).innerJoin(crmUnits, eq(crmUnits.id, crmBookings.unitId)).innerJoin(crmProjects, eq(crmProjects.id, crmUnits.projectId))
-    .where(and(eq(crmBookings.companyId, ctx.companyId), id ? eq(crmBookings.id, id) : undefined, me === 'exec' ? eq(crmLeads.ownerId, ctx.membershipId) : undefined)).orderBy(desc(crmBookings.bookedAt)).limit(1000);
+    .where(and(eq(crmBookings.companyId, ctx.companyId), id ? eq(crmBookings.id, id) : undefined, me === 'exec' ? eq(crmLeads.ownerId, ctx.membershipId) : undefined, saleAccess(await myAccess(tx, ctx)))).orderBy(desc(crmBookings.bookedAt)).limit(1000);
   const ids = rows.map((r) => r.b.id);
   const stages = ids.length ? await tx.select().from(crmMilestones).where(inArray(crmMilestones.bookingId, ids)).orderBy(asc(crmMilestones.position)) : [];
   const receipts = stages.length ? await tx.select().from(crmReceipts).where(inArray(crmReceipts.milestoneId, stages.map((s) => s.id))).orderBy(desc(crmReceipts.receivedOn)) : [];
@@ -103,6 +111,7 @@ export type BookingDetail = NonNullable<Awaited<ReturnType<typeof detail>>>;
 async function lockStage(tx: Tx, ctx: SessionContext, id: string) {
   const [m] = await tx.select().from(crmMilestones).where(and(eq(crmMilestones.companyId, ctx.companyId), eq(crmMilestones.id, z.uuid().parse(id)))).for('update');
   if (!m) throw new Error('Payment stage not found');
+  await checkMine(tx, ctx, m.bookingId);
   const [b] = await tx.select({ status: crmBookings.status, leadId: crmBookings.leadId }).from(crmBookings).where(eq(crmBookings.id, m.bookingId));
   if (b.status !== 'active') throw new Error('This booking is cancelled');
   return { m, leadId: b.leadId };

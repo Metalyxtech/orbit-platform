@@ -4,13 +4,13 @@ import { companyBilling, crmActivities, crmLeads, crmSettings, memberships, user
 import { marketFor } from '../market';
 import { isBoss, type CrmRole } from '../config';
 import { crmManifest } from '../manifest';
+import { accessOf, EVERYTHING, leadAccess, myAccess, notReady, reaches, seesAll, type Access } from './access';
 
 export const PORTAL = crmManifest.id;
 export const SYSTEM = '00000000-0000-0000-0000-000000000000';
 
 const pgCode = (err: unknown) => (err as { code?: string })?.code ?? (err as { cause?: { code?: string } })?.cause?.code;
-/** Migration 0052 not run yet. */
-export const notReady = (err: unknown) => pgCode(err) === '42P01' || /relation "crm_\w+" does not exist/.test(String(err));
+export { notReady };
 export const isDuplicate = (err: unknown) => pgCode(err) === '23505';
 export const NOT_READY = 'The CRM switches on after the latest database update.';
 
@@ -60,7 +60,7 @@ export async function nextNumber(tx: Tx, ctx: SessionContext, kind: 'booking' | 
   return `${prefix}-${String(fy).slice(2)}${String(fy + 1).slice(2)}-${String(r.n).padStart(4, '0')}`;
 }
 
-export interface Person { id: string; name: string; role: CrmRole }
+export interface Person { id: string; name: string; role: CrmRole; access: Access }
 /** Everyone who can open the CRM, with their CRM role. */
 export async function team(tx: Tx, ctx: SessionContext): Promise<Person[]> {
   const rows = await tx
@@ -72,19 +72,29 @@ export async function team(tx: Tx, ctx: SessionContext): Promise<Person[]> {
   const ids = rows.map((r) => r.id);
   const open = new Set((await readMemberPortals(tx, ids)).filter((r) => r.portal === PORTAL && r.status === 'active').map((r) => r.membershipId));
   const roles = await readPortalRoles(tx, PORTAL, ids);
+  const limits = await accessOf(tx, ctx.companyId, ids);
   return rows
     .filter((r) => r.role === 'company_admin' || r.role === 'management' || open.has(r.id))
-    .map((r) => ({ id: r.id, name: r.name, role: portalRoleFor(crmManifest, r.role, roles.get(r.id)) as CrmRole }));
+    .map((r) => ({ id: r.id, name: r.name, role: portalRoleFor(crmManifest, r.role, roles.get(r.id)) as CrmRole, access: (!seesAll(r.role) && limits.get(r.id)) || EVERYTHING }));
 }
 export const sellers = (people: Person[]) => people.filter((p) => p.role === 'exec' || isBoss(p.role));
 
-/** Sales executives reach only their own leads; managers and admins reach all of them. */
-export const leadScope = (me: CrmRole, ctx: SessionContext): SQL | undefined => (isBoss(me) ? undefined : eq(crmLeads.ownerId, ctx.membershipId));
+/** One salesperson, who must be able to open a lead of this project and source. */
+export async function seller(tx: Tx, ctx: SessionContext, id: string, projectId: string | null = null, source: string | null = null) {
+  const p = sellers(await team(tx, ctx)).find((x) => x.id === id);
+  if (!p) throw new Error('Choose someone from the sales team');
+  if (!reaches(p.access, projectId, source)) throw new Error(noReach(p.name));
+  return p;
+}
+export const noReach = (name: string) => `${name} has no access to this project or property site. Choose someone else, or change their access in People and portals.`;
+
+/** Sales executives reach only their own leads; managers and admins all of them. Both only in the projects and property sites given to them. */
+export const leadScope = async (tx: Tx, ctx: SessionContext, me: CrmRole): Promise<SQL | undefined> => and(isBoss(me) ? undefined : eq(crmLeads.ownerId, ctx.membershipId), leadAccess(await myAccess(tx, ctx)));
 
 /** One lead this person may work on, locked for changes. */
 export async function lockLead(tx: Tx, ctx: SessionContext, me: CrmRole, id: string) {
   requireRole(me, 'exec', 'manager');
-  const [lead] = await tx.select().from(crmLeads).where(and(eq(crmLeads.companyId, ctx.companyId), eq(crmLeads.id, id), leadScope(me, ctx))).for('update');
+  const [lead] = await tx.select().from(crmLeads).where(and(eq(crmLeads.companyId, ctx.companyId), eq(crmLeads.id, id), await leadScope(tx, ctx, me))).for('update');
   if (!lead) throw new Error('This lead is not in your list');
   return lead;
 }

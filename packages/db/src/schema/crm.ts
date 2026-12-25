@@ -317,3 +317,12 @@ export const crmCredits = pgTable('crm_credits', {
   category: text('category'),
   at: tz('at').notNull().defaultNow(),
 });
+
+/** Projects and property sites a person may work with in the CRM. No row, or null = all of them. */
+export const crmAccess = pgTable('crm_access', {
+  membershipId: uuid('membership_id').primaryKey().references(() => memberships.id, { onDelete: 'cascade' }),
+  companyId: companyId(),
+  projects: uuid('projects').array(),
+  sites: text('sites').array(),
+  updatedAt: tz('updated_at').notNull().defaultNow(),
+});

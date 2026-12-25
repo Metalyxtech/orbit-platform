@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Chip, ConfirmDialog, EmptyState, Field } from '@orbit/ui';
 import { askDiscountAction, bookAction, decideDiscountAction, holdUnitAction, releaseUnitAction, shareSheetAction, updateUnitAction } from '../actions';
 import { costSheet, emi, isBoss, UNIT_LABEL, type UnitStatus } from '../config';
@@ -14,38 +14,72 @@ type Buyer = { id: string; name: string; phone: string };
 type Unit = UnitBoard['units'][number];
 const TONE = { available: 'ok', held: 'warn', booked: 'steel', blocked: 'grey' } as const;
 
+const HINT: Record<UnitStatus, string> = { available: 'Unsold', held: 'Sale pending', booked: 'Booking made', blocked: 'Kept back' };
+const Building = lazy(() => import('./Building'));
+const VIEW_KEY = 'crm-units-view';
+
 export function UnitsView({ d, buyers, leadId, unitId, tz, company }: { d: UnitBoard; buyers: Buyer[]; leadId?: string; unitId?: string; tz: string; company: string }) {
   const { short } = useMarket();
   const [sel, setSel] = useState<string | null>(unitId ?? null);
   const [type, setType] = useState('');
+  const [tower, setTower] = useState('');
+  const [floor, setFloor] = useState('');
   const [only, setOnly] = useState<UnitStatus | ''>('');
+  // The 3D view starts in the browser; the choice is remembered on this device.
+  const [view, setView] = useState<'3d' | 'chart' | null>(null);
+  const [no3d, setNo3d] = useState(false);
+  useEffect(() => { let v: string | null = null; try { v = localStorage.getItem(VIEW_KEY); } catch { /* private window */ } setView(v === 'chart' ? 'chart' : '3d'); }, []);
+  const choose = (v: '3d' | 'chart') => { setView(v); try { localStorage.setItem(VIEW_KEY, v); } catch { /* private window */ } };
+  const units = useMemo(() => d.units.filter((u) => !tower || u.tower === tower), [d.units, tower]);
+  const hidden = useMemo(() => new Set(units.filter((u) => (type && u.type !== type) || (only && u.status !== only)).map((u) => u.id)), [units, type, only]);
+  const faded = useCallback((u: { id: string }) => hidden.has(u.id), [hidden]);
   if (!d.project) return <div className="o-panel"><EmptyState title="No projects yet">{d.me === 'admin' ? <Link href="/estatedesk/admin/projects">Add your first project</Link> : 'Your CRM admin adds the projects and units.'}</EmptyState></div>;
+  if (!d.units.length) return <div className="o-panel"><EmptyState title="No units in this project yet" /></div>;
   const types = [...new Set(d.units.map((u) => u.type))].sort();
   const towers = [...new Set(d.units.map((u) => u.tower))];
+  const floors = [...new Set(units.map((u) => u.floor))].sort((a, b) => b - a);
+  const level = floor !== '' && floors.includes(Number(floor)) ? Number(floor) : null;
   const unit = d.units.find((u) => u.id === sel) ?? null;
-  const n = (s: UnitStatus) => d.units.filter((u) => u.status === s).length;
+  const show3d = view === '3d' && !no3d;
   return (
     <>
-      <div className="crm-legend" role="group" aria-label="Show">
-        {(Object.keys(UNIT_LABEL) as UnitStatus[]).map((s) => <button key={s} type="button" aria-pressed={only === s} className={s} onClick={() => setOnly(only === s ? '' : s)}><i />{UNIT_LABEL[s]} <strong>{n(s)}</strong></button>)}
-        {types.length > 1 && <select className="o-select" aria-label="Unit type" value={type} onChange={(e) => setType(e.target.value)}><option value="">All types</option>{types.map((t) => <option key={t}>{t}</option>)}</select>}
+      <div className="crm-stats" role="group" aria-label="Show units by status">
+        {(Object.keys(UNIT_LABEL) as UnitStatus[]).map((s) => {
+          const mine = units.filter((u) => u.status === s);
+          return <button key={s} type="button" aria-pressed={only === s} className={s} onClick={() => setOnly(only === s ? '' : s)}><span>{UNIT_LABEL[s]}<small>{HINT[s]}</small></span><strong>{mine.length}<small>{Math.round((mine.length / Math.max(1, units.length)) * 100)}%</small></strong><em>{short(mine.reduce((n, u) => n + u.list, 0))}</em></button>;
+        })}
       </div>
+      <div className="crm-mix" aria-hidden="true">{(['booked', 'held', 'available', 'blocked'] as const).map((s) => { const n = units.filter((u) => u.status === s).length; return n > 0 && <i key={s} className={s} style={{ flexGrow: n }} />; })}</div>
+      <div className="crm-legend">
+        <span className="o-seg crm-view" role="group" aria-label="View"><button type="button" aria-pressed={show3d} disabled={no3d} onClick={() => choose('3d')}>3D building</button><button type="button" aria-pressed={view === 'chart' || no3d} onClick={() => choose('chart')}>Floor chart</button></span>
+        {towers.length > 1 && <select className="o-select" aria-label="Tower" value={tower} onChange={(e) => setTower(e.target.value)}><option value="">All towers</option>{towers.map((t) => <option key={t} value={t}>Tower {t}</option>)}</select>}
+        {floors.length > 1 && <select className="o-select" aria-label="Floor" value={level === null ? '' : floor} onChange={(e) => setFloor(e.target.value)}><option value="">All floors</option>{floors.map((f) => <option key={f} value={f}>Floor {f}</option>)}</select>}
+        {types.length > 1 && <select className="o-select" aria-label="Unit type" value={type} onChange={(e) => setType(e.target.value)}><option value="">All types</option>{types.map((t) => <option key={t}>{t}</option>)}</select>}
+        {(only || type || tower || level !== null) && <button type="button" className="crm-link" onClick={() => { setOnly(''); setType(''); setTower(''); setFloor(''); }}>Show all</button>}
+      </div>
+      {no3d && <p className="muted">This device cannot show the 3D building, so you see the floor chart.</p>}
       <div className={`crm-units${unit ? ' open' : ''}`}>
+        {show3d ? (
+          <section className="o-panel flush crm-3d-box">
+            <Suspense fallback={<div className="crm-3d wait">Opening the building…</div>}><Building units={units} selected={sel} faded={faded} floor={level} tz={tz} onPick={setSel} onFail={() => setNo3d(true)} /></Suspense>
+            <p>Drag to turn the building. Click a unit for its price and to hold or book it. Prices above are the list price.</p>
+          </section>
+        ) : view === null ? <div className="o-panel flush crm-3d-box"><div className="crm-3d wait">Opening the building…</div></div> : (
         <div className="crm-towers">
-          {!d.units.length && <div className="o-panel"><EmptyState title="No units in this project yet" /></div>}
-          {towers.map((t) => {
-            const mine = d.units.filter((u) => u.tower === t);
-            return (
+          {towers.filter((t) => !tower || t === tower).map((t) => {
+            const mine = units.filter((u) => u.tower === t && (level === null || u.floor === level));
+            return mine.length > 0 && (
               <section key={t} className="o-panel crm-tower"><h2>Tower {t}</h2>
                 <div className="o-scroll">{[...new Set(mine.map((u) => u.floor))].map((f) => (
                   <div key={f} className="crm-floor"><span>{f}</span>
-                    {mine.filter((u) => u.floor === f).map((u) => <button key={u.id} type="button" className={`crm-unit ${u.status}${sel === u.id ? ' on' : ''}${(type && u.type !== type) || (only && u.status !== only) ? ' dim' : ''}`} aria-label={`${u.unitNo}, ${u.type}, ${UNIT_LABEL[u.status]}, ${short(u.list)}`} onClick={() => setSel(u.id)}><strong>{u.unitNo}</strong><span>{u.type}</span><em>{short(u.list)}</em></button>)}
+                    {mine.filter((u) => u.floor === f).map((u) => <button key={u.id} type="button" className={`crm-unit ${u.status}${sel === u.id ? ' on' : ''}${faded(u) ? ' dim' : ''}`} aria-label={`${u.unitNo}, ${u.type}, ${UNIT_LABEL[u.status]}, ${short(u.list)}`} onClick={() => setSel(u.id)}><strong>{u.unitNo}</strong><span>{u.type}</span><em>{short(u.list)}</em></button>)}
                   </div>))}
                 </div>
               </section>
             );
           })}
         </div>
+        )}
         {unit && <UnitPanel key={unit.id} d={d} u={unit} buyers={buyers} leadId={leadId} tz={tz} company={company} onClose={() => setSel(null)} />}
       </div>
     </>

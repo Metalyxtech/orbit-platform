@@ -14,10 +14,10 @@ async function SalesHeadline() {
     return (
       <KpiStrip
         items={[
-          { value: String(d.kpi.openCount), label: 'Open enquiries' },
-          { value: fmtShort(cur, d.kpi.pipeline), label: 'Pipeline value' },
-          { value: fmtShort(cur, d.kpi.won), label: 'Orders this month' },
-          { value: fmtShort(cur, d.kpi.outstanding), label: `To collect (${fmtShort(cur, d.kpi.overdue)} overdue)`, tone: d.kpi.overdue ? 'hivis' : undefined },
+          { value: String(d.kpi.openCount), icon: 'inbox', label: 'Open enquiries' },
+          { value: fmtShort(cur, d.kpi.pipeline), icon: 'trend', label: 'Pipeline value' },
+          { value: fmtShort(cur, d.kpi.won), icon: 'trend', label: 'Orders this month' },
+          { value: fmtShort(cur, d.kpi.outstanding), icon: 'clock', label: `To collect (${fmtShort(cur, d.kpi.overdue)} overdue)`, tone: d.kpi.overdue ? 'hivis' : undefined },
         ]}
       />
     );

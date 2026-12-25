@@ -14,10 +14,10 @@ async function QualityHeadline() {
     return (
       <KpiStrip
         items={[
-          { value: String(k.pending + k.submitted), label: 'Inspections open', tone: k.pending + k.submitted ? 'hivis' : undefined },
-          { value: String(k.month), label: 'Final reports this month' },
-          { value: k.passRate === null ? '-' : `${k.passRate}%`, label: 'Pass rate, 6 months' },
-          { value: turn(k.avgTurn), label: 'Average time to final approval' },
+          { value: String(k.pending + k.submitted), icon: 'shield', label: 'Inspections open', tone: k.pending + k.submitted ? 'hivis' : undefined },
+          { value: String(k.month), icon: 'check', label: 'Final reports this month' },
+          { value: k.passRate === null ? '-' : `${k.passRate}%`, icon: 'check', label: 'Pass rate, 6 months' },
+          { value: turn(k.avgTurn), icon: 'clock', label: 'Average time to final approval' },
         ]}
       />
     );

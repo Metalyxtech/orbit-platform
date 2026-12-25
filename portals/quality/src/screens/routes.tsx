@@ -47,11 +47,11 @@ const Dashboard: Screen = async () => {
         </PageHead>
         <KpiStrip
           items={[
-            { value: String(k.pending), label: 'Waiting for inspection', tone: k.pending ? 'hivis' : undefined },
-            { value: String(k.submitted), label: 'Waiting final approval', tone: k.submitted ? 'hivis' : undefined },
-            { value: String(k.month), label: `Final reports this month${k.monthPass === null ? '' : ` (${k.monthPass}% pass)`}` },
-            { value: k.passRate === null ? '-' : `${k.passRate}%`, label: 'Pass rate (6 months)' },
-            { value: k.avgTurn === null ? '-' : k.avgTurn < 48 ? `${k.avgTurn} h` : `${Math.round(k.avgTurn / 24)} d`, label: 'Average time to final approval' },
+            { value: String(k.pending), icon: 'inbox', label: 'Waiting for inspection', tone: k.pending ? 'hivis' : undefined },
+            { value: String(k.submitted), icon: 'inbox', label: 'Waiting final approval', tone: k.submitted ? 'hivis' : undefined },
+            { value: String(k.month), icon: 'check', label: `Final reports this month${k.monthPass === null ? '' : ` (${k.monthPass}% pass)`}` },
+            { value: k.passRate === null ? '-' : `${k.passRate}%`, icon: 'check', label: 'Pass rate (6 months)' },
+            { value: k.avgTurn === null ? '-' : k.avgTurn < 48 ? `${k.avgTurn} h` : `${Math.round(k.avgTurn / 24)} d`, icon: 'clock', label: 'Average time to final approval' },
           ]}
         />
         <div className="o-half">

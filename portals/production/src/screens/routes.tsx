@@ -82,10 +82,10 @@ const Dashboard: Screen = async () => {
         )}
         <KpiStrip
           items={[
-            { value: String(k.open), label: 'Open work orders' },
-            { value: String(k.floor), label: 'On the shop floor' },
-            { value: String(k.late), label: 'Past due date', tone: k.late ? 'hivis' : undefined },
-            d.qcOn ? { value: String(k.rework), label: 'Back from QC for rework', tone: k.rework ? 'hivis' : undefined } : { value: String(k.ready), label: 'Ready to dispatch' },
+            { value: String(k.open), icon: 'wrench', label: 'Open work orders' },
+            { value: String(k.floor), icon: 'wrench', label: 'On the shop floor' },
+            { value: String(k.late), icon: 'clock', label: 'Past due date', tone: k.late ? 'hivis' : undefined },
+            d.qcOn ? { value: String(k.rework), icon: 'shield', label: 'Back from QC for rework', tone: k.rework ? 'hivis' : undefined } : { value: String(k.ready), icon: 'truck', label: 'Ready to dispatch' },
           ]}
         />
         <div className="o-panel">
@@ -416,7 +416,7 @@ const Output: Screen = async () => {
       </TopBar>
       <div className="o-page">
         <PageHead title="Output log" lead="Production reported in the last 14 days." />
-        <KpiStrip items={d.byDay.slice(0, 4).map((x) => ({ value: `${fmtQty(x.hours)} h`, label: `${fmtDate(x.day)} · ${x.lines} lines · ${x.workers} people` }))} />
+        <KpiStrip items={d.byDay.slice(0, 4).map((x) => ({ value: `${fmtQty(x.hours)} h`, icon: 'calendar', label: `${fmtDate(x.day)} · ${x.lines} lines · ${x.workers} people` }))} />
         <div className="o-panel flush">
           <div className="o-scroll">
             <DataTable

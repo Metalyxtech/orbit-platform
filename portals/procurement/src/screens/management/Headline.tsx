@@ -10,10 +10,10 @@ export async function PurchaseHeadline() {
     return (
       <KpiStrip
         items={[
-          { value: String(d.kpis.open), label: 'Open requests' },
-          { value: String(d.pipeline.filter((p) => p.stage === 'pr_approval' || p.stage === 'po_approval').reduce((t, p) => t + p.count, 0)), label: 'Waiting for approval', tone: 'hivis' },
-          { value: fmtK(d.currency, d.kpis.poMonth), label: 'Ordered this month' },
-          { value: String(d.kpis.late), label: 'Past need-by date' },
+          { value: String(d.kpis.open), icon: 'inbox', label: 'Open requests' },
+          { value: String(d.pipeline.filter((p) => p.stage === 'pr_approval' || p.stage === 'po_approval').reduce((t, p) => t + p.count, 0)), icon: 'inbox', label: 'Waiting for approval', tone: 'hivis' },
+          { value: fmtK(d.currency, d.kpis.poMonth), icon: 'trend', label: 'Ordered this month' },
+          { value: String(d.kpis.late), icon: 'clock', label: 'Past need-by date' },
         ]}
       />
     );

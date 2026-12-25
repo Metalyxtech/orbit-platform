@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./styles.css": "./src/styles.css",
-    "./theme-light.css": "./src/theme-light.css"
+    "./theme-light.css": "./src/theme-light.css",
+    "./theme-square.css": "./src/theme-square.css"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"

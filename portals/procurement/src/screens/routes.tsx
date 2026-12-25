@@ -51,10 +51,10 @@ const Dashboard: Screen = async () => {
         </PageHead>
         <KpiStrip
           items={[
-            { value: String(d.kpis.mine), label: 'Waiting for you', tone: d.kpis.mine ? 'hivis' : undefined },
-            { value: String(d.kpis.open), label: 'Open requests' },
-            { value: String(d.kpis.late), label: 'Past need-by date' },
-            { value: fmtK(cur, d.kpis.poMonth), label: 'Ordered this month' },
+            { value: String(d.kpis.mine), icon: 'inbox', label: 'Waiting for you', tone: d.kpis.mine ? 'hivis' : undefined },
+            { value: String(d.kpis.open), icon: 'inbox', label: 'Open requests' },
+            { value: String(d.kpis.late), icon: 'clock', label: 'Past need-by date' },
+            { value: fmtK(cur, d.kpis.poMonth), icon: 'trend', label: 'Ordered this month' },
           ]}
         />
         <div className="o-panel">
@@ -322,10 +322,10 @@ const Stock: Screen = async ({ searchParams }) => {
         </PageHead>
         <KpiStrip
           items={[
-            { value: String(d.items.length), label: 'Items' },
-            { value: fmtK(cur, d.items.reduce((t, i) => t + i.value, 0)), label: 'Stock value' },
-            { value: String(d.items.filter((i) => i.state === 'low').length), label: 'Below reorder', tone: 'hivis' },
-            { value: String(d.items.filter((i) => i.state === 'out').length), label: 'Out of stock' },
+            { value: String(d.items.length), icon: 'box', label: 'Items' },
+            { value: fmtK(cur, d.items.reduce((t, i) => t + i.value, 0)), icon: 'receipt', label: 'Stock value' },
+            { value: String(d.items.filter((i) => i.state === 'low').length), icon: 'box', label: 'Below reorder', tone: 'hivis' },
+            { value: String(d.items.filter((i) => i.state === 'out').length), icon: 'box', label: 'Out of stock' },
           ]}
         />
         {storeSwitch}

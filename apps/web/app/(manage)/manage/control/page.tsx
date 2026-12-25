@@ -35,10 +35,10 @@ export default async function ProcessControlPage() {
         {!d.ready && <EmptyState title="Process control switches on after the latest database update." />}
         <KpiStrip
           items={[
-            { value: String(d.held.length), label: 'On hold now', tone: d.held.length ? 'hivis' : undefined },
-            { value: d.held.length ? `${oldest} d` : '-', label: 'Longest hold' },
-            { value: String(week.filter((c) => c.kind === 'comment').length), label: 'Comments this week' },
-            { value: String(week.filter((c) => c.gm).length), label: 'GM notes this week' },
+            { value: String(d.held.length), icon: 'clock', label: 'On hold now', tone: d.held.length ? 'hivis' : undefined },
+            { value: d.held.length ? `${oldest} d` : '-', icon: 'clock', label: 'Longest hold' },
+            { value: String(week.filter((c) => c.kind === 'comment').length), icon: 'chat', label: 'Comments this week' },
+            { value: String(week.filter((c) => c.gm).length), icon: 'chat', label: 'GM notes this week' },
           ]}
         />
         <div className="o-panel flush">

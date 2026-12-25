@@ -3,7 +3,8 @@ import { z } from 'zod';
 import type { SessionContext } from '@orbit/core';
 import { crmActivities, crmBookings, crmDiscounts, crmLeads, crmProjects, crmRules, crmSettings, crmTasks, crmUnits, type Tx } from '@orbit/db';
 import { isBoss, OPEN_STAGES, sourceName, STAGES, unitStatus, type Stage } from '../config';
-import { marketOf, actor, isDuplicate, leadScope, lockLead, log, myRole, names, requireRole, sellers, settings, team, touched } from './shared';
+import { inProjects, leadAccess, myAccess, reaches } from './access';
+import { marketOf, actor, isDuplicate, leadScope, lockLead, log, myRole, names, noReach, requireRole, seller, sellers, settings, team, touched, type Person } from './shared';
 
 export const PAGE_SIZE = 50;
 const text = (max: number) => z.string().trim().max(max).optional().transform((v) => v || null);
@@ -16,12 +17,12 @@ const cols = {
   nextAt: sql<string | null>`(select min(t.due_at) from crm_tasks t where t.lead_id = ${crmLeads.id} and t.done_at is null)`,
 };
 
-function where(ctx: SessionContext, me: Awaited<ReturnType<typeof myRole>>, f: LeadFilter) {
+async function where(tx: Tx, ctx: SessionContext, me: Awaited<ReturnType<typeof myRole>>, f: LeadFilter) {
   const q = f.q?.trim().replace(/[\\%_]/g, '\\$&');
   const digits = f.q?.replace(/\D/g, '') ?? '';
   return and(
     eq(crmLeads.companyId, ctx.companyId),
-    leadScope(me, ctx),
+    await leadScope(tx, ctx, me),
     STAGES.some((s) => s.id === f.stage) ? eq(crmLeads.stage, f.stage as Stage) : undefined,
     f.source ? eq(crmLeads.source, f.source) : undefined,
     f.owner === 'none' ? isNull(crmLeads.ownerId) : z.uuid().safeParse(f.owner).success ? eq(crmLeads.ownerId, f.owner!) : undefined,
@@ -33,7 +34,7 @@ export async function list(tx: Tx, ctx: SessionContext, f: LeadFilter = {}, limi
   const me = await myRole(tx, ctx);
   requireRole(me, 'exec', 'manager');
   const page = Math.max(1, Math.floor(f.page ?? 1) || 1);
-  const w = where(ctx, me, f);
+  const w = await where(tx, ctx, me, f);
   const rows = await tx.select(cols).from(crmLeads).leftJoin(crmProjects, eq(crmProjects.id, crmLeads.projectId)).where(w).orderBy(desc(crmLeads.createdAt), desc(crmLeads.id)).limit(limit).offset((page - 1) * limit);
   const [{ n }] = await tx.select({ n: count() }).from(crmLeads).leftJoin(crmProjects, eq(crmProjects.id, crmLeads.projectId)).where(w);
   const who = await names(tx, rows.map((r) => r.ownerId));
@@ -51,9 +52,9 @@ export async function board(tx: Tx, ctx: SessionContext, f: LeadFilter = {}) {
   return columns;
 }
 
-/** Who gets a new lead: the first matching rule, else the next sales executive in turn. */
-async function pickOwner(tx: Tx, ctx: SessionContext, source: string, projectId: string | null) {
-  const people = sellers(await team(tx, ctx));
+/** Who gets a new lead: the first matching rule, else the next sales executive in turn. Only people who may open it. */
+async function pickOwner(tx: Tx, ctx: SessionContext, source: string, projectId: string | null, everyone?: Person[]) {
+  const people = sellers(everyone ?? (await team(tx, ctx))).filter((p) => reaches(p.access, projectId, source));
   const rules = await tx.select().from(crmRules).where(eq(crmRules.companyId, ctx.companyId)).orderBy(crmRules.createdAt);
   const rule = rules.find((r) => (!r.source || r.source === source) && (!r.projectId || r.projectId === projectId) && people.some((p) => p.id === r.ownerId));
   if (rule) return rule.ownerId;
@@ -82,12 +83,28 @@ async function insertLead(tx: Tx, ctx: SessionContext, v: { name: string; phone:
   return row?.id ?? null;
 }
 const checkProject = async (tx: Tx, ctx: SessionContext, id: string | null) => {
-  if (id && !(await tx.select({ id: crmProjects.id }).from(crmProjects).where(and(eq(crmProjects.companyId, ctx.companyId), eq(crmProjects.id, id)))).length) throw new Error('Project not found');
+  if (id && !(await tx.select({ id: crmProjects.id }).from(crmProjects).where(and(eq(crmProjects.companyId, ctx.companyId), eq(crmProjects.id, id), inProjects(await myAccess(tx, ctx), crmProjects.id)))).length) throw new Error('Project not found');
 };
-async function checkOwner(tx: Tx, ctx: SessionContext, id: string) {
-  const p = sellers(await team(tx, ctx)).find((x) => x.id === id);
-  if (!p) throw new Error('Choose someone from the sales team');
-  return p;
+/** Nobody saves a lead they could not open afterwards. */
+const checkSource = async (tx: Tx, ctx: SessionContext, source: string) => {
+  if (!reaches(await myAccess(tx, ctx), null, source)) throw new Error(`You have no access to leads from ${source}. Ask your company admin.`);
+};
+/** Gives leads to someone (or nobody). Open follow-ups move along, so nothing stays with a person who can no longer see it. */
+async function handOver(tx: Tx, ctx: SessionContext, ids: string[], to: { id: string; name: string } | null, why = '') {
+  await tx.update(crmLeads).set({ ownerId: to?.id ?? null, updatedAt: new Date() }).where(inArray(crmLeads.id, ids));
+  if (to) await tx.update(crmTasks).set({ ownerId: to.id }).where(and(eq(crmTasks.companyId, ctx.companyId), inArray(crmTasks.leadId, ids), isNull(crmTasks.doneAt)));
+  await tx.insert(crmActivities).values(ids.map((leadId) => ({ companyId: ctx.companyId, leadId, kind: 'system', text: `${to ? `Given to ${to.name}` : 'Waiting for someone to take it'}${why}`, byId: actor(ctx) })));
+}
+/** After a lead's project or source changed: whoever has it must still be able to open it, or the next person gets it. */
+export async function settleOwners(tx: Tx, ctx: SessionContext, ids: string[]) {
+  if (!ids.length) return;
+  const people = await team(tx, ctx);
+  for (const l of await tx.select({ id: crmLeads.id, ownerId: crmLeads.ownerId, projectId: crmLeads.projectId, source: crmLeads.source }).from(crmLeads).where(and(eq(crmLeads.companyId, ctx.companyId), inArray(crmLeads.id, ids)))) {
+    const has = people.find((p) => p.id === l.ownerId);
+    if (!has || reaches(has.access, l.projectId, l.source)) continue;
+    const next = await pickOwner(tx, ctx, l.source, l.projectId, people);
+    await handOver(tx, ctx, [l.id], people.find((p) => p.id === next) ?? null, `: ${has.name} has no access to this project or site`);
+  }
 }
 
 export async function create(tx: Tx, ctx: SessionContext, raw: z.input<typeof leadInput>) {
@@ -99,13 +116,16 @@ export async function create(tx: Tx, ctx: SessionContext, raw: z.input<typeof le
   if (!phoneNorm) throw new Error('Enter a valid mobile number');
   await checkProject(tx, ctx, v.projectId);
   const source = sourceName(v.source);
-  const ownerId = !isBoss(me) ? ctx.membershipId : v.ownerId ? (await checkOwner(tx, ctx, v.ownerId)).id : await pickOwner(tx, ctx, source, v.projectId);
+  await checkSource(tx, ctx, source);
+  const ownerId = !isBoss(me) ? ctx.membershipId : v.ownerId ? (await seller(tx, ctx, v.ownerId, v.projectId, source)).id : await pickOwner(tx, ctx, source, v.projectId);
   const id = await insertLead(tx, ctx, { name: v.name, phone: v.phone, phoneNorm, email: v.email, source, projectId: v.projectId, requirement: v.requirement, budgetLakh: M.budget.read(v.budget ?? ''), ownerId });
   if (!id) {
-    const [dup] = await tx.select({ name: crmLeads.name, ownerId: crmLeads.ownerId }).from(crmLeads).where(and(eq(crmLeads.companyId, ctx.companyId), eq(crmLeads.phoneNorm, phoneNorm)));
+    const same = and(eq(crmLeads.companyId, ctx.companyId), eq(crmLeads.phoneNorm, phoneNorm));
+    const [dup] = await tx.select({ ownerId: crmLeads.ownerId }).from(crmLeads).where(same);
+    const [open] = await tx.select({ name: crmLeads.name }).from(crmLeads).where(and(same, await leadScope(tx, ctx, me)));
     const owner = dup?.ownerId ? (await names(tx, [dup.ownerId])).get(dup.ownerId) : null;
-    // An executive learns who has the buyer, not the buyer's details.
-    throw new Error(`This number is already in the CRM${isBoss(me) || dup?.ownerId === ctx.membershipId ? ` as ${dup?.name}` : ''}${owner ? `, with ${owner}` : ''}.`);
+    // Someone who may not open that lead learns who has the buyer, not the buyer's details.
+    throw new Error(`This number is already in the CRM${open ? ` as ${open.name}` : ''}${owner ? `, with ${owner}` : ''}.`);
   }
   return { id };
 }
@@ -125,7 +145,9 @@ export async function capture(tx: Tx, ctx: SessionContext, v: { name: string; ph
   const find = async () => (await tx.select().from(crmLeads).where(and(eq(crmLeads.companyId, ctx.companyId), eq(crmLeads.phoneNorm, phoneNorm))).for('update'))[0];
   let known = await find();
   if (!known) {
-    const ownerId = v.ownerId ?? (await pickOwner(tx, ctx, source, project?.id ?? null));
+    const people = await team(tx, ctx);
+    const wanted = people.find((p) => p.id === v.ownerId && reaches(p.access, project?.id ?? null, source));
+    const ownerId = wanted?.id ?? (await pickOwner(tx, ctx, source, project?.id ?? null, people));
     const id = await insertLead(tx, ctx, { name: (v.name.trim() || `Buyer ${phoneNorm.slice(-4)}`).slice(0, 120), phone: v.phone.trim().slice(0, 40), phoneNorm, email: v.email?.trim().slice(0, 200) || null, source, projectId: project?.id ?? null, requirement, budgetLakh: M.budget.read(v.budget ?? ''), ownerId });
     if (id) return { id, repeat: false };
     known = await find(); // Two copies of the same enquiry arrived together.
@@ -142,18 +164,22 @@ export async function update(tx: Tx, ctx: SessionContext, raw: z.input<typeof le
   const M = await marketOf(tx, ctx.companyId);
   const phoneNorm = M.phone(v.phone);
   if (!phoneNorm) throw new Error('Enter a valid mobile number');
-  await checkProject(tx, ctx, v.projectId);
+  // The project it already has may stay, whoever edits it.
+  if (v.projectId !== lead.projectId) await checkProject(tx, ctx, v.projectId);
+  const source = sourceName(v.source);
+  if (source !== lead.source) await checkSource(tx, ctx, source);
   try {
     await tx.transaction((sp) =>
       sp
         .update(crmLeads)
-        .set({ name: v.name, phone: v.phone, phoneNorm, email: v.email, source: sourceName(v.source), projectId: v.projectId, requirement: v.requirement, budgetLakh: M.budget.read(v.budget ?? ''), interest: z.enum(['hot', 'warm', 'cold']).parse(raw.interest), updatedAt: new Date() })
+        .set({ name: v.name, phone: v.phone, phoneNorm, email: v.email, source, projectId: v.projectId, requirement: v.requirement, budgetLakh: M.budget.read(v.budget ?? ''), interest: z.enum(['hot', 'warm', 'cold']).parse(raw.interest), updatedAt: new Date() })
         .where(eq(crmLeads.id, lead.id)),
     );
   } catch (err) {
     if (isDuplicate(err)) throw new Error('Another lead already has this number');
     throw err;
   }
+  if (v.projectId !== lead.projectId || source !== lead.source) await settleOwners(tx, ctx, [lead.id]);
   if (phoneNorm !== lead.phoneNorm) await log(tx, ctx, lead.id, 'system', `Phone changed from ${lead.phone} to ${v.phone}`);
   return { ok: true as const };
 }
@@ -177,14 +203,14 @@ export async function setStage(tx: Tx, ctx: SessionContext, raw: { id: string; s
 }
 
 export async function assign(tx: Tx, ctx: SessionContext, raw: { ids: string[]; ownerId: string }) {
-  requireRole(await myRole(tx, ctx), 'manager');
+  const me = await myRole(tx, ctx);
+  requireRole(me, 'manager');
   const ids = z.array(z.uuid()).min(1, 'Select at least one lead').max(500).parse(raw.ids);
-  const p = await checkOwner(tx, ctx, z.uuid().parse(raw.ownerId));
-  const rows = await tx.update(crmLeads).set({ ownerId: p.id, updatedAt: new Date() }).where(and(eq(crmLeads.companyId, ctx.companyId), inArray(crmLeads.id, ids))).returning({ id: crmLeads.id });
+  const p = await seller(tx, ctx, z.uuid().parse(raw.ownerId));
+  const rows = await tx.select({ id: crmLeads.id, projectId: crmLeads.projectId, source: crmLeads.source }).from(crmLeads).where(and(eq(crmLeads.companyId, ctx.companyId), inArray(crmLeads.id, ids), await leadScope(tx, ctx, me))).for('update');
   if (!rows.length) throw new Error('No leads found');
-  // Open follow-ups move with the lead, so nothing is left with someone who can no longer see it.
-  await tx.update(crmTasks).set({ ownerId: p.id }).where(and(eq(crmTasks.companyId, ctx.companyId), inArray(crmTasks.leadId, rows.map((r) => r.id)), isNull(crmTasks.doneAt)));
-  await tx.insert(crmActivities).values(rows.map((r) => ({ companyId: ctx.companyId, leadId: r.id, kind: 'system', text: `Given to ${p.name}`, byId: actor(ctx) })));
+  if (rows.some((r) => !reaches(p.access, r.projectId, r.source))) throw new Error(rows.length === 1 ? noReach(p.name) : `${p.name} has no access to the project or property site of some of these leads. Choose someone else, or change their access in People and portals.`);
+  await handOver(tx, ctx, rows.map((r) => r.id), p);
   return { n: rows.length };
 }
 
@@ -201,10 +227,11 @@ export async function importRows(tx: Tx, ctx: SessionContext, raw: { rows: Recor
   requireRole(await myRole(tx, ctx), 'manager');
   const rows = z.array(z.object({ name: z.string(), phone: z.string(), email: z.string(), source: z.string(), project: z.string(), requirement: z.string(), budget: z.string() })).min(1, 'The file has no rows').max(2000, 'Import up to 2,000 leads at a time').parse(raw.rows);
   const people = sellers(await team(tx, ctx));
-  const fixed = raw.ownerId ? (await checkOwner(tx, ctx, raw.ownerId)).id : null;
+  const fixed = raw.ownerId ? await seller(tx, ctx, raw.ownerId) : null;
+  const mine = await myAccess(tx, ctx);
   const execs = people.filter((p) => p.role === 'exec');
   const turn = execs.length ? execs : people;
-  const projects = new Map((await tx.select({ id: crmProjects.id, name: crmProjects.name }).from(crmProjects).where(eq(crmProjects.companyId, ctx.companyId))).map((p) => [p.name.toLowerCase(), p.id]));
+  const projects = new Map((await tx.select({ id: crmProjects.id, name: crmProjects.name }).from(crmProjects).where(and(eq(crmProjects.companyId, ctx.companyId), inProjects(mine, crmProjects.id)))).map((p) => [p.name.toLowerCase(), p.id]));
   const M = await marketOf(tx, ctx.companyId);
   const seen = new Set<string>();
   let invalid = 0;
@@ -217,7 +244,11 @@ export async function importRows(tx: Tx, ctx: SessionContext, raw: { rows: Recor
     seen.add(phoneNorm);
     const projectId = projects.get(r.project.trim().toLowerCase()) ?? null;
     const requirement = [r.requirement, r.project && !projectId ? `Asked about: ${r.project}` : ''].filter(Boolean).join('. ').slice(0, 1000) || null;
-    return [{ companyId: ctx.companyId, name: (r.name || `Buyer ${phoneNorm.slice(-4)}`).slice(0, 120), phone: r.phone.slice(0, 40), phoneNorm, email: r.email.slice(0, 200) || null, source: sourceName(r.source), projectId, requirement, budgetLakh: M.budget.read(r.budget), ownerId: fixed ?? (turn.length ? turn[seen.size % turn.length].id : null) }];
+    const source = sourceName(r.source);
+    if (!reaches(mine, null, source)) throw new Error(`You have no access to leads from ${source}. Remove them from the file, or ask your company admin.`);
+    if (fixed && !reaches(fixed.access, projectId, source)) throw new Error(`${fixed.name} has no access to ${projectId ? r.project.trim() : source}. Share the leads out instead, or change their access in People and portals.`);
+    const able = turn.filter((p) => reaches(p.access, projectId, source));
+    return [{ companyId: ctx.companyId, name: (r.name || `Buyer ${phoneNorm.slice(-4)}`).slice(0, 120), phone: r.phone.slice(0, 40), phoneNorm, email: r.email.slice(0, 200) || null, source, projectId, requirement, budgetLakh: M.budget.read(r.budget), ownerId: fixed?.id ?? (able.length ? able[seen.size % able.length].id : null) }];
   });
   let added = 0;
   for (let i = 0; i < values.length; i += 500) {
@@ -232,13 +263,14 @@ export async function importRows(tx: Tx, ctx: SessionContext, raw: { rows: Recor
 export async function detail(tx: Tx, ctx: SessionContext, id: string) {
   const me = await myRole(tx, ctx);
   if (!z.uuid().safeParse(id).success || (me !== 'exec' && !isBoss(me))) return null;
-  const [lead] = await tx.select().from(crmLeads).where(and(eq(crmLeads.companyId, ctx.companyId), eq(crmLeads.id, id), leadScope(me, ctx)));
+  const [lead] = await tx.select().from(crmLeads).where(and(eq(crmLeads.companyId, ctx.companyId), eq(crmLeads.id, id), await leadScope(tx, ctx, me)));
   if (!lead) return null;
   const acts = await tx.select().from(crmActivities).where(eq(crmActivities.leadId, id)).orderBy(desc(crmActivities.at)).limit(100);
   const tasks = await tx.select().from(crmTasks).where(eq(crmTasks.leadId, id)).orderBy(crmTasks.dueAt);
-  const units = await tx.select({ id: crmUnits.id, unitNo: crmUnits.unitNo, type: crmUnits.type, status: crmUnits.status, holdUntil: crmUnits.holdUntil, project: crmProjects.name, projectId: crmUnits.projectId }).from(crmUnits).innerJoin(crmProjects, eq(crmProjects.id, crmUnits.projectId)).where(eq(crmUnits.leadId, id));
-  const bookings = await tx.select({ id: crmBookings.id, number: crmBookings.number, status: crmBookings.status, unitNo: crmUnits.unitNo }).from(crmBookings).innerJoin(crmUnits, eq(crmUnits.id, crmBookings.unitId)).where(eq(crmBookings.leadId, id)).orderBy(desc(crmBookings.bookedAt));
-  const discounts = await tx.select({ id: crmDiscounts.id, pct: crmDiscounts.pct, status: crmDiscounts.status, unitNo: crmUnits.unitNo }).from(crmDiscounts).innerJoin(crmUnits, eq(crmUnits.id, crmDiscounts.unitId)).where(eq(crmDiscounts.leadId, id)).orderBy(desc(crmDiscounts.createdAt));
+  const sees = inProjects(await myAccess(tx, ctx), crmUnits.projectId);
+  const units = await tx.select({ id: crmUnits.id, unitNo: crmUnits.unitNo, type: crmUnits.type, status: crmUnits.status, holdUntil: crmUnits.holdUntil, project: crmProjects.name, projectId: crmUnits.projectId }).from(crmUnits).innerJoin(crmProjects, eq(crmProjects.id, crmUnits.projectId)).where(and(eq(crmUnits.leadId, id), sees));
+  const bookings = await tx.select({ id: crmBookings.id, number: crmBookings.number, status: crmBookings.status, unitNo: crmUnits.unitNo }).from(crmBookings).innerJoin(crmUnits, eq(crmUnits.id, crmBookings.unitId)).where(and(eq(crmBookings.leadId, id), sees)).orderBy(desc(crmBookings.bookedAt));
+  const discounts = await tx.select({ id: crmDiscounts.id, pct: crmDiscounts.pct, status: crmDiscounts.status, unitNo: crmUnits.unitNo }).from(crmDiscounts).innerJoin(crmUnits, eq(crmUnits.id, crmDiscounts.unitId)).where(and(eq(crmDiscounts.leadId, id), sees)).orderBy(desc(crmDiscounts.createdAt));
   const who = await names(tx, [lead.ownerId, ...acts.map((a) => a.byId)]);
   const [project] = lead.projectId ? await tx.select({ name: crmProjects.name }).from(crmProjects).where(eq(crmProjects.id, lead.projectId)) : [];
   return {
@@ -253,10 +285,10 @@ export type LeadDetail = NonNullable<Awaited<ReturnType<typeof detail>>>;
 export async function pickList(tx: Tx, ctx: SessionContext) {
   const me = await myRole(tx, ctx);
   if (me !== 'exec' && !isBoss(me)) return [];
-  return tx.select({ id: crmLeads.id, name: crmLeads.name, phone: crmLeads.phone, requirement: crmLeads.requirement }).from(crmLeads).where(and(eq(crmLeads.companyId, ctx.companyId), leadScope(me, ctx), inArray(crmLeads.stage, OPEN_STAGES))).orderBy(desc(crmLeads.updatedAt)).limit(500);
+  return tx.select({ id: crmLeads.id, name: crmLeads.name, phone: crmLeads.phone, requirement: crmLeads.requirement }).from(crmLeads).where(and(eq(crmLeads.companyId, ctx.companyId), await leadScope(tx, ctx, me), inArray(crmLeads.stage, OPEN_STAGES))).orderBy(desc(crmLeads.updatedAt)).limit(500);
 }
 
 /** Leads given to this person that they have not contacted yet, newest first. */
-export const newLeads = (tx: Tx, ctx: SessionContext) =>
+export const newLeads = async (tx: Tx, ctx: SessionContext) =>
   tx.select({ id: crmLeads.id, name: crmLeads.name, source: crmLeads.source, requirement: crmLeads.requirement }).from(crmLeads)
-    .where(and(eq(crmLeads.companyId, ctx.companyId), eq(crmLeads.ownerId, ctx.membershipId), eq(crmLeads.stage, 'new'), isNull(crmLeads.firstContactAt), eq(crmLeads.isSample, false))).orderBy(desc(crmLeads.createdAt)).limit(20);
+    .where(and(eq(crmLeads.companyId, ctx.companyId), eq(crmLeads.ownerId, ctx.membershipId), leadAccess(await myAccess(tx, ctx)), eq(crmLeads.stage, 'new'), isNull(crmLeads.firstContactAt), eq(crmLeads.isSample, false))).orderBy(desc(crmLeads.createdAt)).limit(20);

@@ -34,9 +34,9 @@ export default async function Agreements({ searchParams }: { searchParams: Promi
         </p>
         <KpiStrip
           items={[
-            { value: String(people), label: 'People signed' },
-            { value: String(admins), label: 'Companies signed by their admin' },
-            { value: String(today), label: 'Signatures in the last 24 hours', tone: today ? 'hivis' : undefined },
+            { value: String(people), icon: 'team', label: 'People signed' },
+            { value: String(admins), icon: 'team', label: 'Companies signed by their admin' },
+            { value: String(today), icon: 'calendar', label: 'Signatures in the last 24 hours', tone: today ? 'hivis' : undefined },
           ]}
         />
         <form className="o-row" style={{ gap: 8, flexWrap: 'wrap' }}>

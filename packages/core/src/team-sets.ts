@@ -3,7 +3,7 @@ import { memberships, projectTeams, teamSets, users, type Tx } from '@orbit/db';
 import { audit } from './audit';
 import { isNoLogin } from './no-login';
 import type { ActionContext, SessionContext } from './session';
-import { canManageTeams, saveTeam, type ProjectKind } from './teams';
+import { canManageTeams, saveTeam, teamsOverview, type ProjectKind } from './teams';
 
 // Team sets (Home > Project teams). A team set is a saved group of people who work together:
 // "Team A, fabrication" = a supervisor and their crew, the engineer and the manager above them.
@@ -292,4 +292,26 @@ export async function setProjectTrade(tx: Tx, ctx: ActionContext, input: { key: 
   const trade = cleanTrade(input.trade);
   await tx.execute(sql`update project_teams set trade = ${trade} where company_id = ${ctx.companyId}::uuid and (sales_order_id = ${input.key}::uuid or project_id = ${input.key}::uuid)`);
   return { ok: true as const };
+}
+
+/**
+ * Puts people on, or takes them off, the teams of several projects (People and portals). Adding to a
+ * project that was open to everyone starts its team, so from then on only the team sees it. The last
+ * person of a team cannot be taken off here: without a team the project would be open to everyone.
+ */
+export async function changeTeams(tx: Tx, ctx: ActionContext, input: { memberIds: string[]; add: string[]; remove: string[] }) {
+  if (!canManageTeams(ctx)) throw new Error('Only the GM or a company admin can set up project teams');
+  if (!input.add.length && !input.remove.length) return;
+  const { projects: all, ready } = await teamsOverview(tx, ctx);
+  if (!ready) throw new Error('Project teams switch on after the latest database update.');
+  for (const key of new Set([...input.add, ...input.remove])) {
+    const p = all.find((x) => x.key === key);
+    if (!p) throw new Error('Project not found. Reload the page.');
+    const next = input.add.includes(key) ? [...new Set([...p.members, ...input.memberIds])] : p.members.filter((m) => !input.memberIds.includes(m));
+    if (next.length === p.members.length) continue;
+    if (!next.length) throw new Error(`Nobody would be left on the team of ${p.number} ${p.title}, and it would open to everyone. Add someone else to it first.`);
+    await saveTeam(tx, ctx, { kind: p.kind, key, memberIds: next });
+    // Changed by hand: the project no longer follows a team set.
+    await unlinkProject(tx, ctx.companyId, key);
+  }
 }

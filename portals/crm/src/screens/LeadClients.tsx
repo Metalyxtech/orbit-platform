@@ -68,9 +68,9 @@ export function FormDialog({ open, title, save, busy, onSave, onClose, children 
   );
 }
 
-export function NewLeadButton({ projects, people }: { projects: Opt[]; people: Opt[] | null }) {
+export function NewLeadButton({ projects, people, start = false }: { projects: Opt[]; people: Opt[] | null; start?: boolean }) {
   const { busy, run, router } = useRun();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(start);
   return (
     <>
       <Button variant="primary" onClick={() => setOpen(true)}><Icon name="plus" size={14} /> Add lead</Button>

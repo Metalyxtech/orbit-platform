@@ -11,10 +11,10 @@ export async function TimesheetHeadline() {
   return (
     <KpiStrip
       items={[
-        { value: fmtH(k.approvedHours), label: `Approved hours, ${monthName(d.month)}` },
-        { value: fmtH(k.overtimeHours), label: `Overtime (${k.overtimePct}%)`, tone: 'hivis' },
-        { value: `${k.onTimePct}%`, label: 'Weeks submitted on time' },
-        { value: String(k.waiting), label: overdue ? `In approval (${overdue} overdue)` : 'In approval' },
+        { value: fmtH(k.approvedHours), icon: 'check', label: `Approved hours, ${monthName(d.month)}` },
+        { value: fmtH(k.overtimeHours), icon: 'clock', label: `Overtime (${k.overtimePct}%)`, tone: 'hivis' },
+        { value: `${k.onTimePct}%`, icon: 'check', label: 'Weeks submitted on time' },
+        { value: String(k.waiting), icon: 'clock', label: overdue ? `In approval (${overdue} overdue)` : 'In approval' },
       ]}
     />
   );

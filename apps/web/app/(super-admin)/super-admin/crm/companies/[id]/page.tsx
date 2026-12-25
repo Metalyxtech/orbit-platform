@@ -129,7 +129,7 @@ export default async function CrmCompany({ params, searchParams }: { params: Pro
                 <OptionsForm key={JSON.stringify(options)} companyId={c.id} market={market} s={options} />
               </section>
             )}
-            <PeoplePanel c={c} people={people} portals={portals} rows={memberPortals} />
+            <PeoplePanel c={c} base={`/super-admin/crm/companies/${c.id}`} people={people} portals={portals} rows={memberPortals} />
           </div>
 
           <div className="o-stack" style={{ gap: 16 }}>

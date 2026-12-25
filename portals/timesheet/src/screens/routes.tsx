@@ -350,10 +350,10 @@ const Reports: Screen = async ({ searchParams }) => {
         </div>
         <KpiStrip
           items={[
-            { value: k.approvedHours.toLocaleString('en-GB', { minimumFractionDigits: 1 }), label: 'Approved hours' },
-            { value: k.overtimeHours.toLocaleString('en-GB', { minimumFractionDigits: 1 }), label: `Overtime hours (${k.overtimePct}%)`, tone: 'hivis' },
-            { value: `${k.onTimePct}%`, label: 'Weeks submitted on time' },
-            { value: String(k.waiting), label: 'Timesheets waiting for approval' },
+            { value: k.approvedHours.toLocaleString('en-GB', { minimumFractionDigits: 1 }), icon: 'check', label: 'Approved hours' },
+            { value: k.overtimeHours.toLocaleString('en-GB', { minimumFractionDigits: 1 }), icon: 'clock', label: `Overtime hours (${k.overtimePct}%)`, tone: 'hivis' },
+            { value: `${k.onTimePct}%`, icon: 'check', label: 'Weeks submitted on time' },
+            { value: String(k.waiting), icon: 'inbox', label: 'Timesheets waiting for approval' },
           ]}
         />
         <div className="o-cols-wide">

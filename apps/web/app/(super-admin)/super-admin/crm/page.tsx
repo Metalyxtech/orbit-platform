@@ -26,11 +26,11 @@ export default async function CrmOverview() {
       <div className="o-page">
         <KpiStrip
           items={[
-            { value: String(rows.length), label: 'CRM companies', href: '/super-admin/crm/companies' },
-            { value: String(rows.filter((r) => r.company.status === 'pending').length), label: 'Waiting for approval', href: '/super-admin/crm/companies?show=pending', tone: rows.some((r) => r.company.status === 'pending') ? 'hivis' : undefined },
-            { value: String(by('trial')), label: 'On free trial', href: '/super-admin/crm/companies?show=trial' },
-            { value: String(paying.length), label: 'Subscribed', href: '/super-admin/crm/companies?show=paid' },
-            ...income.map(([c, n]) => ({ value: money(n, c), label: c === 'INR' ? 'Income a month, before GST' : `Income a month (${c})` })),
+            { value: String(rows.length), label: 'CRM companies', icon: 'building', href: '/super-admin/crm/companies' },
+            { value: String(rows.filter((r) => r.company.status === 'pending').length), label: 'Waiting for approval', icon: 'clock', href: '/super-admin/crm/companies?show=pending', tone: rows.some((r) => r.company.status === 'pending') ? 'hivis' : undefined },
+            { value: String(by('trial')), label: 'On free trial', icon: 'calendar', href: '/super-admin/crm/companies?show=trial' },
+            { value: String(paying.length), label: 'Subscribed', icon: 'check', href: '/super-admin/crm/companies?show=paid' },
+            ...income.map(([c, n]) => ({ icon: 'trend' as const, value: money(n, c), label: c === 'INR' ? 'Income a month, before GST' : `Income a month (${c})` })),
           ]}
         />
         <section className="o-panel">

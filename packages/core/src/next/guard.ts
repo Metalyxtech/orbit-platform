@@ -290,3 +290,14 @@ export async function runAsSystem<T>(companyId: string, requestId: string, fn: (
   await ctx.effects.flush(db, scope);
   return data;
 }
+
+/** Super Admin's change inside one company: the same rules as the company admin's, and an answer to show. The caller has checked that it is Super Admin. */
+export async function runForCompany<T>(companyId: string, fn: (tx: Tx, ctx: ActionContext) => Promise<T>): Promise<ActionResult<T>> {
+  const requestId = crypto.randomUUID();
+  try {
+    return { ok: true, data: await runAsSystem(companyId, requestId, fn) };
+  } catch (err) {
+    console.error(JSON.stringify({ requestId, error: String(err), stack: (err as Error)?.stack }));
+    return { ok: false, error: userMessage(err) };
+  }
+}

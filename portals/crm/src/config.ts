@@ -57,7 +57,9 @@ export const TASK_KINDS = [
 ] as const;
 
 export type UnitStatus = 'available' | 'held' | 'booked' | 'blocked';
-export const UNIT_LABEL: Record<UnitStatus, string> = { available: 'Available', held: 'On hold', booked: 'Booked', blocked: 'Not for sale' };
+export const UNIT_LABEL: Record<UnitStatus, string> = { available: 'Available', held: 'On hold', booked: 'Sold', blocked: 'Not for sale' };
+/** The same colours in 3D, in the floor chart and on the dashboard; checked for colour blindness. crm.css has them as --u-*. */
+export const UNIT_COLOR: Record<UnitStatus, string> = { available: '#35a878', held: '#e5a02f', booked: '#2f5f96', blocked: '#b4bdc4' };
 /** A hold that has run out counts as available again; nobody has to release it. */
 export const unitStatus = (u: { status: UnitStatus; holdUntil: Date | string | null }, now = Date.now()): UnitStatus =>
   u.status === 'held' && u.holdUntil && new Date(u.holdUntil).getTime() <= now ? 'available' : u.status;

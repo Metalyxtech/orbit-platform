@@ -175,7 +175,7 @@ export default async function CompanyPage({ params, searchParams }: { params: Pr
                 })}
               </div>
             </div>
-            <PeoplePanel c={c} people={people} portals={portalStates} rows={memberPortalRows} />
+            <PeoplePanel c={c} base={`/super-admin/companies/${c.id}`} people={people} portals={portalStates} rows={memberPortalRows} />
           </div>
 
           <div className="o-stack" style={{ gap: 16 }}>

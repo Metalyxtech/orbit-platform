@@ -12,10 +12,10 @@ type Kind = (typeof TASK_KINDS)[number]['value'];
 type Opt = { id: string; name: string };
 
 /** Plan a call, a site visit or a to-do. The usual times are one tap. */
-export function TaskButton({ leadId, buyers, people, today, primary }: { leadId?: string; buyers?: Opt[]; people?: Opt[] | null; today: string; primary?: boolean }) {
+export function TaskButton({ leadId, buyers, people, today, primary, start }: { leadId?: string; buyers?: Opt[]; people?: Opt[] | null; today: string; primary?: boolean; start?: Kind }) {
   const { busy, run } = useRun();
-  const [open, setOpen] = useState(false);
-  const [kind, setKind] = useState<Kind>('call');
+  const [open, setOpen] = useState(!!start);
+  const [kind, setKind] = useState<Kind>(start ?? 'call');
   const [day, setDay] = useState(plus(today, 1));
   const [time, setTime] = useState('11:00');
   const [title, setTitle] = useState('');

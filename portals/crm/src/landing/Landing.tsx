@@ -1,4 +1,5 @@
-import { PRODUCT } from '../config';
+import { Icon } from '@orbit/ui';
+import { CRM_ROLES, PRODUCT, type CrmRole } from '../config';
 import { MARKETS, type MarketId } from '../market';
 import { DEFAULT_PICK, PRICES, sitesIn } from '../packages';
 import { PlanPicker } from './PlanPicker';
@@ -11,6 +12,13 @@ const journey = (market: MarketId) => [
   ['Agree the price', 'A bigger discount goes to the manager for approval. The booking fixes the price, and one unit can never be sold twice.', 'Sales manager'],
   ['Collect the payments', 'Each construction stage becomes an invoice. See who has paid, who is due and who is late.', 'Accounts'],
 ];
+
+const ROLE_ICON = { admin: 'sliders', manager: 'team', exec: 'user', accounts: 'receipt', hr: 'badge' } as const;
+const BY_RANK: CrmRole[] = ['admin', 'manager', 'exec', 'accounts', 'hr'];
+/** The kinds of people who sign in, one square each. */
+export function RoleTiles({ brief }: { brief?: boolean }) {
+  return <ul className={`crm-roles${brief ? ' brief' : ''}`}>{BY_RANK.map((id) => CRM_ROLES.find((r) => r.id === id)!).map((r) => <li key={r.id}><Icon name={ROLE_ICON[r.id]} size={brief ? 18 : 24} /><strong>{r.label}</strong>{!brief && <span>{r.detail}</span>}</li>)}</ul>;
+}
 
 /** Public landing page of the CRM (/crm). */
 export function Landing({ market = 'india', trialDays, legal }: { market?: MarketId; trialDays: number; legal: React.ReactNode }) {
@@ -39,6 +47,9 @@ export function Landing({ market = 'india', trialDays, legal }: { market?: Marke
 
       <section className="crm-sec crm-journey" id="how"><div className="wrap"><h2>One sale, start to finish</h2><ol>{journey(market).map(([t, d, who]) => <li key={t}><strong>{t}</strong><p>{d}</p><span>{who}</span></li>)}</ol>
         <p>Your team also checks in each morning with a selfie and their location. No fingerprint machine to buy.</p></div></section>
+
+      <section className="crm-sec" id="portals"><div className="wrap"><h2>Everyone gets their own portal</h2><p>One sign-in page for the whole company. What opens after it depends on the person’s work, and the admin decides which projects and property sites each one sees.</p>
+        <RoleTiles /></div></section>
 
       <section className="crm-sec" id="packages"><div className="wrap"><h2>Pay for the size of your team</h2><p>Say how many people will use it and where you advertise. We work out the cheapest plan. The first {trialDays} days are free.</p>
         <PlanPicker mode="link" market={market} start={DEFAULT_PICK} />

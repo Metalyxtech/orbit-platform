@@ -17,6 +17,14 @@
 .o-kpi .v.long { font-size: 16.5px; }
 .o-kpi .l { line-height: 1.3; }
 .o-kpi .h { line-height: 1.35; }
+.o-kpi:has(.o-kpi-chg) .o-kpi-ico { margin-bottom: 8px; }
+.o-kpi-chg { font-size: 12px; line-height: 1.35; color: var(--ink-2); }
+.o-kpi-chg.good { color: var(--ok); font-weight: 600; } .o-kpi-chg.poor { color: var(--bad); font-weight: 600; } .o-kpi-chg span { color: var(--ink-3); font-weight: 400; }
+/* Small bars beside the icon, and progress along the foot, so the square keeps its size. */
+.o-kpi-spark { position: absolute; top: 18px; right: 14px; width: 78px; height: 26px; display: flex; align-items: flex-end; gap: 2px; }
+.o-kpi-spark i { flex: 1; min-width: 0; background: var(--steel); opacity: 0.35; } .o-kpi-spark i:last-child { opacity: 1; }
+.o-kpi.link:has(.o-kpi-spark)::after { content: none; }
+.o-kpi-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: var(--line-2); } .o-kpi-bar i { display: block; height: 100%; background: var(--steel); } .t-ok .o-kpi-bar i { background: var(--ok); }
 
 /* Home: the greeting and three squares */
 .o-today { grid-template-columns: minmax(0, 1fr) auto; gap: 12px; background: none; border: 0; box-shadow: none; overflow: visible; }

@@ -2,8 +2,8 @@ import Link from 'next/link';
 import { cache, type ReactNode } from 'react';
 import { findSecret } from '@orbit/core/aws';
 import { query } from '@orbit/core/next';
-import { Chip, ColumnChart, DownloadMenu, EmptyState, KpiStrip, Pager, TopBar, type KpiItem } from '@orbit/ui';
-import { isBoss, sourcesIn, STAGES } from '../config';
+import { Chip, ColumnChart, DownloadMenu, EmptyState, Icon, KpiStrip, Pager, TopBar, type IconName, type KpiItem } from '@orbit/ui';
+import { canBill, isBoss, sourcesIn, stageOf, STAGES } from '../config';
 import { admin, attendance, bookings, dashboard, leads, marketOf, notReady, NOT_READY, sellers, tasks, team, today, units, whatsapp } from '../server';
 import { ConnectAdmin, ProjectsAdmin, SampleButtons, SettingsAdmin } from './AdminClients';
 import { ChatView } from './ChatClients';
@@ -11,7 +11,7 @@ import { clock, date, day, plus, weekday } from './format';
 import { ImportButton, LeadBoard, LeadTable, LeadView, NewLeadButton } from './LeadClients';
 import { MarketProvider } from './market';
 import { CancelBooking, PrintButton, StagesTable } from './MoneyClients';
-import { AgendaView, TaskButton } from './TaskClients';
+import { AgendaView, DoneButton, TaskButton } from './TaskClients';
 import { CheckIn, TargetRow } from './TeamClients';
 import { DecideButtons, UnitsView } from './UnitClients';
 
@@ -47,7 +47,7 @@ const missing = (crumb: string, what: string, href: string) => <Page crumb={crum
 
 const Dashboard = screen(async () => {
   const { inr, short } = await myMarket();
-  const d = await query((tx, ctx) => dashboard.overview(tx, ctx));
+  const d = await query(async (tx, ctx) => ({ ...(await dashboard.overview(tx, ctx)), tz: ctx.timezone }));
   const { sales: s, money: m } = d;
   const first = d.name.split(' ')[0];
   const alerts = [
@@ -59,37 +59,81 @@ const Dashboard = screen(async () => {
     m && m.late.length > 0 && { n: m.late.length, text: `${m.late.length === 1 ? 'booking has' : 'bookings have'} overdue payments, ${short(m.overdue)} in all`, href: `${BASE}/bookings` },
     d.sites.length > 0 && { n: d.sites.length, text: d.sites.length === 1 ? 'property site is not sending leads' : 'property sites are not sending leads', href: `${BASE}/admin/connect` },
   ].filter((x) => !!x);
+  const { checkIn: c, goal: g } = d;
   const kpis: KpiItem[] = [
     ...(s ? [
-      { value: String(s.fresh), label: 'New leads this month', icon: 'user' as const, href: `${BASE}/leads` },
-      { value: String(s.open), label: 'Open leads', icon: 'inbox' as const, href: `${BASE}/leads` },
+      { value: String(s.fresh), label: 'New leads this month', icon: 'user' as const, href: `${BASE}/leads`, change: { now: s.fresh, before: s.freshBefore }, spark: s.days.map((x) => x.n) },
+      { value: String(s.open), label: 'Open leads', hint: s.openValue ? `Budgets ${short(s.openValue)}` : undefined, icon: 'inbox' as const, href: `${BASE}/leads` },
+      { value: String(s.today.count), label: 'To do today', hint: s.today.late ? `${s.today.late} late` : undefined, tone: s.today.late ? ('hivis' as const) : undefined, icon: 'clock' as const, href: `${BASE}/calendar${d.me === 'exec' ? '' : '?all=1'}` },
       { value: String(s.visits), label: 'Site visits in 7 days', icon: 'calendar' as const, href: `${BASE}/calendar` },
     ] : []),
-    ...(d.units ? [{ value: String(d.units.available), label: 'Units available', hint: `of ${d.units.total}`, icon: 'building' as const, href: `${BASE}/units` }] : []),
+    ...(m ? [{ value: String(m.bookings), label: 'Booked this month', hint: m.value ? short(m.value) : undefined, icon: 'check' as const, href: `${BASE}/bookings`, change: { now: m.bookings, before: m.bookingsBefore }, spark: m.perMonth.map((x) => x.sold) }] : []),
+    ...(g && g.bookings > 0 ? [{ value: `${Math.round((g.sold / g.bookings) * 100)}%`, label: 'Of the month’s target', hint: `${g.sold} of ${g.bookings} bookings`, icon: 'target' as const, bar: g.sold / g.bookings, tone: g.sold >= g.bookings ? ('ok' as const) : undefined, href: `${BASE}/targets` }] : []),
+    ...(d.units ? [{ value: String(d.units.available), label: 'Units available', hint: `${d.units.booked} of ${d.units.total} sold`, icon: 'building' as const, bar: d.units.total ? d.units.booked / d.units.total : 0, href: `${BASE}/units` }] : []),
     ...(m ? [
-      { value: String(m.bookings), label: 'Booked this month', hint: m.value ? short(m.value) : undefined, icon: 'check' as const, href: `${BASE}/bookings` },
-      ...(s ? [] : [{ value: short(m.paid), label: 'Received so far', icon: 'receipt' as const, href: `${BASE}/bookings` }]),
+      ...(s && !canBill(d.me) ? [] : [{ value: short(m.perMonth[5].received), label: 'Received this month', icon: 'receipt' as const, href: `${BASE}/bookings`, spark: m.perMonth.map((x) => x.received) }]),
+      ...(s ? [] : [{ value: short(m.due), label: 'Invoiced, not yet paid', icon: 'file' as const, href: `${BASE}/bookings` }]),
       { value: short(m.overdue), label: 'Overdue payments', icon: 'clock' as const, tone: m.overdue ? ('bad' as const) : undefined, href: `${BASE}/bookings` },
     ] : []),
+    ...(c.team && !s ? [
+      { value: `${c.team.here}`, label: 'Checked in today', hint: `of ${c.team.total}`, bar: c.team.total ? c.team.here / c.team.total : 0, icon: 'team' as const, href: `${BASE}/attendance` },
+      { value: String(c.team.late), label: 'Came late', tone: c.team.late ? ('hivis' as const) : undefined, icon: 'clock' as const, href: `${BASE}/attendance` },
+      { value: String(c.team.away), label: 'Away from the site', icon: 'building' as const, href: `${BASE}/attendance` },
+      { value: String(c.team.missing.length), label: 'Not checked in', tone: c.team.missing.length ? ('hivis' as const) : undefined, icon: 'user' as const, href: `${BASE}/attendance` },
+    ] : []),
+  ];
+  const acts: { label: string; icon: IconName; href: string }[] = [
+    ...(s ? [
+      { label: 'Add a lead', icon: 'plus' as const, href: `${BASE}/leads?add=1` },
+      { label: 'Plan a visit', icon: 'calendar' as const, href: `${BASE}/calendar?add=visit` },
+      { label: 'Show units', icon: 'building' as const, href: `${BASE}/units` },
+      { label: 'WhatsApp', icon: 'chat' as const, href: `${BASE}/whatsapp` },
+      { label: 'Leads board', icon: 'grid' as const, href: `${BASE}/leads?view=board` },
+    ] : []),
+    ...(canBill(d.me) ? [{ label: 'Take a payment', icon: 'card' as const, href: `${BASE}/bookings` }] : []),
+    { label: c.inAt ? (c.outAt ? 'Checked out' : 'Check out') : 'Check in', icon: 'badge', href: `${BASE}/attendance` },
   ];
   const top = Math.max(1, ...(s?.funnel.map((f) => f.n) ?? [1]));
+  const goals = g ? [{ label: 'Bookings', got: g.sold, goal: g.bookings }, { label: 'Site visits done', got: g.visited, goal: g.visits }].filter((x) => x.goal > 0) : [];
+  const monthName = (id: string) => day(`${id}-01`).slice(2, 5);
   return (
-    <Page crumb="Dashboard" title={`Hello, ${first}`} actions={d.setup && <SampleButtons has={d.setup.sample} empty={d.setup.empty} />}>
-      {kpis.length > 0 ? <KpiStrip items={kpis} /> : <div className="o-panel"><EmptyState title="Your work is under Check-in"><Link href={`${BASE}/attendance`}>Open Check-in</Link></EmptyState></div>}
+    <Page crumb="Dashboard" title={`Hello, ${first}`} lead={`${weekday(d.day)}, ${day(d.day)}. ${c.inAt ? `You checked in at ${clock(c.inAt, d.tz)}.` : 'You have not checked in yet.'}`} actions={d.setup && <SampleButtons has={d.setup.sample} empty={d.setup.empty} />}>
+      <nav className="crm-quick" aria-label="Quick actions">{acts.map((x) => <Link key={x.label} href={x.href}><Icon name={x.icon} size={20} /><span>{x.label}</span></Link>)}</nav>
+      <KpiStrip items={kpis} />
       {alerts.length > 0 && <section className="o-panel crm-alerts"><h2>Needs attention</h2><ul>{alerts.map((a) => <li key={a.text}><Link href={a.href}><strong>{a.n}</strong> {a.text}</Link></li>)}</ul></section>}
       {d.setup && !d.setup.done && (
         <section className="o-panel crm-setup"><h2>Set up your CRM</h2><ol>{d.setup.steps.map((x) => <li key={x.label} className={x.done ? 'done' : undefined}>{x.done ? <span>{x.label}</span> : <Link href={x.href}>{x.label}</Link>}</li>)}</ol></section>
       )}
       {s && (
         <div className="crm-two">
-          <section className="o-panel"><h2>Pipeline</h2><div className="crm-funnel">{s.funnel.map((f) => <Link key={f.id} href={`${BASE}/leads?stage=${f.id}`}><span>{f.label}</span><i style={{ width: `${(f.n / top) * 100}%` }} /><strong>{f.n}</strong></Link>)}</div></section>
+          <section className="o-panel"><h2>Today</h2>
+            {s.today.rows.map((t) => <div key={t.id} className="crm-task"><time className={t.late ? 'crm-late' : undefined}>{t.old ? date(t.dueAt, d.tz) : clock(t.dueAt, d.tz)}</time><div><strong><Link href={`${BASE}/leads/view?id=${t.leadId}`}>{t.title}</Link></strong>{d.me !== 'exec' && <small>{t.owner}</small>}</div><div className="o-row"><a className="o-btn small" href={`tel:+${t.phoneNorm}`}>Call</a><DoneButton id={t.id} title={t.title} /></div></div>)}
+            {!s.today.rows.length && <p className="muted">Nothing left for today. <Link href={`${BASE}/calendar?add=call`}>Plan a follow-up</Link></p>}
+            {s.today.count > s.today.rows.length && <p><Link href={`${BASE}/calendar${d.me === 'exec' ? '' : '?all=1'}`}>See all {s.today.count}</Link></p>}
+          </section>
+          <section className="o-panel"><h2>Hot buyers</h2>
+            {s.hot.map((l) => <div key={l.id} className="crm-task"><div><strong><Link href={`${BASE}/leads/view?id=${l.id}`}>{l.name}</Link></strong><small>{[l.requirement, d.me === 'exec' ? null : l.owner || 'Nobody'].filter(Boolean).join(' · ')}</small></div><div className="o-row">{l.budgetLakh ? <span className="nw">{short(l.budgetLakh * 1e5)}</span> : null}<Chip tone={stageOf(l.stage).tone}>{stageOf(l.stage).label}</Chip></div></div>)}
+            {!s.hot.length && <p className="muted">Mark a lead as Hot and it shows here.</p>}
+          </section>
+          <section className="o-panel"><h2>Pipeline</h2><div className="crm-funnel">{s.funnel.map((f) => <Link key={f.id} href={`${BASE}/leads?stage=${f.id}`}><span>{f.label}</span><i style={{ width: `${(f.n / top) * 100}%` }} /><strong>{f.n}</strong><small>{f.value ? short(f.value) : ''}</small></Link>)}</div><p className="faint">Amounts are the buyers’ budgets. {s.lost > 0 && <Link href={`${BASE}/leads?stage=lost`}>{s.lost} lost</Link>}</p></section>
           <section className="o-panel"><h2>Leads per day</h2><ColumnChart height={170} points={s.days.map((x) => ({ label: String(Number(x.day.slice(8))), values: [x.n] }))} series={[{ name: 'New leads, last 14 days', color: '#0f5c50' }]} /></section>
+          {goals.length > 0 && <section className="o-panel"><h2><Link href={`${BASE}/targets`}>This month’s target</Link></h2>{goals.map((x) => <div key={x.label} className="crm-goal"><span>{x.label}</span><strong>{x.got} of {x.goal}</strong><i><b style={{ width: `${Math.min(100, (x.got / x.goal) * 100)}%` }} /></i></div>)}</section>}
+          {d.projects.length > 0 && <section className="o-panel"><h2>Units by project</h2>{d.projects.map((p) => <Link key={p.id} className="crm-stock" href={`${BASE}/units?project=${p.id}`}><span>{p.name}</span><strong>{p.available} free</strong><i>{p.booked > 0 && <b className="booked" style={{ flexGrow: p.booked }} />}{p.held > 0 && <b className="held" style={{ flexGrow: p.held }} />}{p.available + p.blocked > 0 && <b style={{ flexGrow: p.available + p.blocked }} />}</i></Link>)}<p className="crm-key"><span className="booked">Booked</span><span className="held">On hold</span><span>Not sold</span></p></section>}
           <section className="o-panel"><h2>Where buyers come from</h2>{s.sources.length ? <table className="o-table crm-tight"><thead><tr><th>Source, last 90 days</th><th className="num">Leads</th><th className="num">Booked</th></tr></thead><tbody>{s.sources.map((x) => <tr key={x.source}><td><Link href={`${BASE}/leads?source=${encodeURIComponent(x.source)}`}>{x.source}</Link></td><td className="num">{x.n}</td><td className="num">{x.booked}</td></tr>)}</tbody></table> : <p className="muted">No leads yet.</p>}</section>
-          {d.crew ? <section className="o-panel"><h2>Sales team</h2>{d.crew.length ? <table className="o-table crm-tight"><thead><tr><th>Name</th><th className="num">Open</th><th className="num">Booked</th></tr></thead><tbody>{d.crew.map((p) => <tr key={p.id}><td><Link href={`${BASE}/leads?owner=${p.id}`}>{p.name}</Link></td><td className="num">{p.open}</td><td className="num">{p.booked}</td></tr>)}</tbody></table> : <p className="muted">Nobody in the sales team yet.</p>}</section>
-            : d.units && <section className="o-panel"><h2>Units</h2><p className="crm-huge">{d.units.available}</p><p className="muted">of {d.units.total} available, {d.units.held} on hold, {d.units.booked} booked. <Link href={`${BASE}/units`}>See units</Link></p></section>}
+          {d.crew && <section className="o-panel"><h2>Sales team</h2>{d.crew.length ? <table className="o-table crm-tight"><thead><tr><th>Name</th><th className="num">Open</th><th className="num">Booked</th></tr></thead><tbody>{d.crew.map((p) => <tr key={p.id}><td><Link href={`${BASE}/leads?owner=${p.id}`}>{p.name}</Link></td><td className="num">{p.open}</td><td className="num">{p.booked}</td></tr>)}</tbody></table> : <p className="muted">Nobody in the sales team yet.</p>}</section>}
         </div>
       )}
-      {m && !s && m.late.length > 0 && <section className="o-panel"><h2>Overdue payments</h2>{m.late.map((l) => <div key={l.id} className="crm-task"><div><strong>{l.buyer}</strong><small>{l.number}</small></div><Link href={`${BASE}/bookings/view?id=${l.id}`}>{inr(l.amount)}</Link></div>)}</section>}
+      {m && canBill(d.me) && (
+        <div className="crm-two">
+          <section className="o-panel"><h2>Payments received</h2><ColumnChart height={170} points={m.perMonth.map((x) => ({ label: monthName(x.month), values: [x.received] }))} series={[{ name: 'Received, last 6 months', color: '#0f5c50' }]} format={(v) => short(v)} /></section>
+          <section className="o-panel"><h2>Payments to collect</h2>
+            {m.late.map((l) => <div key={l.id} className="crm-task"><div><strong><Link href={`${BASE}/bookings/view?id=${l.id}`}>{l.buyer}</Link></strong><small className="crm-late">Overdue · {l.number}</small></div><span className="nw">{inr(l.amount)}</span></div>)}
+            {m.next.map((l) => <div key={l.id + l.stage} className="crm-task"><div><strong><Link href={`${BASE}/bookings/view?id=${l.id}`}>{l.buyer}</Link></strong><small>{l.unitNo}, {l.stage} · due {day(l.dueOn)}</small></div><span className="nw">{inr(l.left)}</span></div>)}
+            {!m.late.length && !m.next.length && <p className="muted">Every invoice is paid.</p>}
+          </section>
+        </div>
+      )}
+      {c.team && !s && <section className="o-panel"><h2>Not checked in yet</h2>{c.team.missing.map((p) => <div key={p.id} className="crm-task"><strong>{p.name}</strong></div>)}{!c.team.missing.length && <p className="muted">Everyone is in.</p>}</section>}
     </Page>
   );
 });
@@ -105,7 +149,7 @@ const Leads = screen(async (sp) => {
   const keep = { q: f.q, stage: f.stage, source: f.source, owner: f.owner };
   const link = (view?: string) => `?${new URLSearchParams(Object.entries({ ...keep, view }).filter((e): e is [string, string] => !!e[1]))}`;
   return (
-    <Page crumb="Leads" download="crm-leads" title="Leads" lead={`${d.total} ${d.total === 1 ? 'buyer' : 'buyers'}${f.q || f.stage || f.source || f.owner ? ' match' : ''}`} actions={<>{d.people && <ImportButton people={d.people} />}<NewLeadButton projects={d.projects} people={d.people} /></>}>
+    <Page crumb="Leads" download="crm-leads" title="Leads" lead={`${d.total} ${d.total === 1 ? 'buyer' : 'buyers'}${f.q || f.stage || f.source || f.owner ? ' match' : ''}`} actions={<>{d.people && <ImportButton people={d.people} />}<NewLeadButton start={one(sp.add) === '1'} projects={d.projects} people={d.people} /></>}>
       <form className="crm-filters" method="get">
         {asBoard && <input type="hidden" name="view" value="board" />}
         <input className="o-input" type="search" name="q" placeholder="Name, phone or project" aria-label="Search leads" defaultValue={f.q} />
@@ -144,7 +188,7 @@ const Calendar = screen(async (sp) => {
   const d = await query(async (tx, ctx) => ({ a: await tasks.agenda(tx, ctx, all), buyers: await leads.pickList(tx, ctx), tz: ctx.timezone, people: sellers(await team(tx, ctx)).map((p) => ({ id: p.id, name: p.name })) }));
   const boss = isBoss(d.a.me);
   return (
-    <Page crumb="Follow-ups" title="Follow-ups and visits" actions={<>{boss && <span className="o-seg crm-view"><Link href="?" aria-current={d.a.all ? undefined : 'page'}>Mine</Link><Link href="?all=1" aria-current={d.a.all ? 'page' : undefined}>Everyone</Link></span>}<TaskButton primary today={d.a.today} buyers={d.buyers} people={boss ? d.people : null} /></>}>
+    <Page crumb="Follow-ups" title="Follow-ups and visits" actions={<>{boss && <span className="o-seg crm-view"><Link href="?" aria-current={d.a.all ? undefined : 'page'}>Mine</Link><Link href="?all=1" aria-current={d.a.all ? 'page' : undefined}>Everyone</Link></span>}<TaskButton start={one(sp.add) === 'visit' ? 'visit' : one(sp.add) ? 'call' : undefined} primary today={d.a.today} buyers={d.buyers} people={boss ? d.people : null} /></>}>
       <AgendaView d={d.a} tz={d.tz} />
     </Page>
   );

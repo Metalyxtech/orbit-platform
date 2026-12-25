@@ -184,10 +184,10 @@ export function OvertimeClient({
             </div>
             <KpiStrip
               items={[
-                { value: h(report.totals.overtime), label: 'Overtime hours' },
-                { value: h(report.totals.offdayOt), label: 'On days off and holidays' },
-                { value: h(report.totals.notPreApprovedOt), label: 'Not approved in advance', tone: report.totals.notPreApprovedOt ? 'hivis' : undefined },
-                { value: h(report.totals.weighted), label: `Payroll hours (×${report.rates.workday} / ×${report.rates.offday})` },
+                { value: h(report.totals.overtime), icon: 'clock', label: 'Overtime hours' },
+                { value: h(report.totals.offdayOt), icon: 'clock', label: 'On days off and holidays' },
+                { value: h(report.totals.notPreApprovedOt), icon: 'inbox', label: 'Not approved in advance', tone: report.totals.notPreApprovedOt ? 'hivis' : undefined },
+                { value: h(report.totals.weighted), icon: 'calendar', label: `Payroll hours (×${report.rates.workday} / ×${report.rates.offday})` },
               ]}
             />
             <div className="o-panel flush">

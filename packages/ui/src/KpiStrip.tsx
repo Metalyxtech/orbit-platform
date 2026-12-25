@@ -19,6 +19,9 @@ export interface KpiItem {
   icon?: IconName;
 }
 
+/** Long amounts get smaller type, so they stay on one line inside the square. */
+export const fit = (v: string) => (v.length > 11 ? ' long' : v.length > 8 ? ' mid' : '');
+
 export function KpiStrip({ items }: { items: KpiItem[] }) {
   return (
     <div className="o-kpis">
@@ -30,7 +33,7 @@ export function KpiStrip({ items }: { items: KpiItem[] }) {
                 <Icon name={k.icon} size={16} />
               </span>
             )}
-            <div className={`v ${k.tone ?? ''}`}>{k.value}</div>
+            <div className={`v ${k.tone ?? ''}${fit(k.value)}`}>{k.value}</div>
             <div className="l">{k.label}</div>
             {k.hint && <div className="h">{k.hint}</div>}
           </>

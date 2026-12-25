@@ -14,7 +14,7 @@ export default async function CrmSites() {
         <strong>Property sites</strong>
       </header>
       <div className="o-page">
-        <KpiStrip items={[{ value: String(n('connected')), label: 'Connected' }, { value: String(n('waiting')), label: 'Waiting for the site' }, { value: String(n('chosen')), label: 'Not started' }, { value: String(rows.filter((r) => r.attention).length), label: 'With a problem', tone: rows.some((r) => r.attention) ? 'hivis' : undefined }]} />
+        <KpiStrip items={[{ value: String(n('connected')), icon: 'check', label: 'Connected' }, { value: String(n('waiting')), icon: 'clock', label: 'Waiting for the site' }, { value: String(n('chosen')), icon: 'calendar', label: 'Not started' }, { value: String(rows.filter((r) => r.attention).length), icon: 'lock', label: 'With a problem', tone: rows.some((r) => r.attention) ? 'hivis' : undefined }]} />
         <div className="o-panel flush">
           <div className="o-scroll">
             <table className="o-table">

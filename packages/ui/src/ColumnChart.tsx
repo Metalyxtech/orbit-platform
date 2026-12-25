@@ -1,3 +1,5 @@
+import { fit } from './KpiStrip';
+
 /**
  * Grouped columns (for example ordered vs requested per month). Built from plain HTML bars, so the
  * labels stay readable however narrow the card is (an SVG scaled down shrinks its text too).
@@ -60,7 +62,7 @@ export function CompareKpis({
         const good = diff === 0 || k.before == null ? null : (diff > 0) === ((k.goodWhen ?? 'up') === 'up');
         return (
           <div className="o-kpi" key={k.label}>
-            <div className="v">{k.value}</div>
+            <div className={`v${fit(k.value)}`}>{k.value}</div>
             <div className="l">{k.label}</div>
             <div className={`o-delta ${good === null ? '' : good ? 'up' : 'down'}`}>
               {k.before == null ? (k.note ?? '') : diff === 0 ? 'Same as last month' : `${diff > 0 ? '▲' : '▼'} ${Math.abs(pct)}% vs last month`}

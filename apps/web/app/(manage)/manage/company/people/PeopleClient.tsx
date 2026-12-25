@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
-import { Button } from '@orbit/ui';
+import { Button, Icon } from '@orbit/ui';
 import { isNoLogin } from '@orbit/core/no-login';
 import type { FlowEditors } from '@/company-admin/approvals';
 import type { PeopleData } from '@/company-admin/people';
@@ -54,18 +54,22 @@ export function PeopleClient({ data, choices, me, seats, view, flows }: { data: 
 
       <div className="o-kpis o-pp-kpis">
         <Link href={BASE} className="o-kpi">
+          <span className="o-kpi-ico" aria-hidden><Icon name="team" size={16} /></span>
           <div className="v">{staff.length}</div>
           <div className="l">Staff with login</div>
         </Link>
         <Link href={`${BASE}?view=crew`} className="o-kpi">
+          <span className="o-kpi-ico" aria-hidden><Icon name="wrench" size={16} /></span>
           <div className="v">{crew.length}</div>
           <div className="l">Crew without login</div>
         </Link>
         <div className="o-kpi">
+          <span className="o-kpi-ico" aria-hidden><Icon name="clock" size={16} /></span>
           <div className="v">{waiting}</div>
           <div className="l">Waiting to join</div>
         </div>
         <Link href={`${BASE}?view=portals`} className="o-kpi">
+          <span className="o-kpi-ico" aria-hidden><Icon name="inbox" size={16} /></span>
           <div className="v">{asked}</div>
           <div className="l">Asked for a portal</div>
         </Link>

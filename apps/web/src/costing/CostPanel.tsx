@@ -13,12 +13,12 @@ export function CostPanel({ report, full = false }: { report: CostReport; full?:
   const pendingHref = full ? '#pending' : '/manage/costs#pending';
   const tiles: KpiItem[] = [
     { value: m(t.total), label: 'Total cost booked', hint: `${costed.length} project${costed.length === 1 ? '' : 's'}`, icon: 'chart', tone: 'steel', href: full ? undefined : '/manage/costs' },
-    { value: m(t.labour), label: 'Labour', hint: 'Locked timesheets × cost per hour' },
-    { value: m(t.purchase), label: 'Purchase', hint: 'Purchase orders and main store stock, before tax' },
-    { value: m(t.material), label: 'Production material', hint: 'Issued to work orders × cost per unit' },
-    { value: m(t.manager + t.other), label: 'Manager and other costs', hint: 'Added by the GM' },
-    ...(margin != null ? [{ value: m(margin), label: 'Margin on orders', tone: (margin < 0 ? 'bad' : 'ok') as KpiItem['tone'], hint: `Order value ${m(t.orderValue)}` }] : []),
-    { value: String(t.pending), label: 'Items pending', tone: t.pending ? 'hivis' : 'ok', hint: t.pending ? 'Costs still to add' : 'Nothing missing', href: pendingHref },
+    { value: m(t.labour), icon: 'team', label: 'Labour', hint: 'Locked timesheets × cost per hour' },
+    { value: m(t.purchase), icon: 'cart', label: 'Purchase', hint: 'Purchase orders and main store stock, before tax' },
+    { value: m(t.material), icon: 'box', label: 'Production material', hint: 'Issued to work orders × cost per unit' },
+    { value: m(t.manager + t.other), icon: 'team', label: 'Manager and other costs', hint: 'Added by the GM' },
+    ...(margin != null ? [{ value: m(margin), icon: 'trend' as const, label: 'Margin on orders', tone: (margin < 0 ? 'bad' : 'ok') as KpiItem['tone'], hint: `Order value ${m(t.orderValue)}` }] : []),
+    { value: String(t.pending), icon: 'inbox', label: 'Items pending', tone: t.pending ? 'hivis' : 'ok', hint: t.pending ? 'Costs still to add' : 'Nothing missing', href: pendingHref },
   ];
   return (
     <section className="o-stack" style={{ gap: 12 }} aria-label="Project costs">

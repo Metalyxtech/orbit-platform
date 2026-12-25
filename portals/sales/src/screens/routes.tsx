@@ -45,10 +45,10 @@ const Dashboard: Screen = async () => {
         </PageHead>
         <KpiStrip
           items={[
-            { value: String(k.openCount), label: 'Open enquiries' },
-            { value: fmtShort(cur, k.pipeline), label: `Pipeline (weighted ${fmtShort(cur, k.weighted)})` },
-            { value: fmtShort(cur, k.won), label: k.target ? `Orders this month of ${fmtShort(cur, k.target)} target` : 'Orders this month', tone: k.target && k.won >= k.target ? 'hivis' : undefined },
-            ...(['accounts', 'manager', 'gm', 'admin'].includes(d.me) ? [{ value: fmtShort(cur, k.outstanding), label: `To collect (${fmtShort(cur, k.overdue)} overdue)` }] : [{ value: k.winRate === null ? '-' : `${k.winRate}%`, label: 'Win rate' }]),
+            { value: String(k.openCount), icon: 'inbox', label: 'Open enquiries' },
+            { value: fmtShort(cur, k.pipeline), icon: 'trend', label: `Pipeline (weighted ${fmtShort(cur, k.weighted)})` },
+            { value: fmtShort(cur, k.won), icon: 'trend', label: k.target ? `Orders this month of ${fmtShort(cur, k.target)} target` : 'Orders this month', tone: k.target && k.won >= k.target ? 'hivis' : undefined },
+            ...(['accounts', 'manager', 'gm', 'admin'].includes(d.me) ? [{ value: fmtShort(cur, k.outstanding), icon: 'clock' as const, label: `To collect (${fmtShort(cur, k.overdue)} overdue)` }] : [{ value: k.winRate === null ? '-' : `${k.winRate}%`, icon: 'target' as const, label: 'Win rate' }]),
           ]}
         />
         <div className="o-panel">
@@ -292,10 +292,10 @@ const Invoices: Screen = async () => {
         <PageHead title="Invoices and collections" lead="GST invoices, money received and what is overdue." />
         <KpiStrip
           items={[
-            { value: fmtShort(cur, a.current), label: 'Not yet due' },
-            { value: fmtShort(cur, a.d30), label: '1-30 days late' },
-            { value: fmtShort(cur, a.d60), label: '31-60 days late', tone: a.d60 ? 'hivis' : undefined },
-            { value: fmtShort(cur, a.d90), label: 'Over 60 days late', tone: a.d90 ? 'hivis' : undefined },
+            { value: fmtShort(cur, a.current), icon: 'clock', label: 'Not yet due' },
+            { value: fmtShort(cur, a.d30), icon: 'clock', label: '1-30 days late' },
+            { value: fmtShort(cur, a.d60), icon: 'clock', label: '31-60 days late', tone: a.d60 ? 'hivis' : undefined },
+            { value: fmtShort(cur, a.d90), icon: 'clock', label: 'Over 60 days late', tone: a.d90 ? 'hivis' : undefined },
           ]}
         />
         <div className="o-panel flush">

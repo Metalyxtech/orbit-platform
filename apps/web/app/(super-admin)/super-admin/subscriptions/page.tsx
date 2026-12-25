@@ -39,12 +39,12 @@ export default async function Subscriptions() {
         )}
         <KpiStrip
           items={[
-            { value: String(paid.length), label: 'Paying companies' },
-            { value: String(rows.filter((r) => r.state.status === 'trial').length), label: 'On free trial' },
-            { value: money(Math.round(monthly('INR')), 'INR'), label: 'Monthly revenue (India)' },
-            { value: money(Math.round(monthly('GBP')), 'GBP'), label: 'Monthly revenue (UK)' },
-            { value: money(Math.round(monthly('AED')), 'AED'), label: 'Monthly revenue (UAE)' },
-            { value: money(Math.round(monthly('USD')), 'USD'), label: 'Monthly revenue (USA and others)' },
+            { value: String(paid.length), icon: 'check', label: 'Paying companies' },
+            { value: String(rows.filter((r) => r.state.status === 'trial').length), icon: 'calendar', label: 'On free trial' },
+            { value: money(Math.round(monthly('INR')), 'INR'), icon: 'trend', label: 'Monthly revenue (India)' },
+            { value: money(Math.round(monthly('GBP')), 'GBP'), icon: 'trend', label: 'Monthly revenue (UK)' },
+            { value: money(Math.round(monthly('AED')), 'AED'), icon: 'trend', label: 'Monthly revenue (UAE)' },
+            { value: money(Math.round(monthly('USD')), 'USD'), icon: 'trend', label: 'Monthly revenue (USA and others)' },
           ]}
         />
         <div className="o-panel flush">

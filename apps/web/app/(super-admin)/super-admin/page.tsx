@@ -29,17 +29,14 @@ export default async function Companies() {
       <div className="o-page">
         <KpiStrip
           items={[
-            { value: String(rows.length), label: 'Companies' },
-            { value: String(count('pending')), label: 'Waiting for approval', tone: count('pending') ? 'hivis' : undefined },
-            { value: String(count('suspended')), label: 'Blocked' },
-            { value: String(people.reduce((n, p) => n + p.length, 0)), label: 'People' },
+            { value: String(rows.length), label: 'Companies', icon: 'building' },
+            { value: String(count('pending')), label: 'Waiting for approval', icon: 'clock', tone: count('pending') ? 'hivis' : undefined },
+            { value: String(count('suspended')), label: 'Blocked', icon: 'lock' },
+            { value: String(people.reduce((n, p) => n + p.length, 0)), label: 'People', icon: 'team' },
+            { value: String(people.reduce((n, p) => n + p.filter((m) => m.status === 'pending').length, 0)), label: 'People waiting to join', icon: 'user' },
+            { value: String(crm.size), label: 'CRM companies', icon: 'grid', href: '/super-admin/crm/companies' },
           ]}
         />
-        {crm.size > 0 && (
-          <p className="muted" style={{ margin: 0 }}>
-            {crm.size} {crm.size === 1 ? 'company uses' : 'companies use'} the CRM. <Link href="/super-admin/crm/companies">See CRM companies</Link>
-          </p>
-        )}
         <div className="o-panel flush">
           <div className="o-scroll">
           <table className="o-table">

@@ -24,12 +24,12 @@ export default async function CustomWork({ searchParams }: { searchParams: Promi
         </p>
         <KpiStrip
           items={[
-            { value: String(count('new')), label: 'New', tone: count('new') ? 'hivis' : undefined },
-            { value: String(count('quoted')), label: 'Price sent, waiting' },
-            { value: String(count('approved')), label: 'Approved: start work', tone: count('approved') ? 'hivis' : undefined },
-            { value: String(count('reviewing') + count('in_progress')), label: 'Reviewing or being built' },
-            { value: String(count('ready')), label: 'Ready' },
-            { value: String(all.length), label: 'All requirements' },
+            { value: String(count('new')), icon: 'plus', label: 'New', tone: count('new') ? 'hivis' : undefined },
+            { value: String(count('quoted')), icon: 'inbox', label: 'Price sent, waiting' },
+            { value: String(count('approved')), icon: 'check', label: 'Approved: start work', tone: count('approved') ? 'hivis' : undefined },
+            { value: String(count('reviewing') + count('in_progress')), icon: 'wrench', label: 'Reviewing or being built' },
+            { value: String(count('ready')), icon: 'check', label: 'Ready' },
+            { value: String(all.length), icon: 'file', label: 'All requirements' },
           ]}
         />
         <div className="o-row" style={{ gap: 6, flexWrap: 'wrap' }}>

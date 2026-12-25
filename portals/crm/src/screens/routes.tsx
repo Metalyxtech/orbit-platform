@@ -60,17 +60,26 @@ const Dashboard = screen(async () => {
     d.sites.length > 0 && { n: d.sites.length, text: d.sites.length === 1 ? 'property site is not sending leads' : 'property sites are not sending leads', href: `${BASE}/admin/connect` },
   ].filter((x) => !!x);
   const kpis: KpiItem[] = [
-    ...(s ? [{ value: String(s.fresh), label: 'New leads this month', href: `${BASE}/leads` }, { value: String(s.open), label: 'Open leads', href: `${BASE}/leads` }, { value: String(s.visits), label: 'Site visits in 7 days', href: `${BASE}/calendar` }] : []),
-    ...(m ? [{ value: String(m.bookings), label: 'Booked this month', hint: m.value ? short(m.value) : undefined, href: `${BASE}/bookings` }, ...(s ? [] : [{ value: short(m.paid), label: 'Received so far', href: `${BASE}/bookings` }])] : []),
+    ...(s ? [
+      { value: String(s.fresh), label: 'New leads this month', icon: 'user' as const, href: `${BASE}/leads` },
+      { value: String(s.open), label: 'Open leads', icon: 'inbox' as const, href: `${BASE}/leads` },
+      { value: String(s.visits), label: 'Site visits in 7 days', icon: 'calendar' as const, href: `${BASE}/calendar` },
+    ] : []),
+    ...(d.units ? [{ value: String(d.units.available), label: 'Units available', hint: `of ${d.units.total}`, icon: 'building' as const, href: `${BASE}/units` }] : []),
+    ...(m ? [
+      { value: String(m.bookings), label: 'Booked this month', hint: m.value ? short(m.value) : undefined, icon: 'check' as const, href: `${BASE}/bookings` },
+      ...(s ? [] : [{ value: short(m.paid), label: 'Received so far', icon: 'receipt' as const, href: `${BASE}/bookings` }]),
+      { value: short(m.overdue), label: 'Overdue payments', icon: 'clock' as const, tone: m.overdue ? ('bad' as const) : undefined, href: `${BASE}/bookings` },
+    ] : []),
   ];
   const top = Math.max(1, ...(s?.funnel.map((f) => f.n) ?? [1]));
   return (
     <Page crumb="Dashboard" title={`Hello, ${first}`} actions={d.setup && <SampleButtons has={d.setup.sample} empty={d.setup.empty} />}>
+      {kpis.length > 0 ? <KpiStrip items={kpis} /> : <div className="o-panel"><EmptyState title="Your work is under Check-in"><Link href={`${BASE}/attendance`}>Open Check-in</Link></EmptyState></div>}
+      {alerts.length > 0 && <section className="o-panel crm-alerts"><h2>Needs attention</h2><ul>{alerts.map((a) => <li key={a.text}><Link href={a.href}><strong>{a.n}</strong> {a.text}</Link></li>)}</ul></section>}
       {d.setup && !d.setup.done && (
         <section className="o-panel crm-setup"><h2>Set up your CRM</h2><ol>{d.setup.steps.map((x) => <li key={x.label} className={x.done ? 'done' : undefined}>{x.done ? <span>{x.label}</span> : <Link href={x.href}>{x.label}</Link>}</li>)}</ol></section>
       )}
-      {alerts.length > 0 && <section className="o-panel crm-alerts"><h2>Needs attention</h2><ul>{alerts.map((a) => <li key={a.text}><Link href={a.href}><strong>{a.n}</strong> {a.text}</Link></li>)}</ul></section>}
-      {kpis.length > 0 ? <KpiStrip items={kpis} /> : <div className="o-panel"><EmptyState title="Your work is under Check-in"><Link href={`${BASE}/attendance`}>Open Check-in</Link></EmptyState></div>}
       {s && (
         <div className="crm-two">
           <section className="o-panel"><h2>Pipeline</h2><div className="crm-funnel">{s.funnel.map((f) => <Link key={f.id} href={`${BASE}/leads?stage=${f.id}`}><span>{f.label}</span><i style={{ width: `${(f.n / top) * 100}%` }} /><strong>{f.n}</strong></Link>)}</div></section>
@@ -167,7 +176,7 @@ const Bookings = screen(async () => {
   const sum = (k: 'agreementValue' | 'paid' | 'due' | 'overdue') => live.reduce((t, r) => t + r[k], 0);
   return (
     <Page crumb="Bookings" download="crm-bookings" title="Bookings and payments">
-      <KpiStrip items={[{ value: String(live.length), label: 'Bookings', hint: short(sum('agreementValue')) }, { value: short(sum('paid')), label: 'Received' }, { value: short(sum('due')), label: 'Invoiced, not paid' }, { value: short(sum('overdue')), label: 'Overdue', tone: sum('overdue') ? 'bad' : undefined }]} />
+      <KpiStrip items={[{ value: String(live.length), label: 'Bookings', icon: 'check', hint: short(sum('agreementValue')) }, { value: short(sum('paid')), label: 'Received', icon: 'receipt' }, { value: short(sum('due')), label: 'Invoiced, not paid', icon: 'file' }, { value: short(sum('overdue')), label: 'Overdue', icon: 'clock', tone: sum('overdue') ? 'bad' : undefined }]} />
       {!d.l.rows.length ? <div className="o-panel"><EmptyState title="No bookings yet">A manager books a unit from the Units page.</EmptyState></div> : (
         <div className="o-panel flush"><div className="o-scroll"><table className="o-table"><thead><tr><th>Buyer</th><th>Unit</th><th>Booked</th><th className="num">Value{tax === 'GST' ? ' with GST' : ''}</th><th className="num">Received</th><th>Payments</th></tr></thead>
           <tbody>{d.l.rows.map((r) => <tr key={r.id}><td><Link href={`${BASE}/bookings/view?id=${r.id}`}><strong>{r.buyer}</strong></Link><div className="sub">{r.number}</div></td><td>{r.unitNo}<div className="sub">{r.project}</div></td><td className="nw">{date(r.bookedAt, d.tz)}</td><td className="num nw">{inr(r.total)}</td><td className="num nw">{inr(r.paid)}</td><td>{r.status === 'cancelled' ? <Chip>Cancelled</Chip> : r.overdue ? <Chip tone="bad">{short(r.overdue)} overdue</Chip> : r.due ? <Chip tone="steel">{short(r.due)} due</Chip> : <Chip tone="ok">Up to date</Chip>}</td></tr>)}</tbody></table></div></div>
@@ -185,7 +194,7 @@ const Booking = screen(async (sp) => {
   return (
     <Page crumb={b.number} title={`${b.buyer}, ${b.unitNo}`} lead={`${b.project}. ${b.type}, ${count(b.area)} sq ft. Booked ${date(b.bookedAt, d.tz)} by ${d.x.bookedBy}.`} actions={d.x.me !== 'accounts' && <Link className="o-btn" href={`${BASE}/leads/view?id=${b.leadId}`}>Open lead</Link>}>
       {b.status === 'cancelled' && <div className="o-banner bad"><strong>Cancelled.</strong> {b.cancelReason}</div>}
-      <KpiStrip items={[{ value: inr(b.agreementValue), label: 'Agreement value', hint: b.discountPct ? `${b.discountPct}% discount` : undefined }, { value: inr(b.gst), label: tax }, { value: inr(b.paid), label: 'Received' }, { value: inr(Math.max(0, b.total - b.paid)), label: 'Still to come' }]} />
+      <KpiStrip items={[{ value: inr(b.agreementValue), icon: 'receipt', label: 'Agreement value', hint: b.discountPct ? `${b.discountPct}% discount` : undefined }, { value: inr(b.gst), label: tax, icon: 'file' }, { value: inr(b.paid), icon: 'receipt', label: 'Received' }, { value: inr(Math.max(0, b.total - b.paid)), icon: 'receipt', label: 'Still to come' }]} />
       <StagesTable d={d.x} today={d.today} />
       {d.x.receipts.length > 0 && <section className="o-panel"><h2>Payments received</h2>{d.x.receipts.map((r) => <div key={r.id} className="crm-task"><div><strong>{inr(r.amount)}</strong><small>{day(r.receivedOn)}, {r.mode}{r.reference ? `, ${r.reference}` : ''}</small></div><span className="muted">{name(r.milestoneId)}</span></div>)}</section>}
       <p className="muted">{duty} {inr(b.stamp)}{b.registration > 0 && ` and registration ${inr(b.registration)}`} {b.registration > 0 ? 'are' : 'is'} paid to the government at registration, so not included in these stages.</p>

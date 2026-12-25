@@ -69,7 +69,7 @@ export async function setCrmPlan(tx: Tx, companyId: string, raw: z.input<typeof 
   return crmPlanForAdmin(tx, companyId);
 }
 
-/** 1,849 rupees must not become 1,849 dollars: the new currency's listed price applies, or none until agreed. */
+/** 4,137 rupees must not become 4,137 dollars: the new currency's listed price applies, or none until agreed. */
 export async function crmCurrencyChanged(tx: Tx, companyId: string, to: Currency, from?: Currency) {
   const now = await crmPlanForAdmin(tx, companyId);
   if (now.subscribed) throw new Error('This client is already subscribed. End that subscription before changing the currency.');

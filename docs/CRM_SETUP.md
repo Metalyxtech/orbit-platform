@@ -12,7 +12,8 @@ Do Part A once. Part B is done by each client, only for the sources they use.
 ## Part A. Put it live (you, once)
 
 ### 1. Update the database
-Migrations `0052_crm.sql` (the CRM) and `0053_crm_plans.sql` (plans by size, property sites) add its tables.
+Migrations `0052` (the CRM), `0053` (plans by size, property sites), `0054` (WhatsApp messages) and `0055` (dirhams)
+prepare the database. They only add, so run them before the new version goes live.
 The GitHub deploy workflows run `pnpm db:migrate`, but only when the repository variable
 `AWS_DEPLOY_ROLE_DEV` is set; without it they are skipped and you run it yourself. Set `DATABASE_OWNER_URL` as in `docs/AWS_SETUP.md`, then:
 
@@ -37,12 +38,15 @@ yet. Prices are in `portals/crm/src/packages.ts`, GST extra:
 
 | Plan | People | Property sites | Monthly | Yearly |
 |---|---|---|---|---|
-| Starter | 3 | 1 | ₹1,849 | ₹18,499 |
-| Professional | 8 | 3 | ₹3,699 | ₹36,999 |
-| Enterprise | 20 | All | ₹6,849 | ₹68,499 |
-| Each extra person | 1 | | ₹370 | ₹3,700 |
+| Starter | 3 | 1 | ₹4,137 | ₹41,364 |
+| Professional | 8 | 3 | ₹11,032 | ₹1,10,304 |
+| Enterprise | 20 | All | ₹25,180 | ₹2,51,760 |
+| Each extra person | 1 | | ₹1,379 | ₹13,788 |
+| Each extra person, Enterprise | 1 | | ₹809 | ₹8,088 |
 | Each extra site | | 1 | ₹300 | ₹3,000 |
 
+- Half of Leadrat's listed price in India at every team size they list (December 2026).
+- A client keeps the price it registered at. To move one to the listed price: Super Admin, CRM, the client, Plan and price.
 - The client picks people and sites; the cheapest plan is worked out for them.
 - More people or sites: paid at once, less the unused days, and a new month or year starts.
 - Fewer, or a switch between monthly and yearly: starts when the paid period ends.

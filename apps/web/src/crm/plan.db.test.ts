@@ -71,13 +71,13 @@ describe.skipIf(!process.env.CRM_TEST_DB)('CRM subscriptions on a real database'
   it('registers with the chosen people and sites, and limits the trial to them', async () => {
     const { state, crm } = await bill();
     expect(state).toMatchObject({ status: 'trial', limits: { users: 5, portals: ['estatedesk'] } });
-    expect(crm).toMatchObject({ selfServe: true, people: 5, sites: 1, yearly: 25899, monthly: 2589, cycle: null, credit: 0, usedSites: 1 });
+    expect(crm).toMatchObject({ selfServe: true, people: 5, sites: 1, yearly: 68940, monthly: 6895, cycle: null, credit: 0, usedSites: 1 });
   });
 
   it('charges after the trial, and gives nothing before payment is confirmed', async () => {
     const c = await checkout({ people: 12, sites: 3, cycle: 'monthly' });
     const sub = rzp.subs.at(-1)!;
-    expect(sub.planAmount).toBe(Math.round((3699 + 4 * 370) * 1.18 * 100));
+    expect(sub.planAmount).toBe(Math.round((11032 + 4 * 1379) * 1.18 * 100));
     expect(sub.addons).toBeUndefined();
     expect(sub.startAt! - unix(7)).toBeLessThan(60);
     expect((await bill()).state.limits.users).toBe(5);
@@ -94,19 +94,19 @@ describe.skipIf(!process.env.CRM_TEST_DB)('CRM subscriptions on a real database'
   it('takes more people now, for the price less the unused days', async () => {
     const old = await subscribed({ people: 5, sites: 1, cycle: 'yearly' }, 182.5);
     const { crm } = await bill();
-    expect(crm.credit).toBeGreaterThan(12800);
-    expect(crm.credit).toBeLessThan(13050);
+    expect(crm.credit).toBeGreaterThan(34300);
+    expect(crm.credit).toBeLessThan(34600);
     const c = await checkout({ people: 8, sites: 3, cycle: 'yearly' });
     const sub = rzp.subs.at(-1)!;
-    expect(sub.addons![0].amount).toBe(Math.round((36999 - crm.credit) * 1.18 * 100));
+    expect(sub.addons![0].amount).toBe(Math.round((110304 - crm.credit) * 1.18 * 100));
     expect(sub.startAt! - unix(364)).toBeGreaterThan(0);
     await confirm(c.subscriptionId, { status: 'authenticated', charge_at: sub.startAt });
     expect(rzp.cancelled).toEqual([{ id: old, atEnd: false }]);
     const after = await bill();
     expect(after.crm).toMatchObject({ people: 8, sites: 3 });
     // The new year is paid in full, so nearly all of it counts towards a further upgrade.
-    expect(after.crm.credit).toBeGreaterThan(36800);
-    expect(after.crm.credit).toBeLessThanOrEqual(36999);
+    expect(after.crm.credit).toBeGreaterThan(109900);
+    expect(after.crm.credit).toBeLessThanOrEqual(110304);
     await expect(checkout({ people: 9, sites: 3, cycle: 'monthly' })).rejects.toThrow('choose yearly');
   });
 
@@ -141,11 +141,14 @@ describe.skipIf(!process.env.CRM_TEST_DB)('CRM subscriptions on a real database'
     await expect(checkout({ people: 9, sites: 5, cycle: 'yearly' })).rejects.toThrow('arranged by');
   });
 
-  it('lets a company from before sized plans choose one', async () => {
+  it('keeps the price of a company from before sized plans until it is moved to the listed one', async () => {
     await run(async (tx) => {
       await tx.delete(crmPlans).where(eq(crmPlans.companyId, ctx.companyId));
       await tx.update(customPlans).set({ label: 'EstateDesk CRM Professional', monthlyPrice: null, yearlyPrice: 36999, maxUsers: 8 }).where(eq(customPlans.companyId, ctx.companyId));
     });
+    expect((await bill()).crm).toMatchObject({ selfServe: false, people: 8, sites: null });
+    expect(await run((tx) => crmPlanForAdmin(tx, ctx.companyId))).toMatchObject({ yearly: 36999, listed: false });
+    await run((tx) => setCrmPlan(tx, ctx.companyId, { people: 8, sites: 3, price: 'list', monthly: null, yearly: null }));
     expect((await bill()).crm).toMatchObject({ selfServe: true, people: 8, sites: 3 });
     await subscribed({ people: 6, sites: 2, cycle: 'monthly' }, 30);
     expect((await bill()).crm).toMatchObject({ selfServe: true, people: 6, sites: 2, cycle: 'monthly' });
@@ -153,7 +156,7 @@ describe.skipIf(!process.env.CRM_TEST_DB)('CRM subscriptions on a real database'
 
   it('lets Super Admin set the size and a special price, and keeps the client to it', async () => {
     const set = (v: Partial<Parameters<typeof setCrmPlan>[2]>) => run((tx) => setCrmPlan(tx, ctx.companyId, { people: 5, sites: 1, price: 'list', monthly: null, yearly: null, ...v }));
-    expect(await set({ people: 12, sites: 2 })).toMatchObject({ listed: true, people: 12, sites: 3, yearly: 36999 + 4 * 3700 });
+    expect(await set({ people: 12, sites: 2 })).toMatchObject({ listed: true, people: 12, sites: 3, yearly: 110304 + 4 * 13788 });
     await expect(set({ price: 'special' })).rejects.toThrow('Enter a monthly price');
     expect(await set({ people: 30, sites: 4, price: 'special', yearly: 60000, note: 'Friend of the house' })).toMatchObject({ listed: false, people: 30, sites: 4, monthly: null, yearly: 60000, note: 'Friend of the house' });
     expect((await bill()).state.limits.users).toBe(30);
@@ -179,7 +182,7 @@ describe.skipIf(!process.env.CRM_TEST_DB)('CRM subscriptions on a real database'
     const to = (currency: 'INR' | 'USD') => run(async (tx) => { await saveBillingSettings(tx, ctx.companyId, { currency, showPlans: false, trialDays: 7 }); await crmCurrencyChanged(tx, ctx.companyId, currency); return crmPlanForAdmin(tx, ctx.companyId); });
     expect(await to('USD')).toMatchObject({ currency: 'USD', listed: false, monthly: null, yearly: null, people: 5 });
     await expect(run((tx) => setCrmPlan(tx, ctx.companyId, { people: 5, sites: 1, price: 'list', monthly: null, yearly: null }))).rejects.toThrow('no listed price in this currency');
-    expect(await to('INR')).toMatchObject({ currency: 'INR', listed: true, yearly: 25899 });
+    expect(await to('INR')).toMatchObject({ currency: 'INR', listed: true, yearly: 68940 });
   });
 
   it('sells the UAE plan in dirhams with no tax, and moves the CRM to UAE rules', async () => {

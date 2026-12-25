@@ -1,8 +1,9 @@
-import { and, asc, count, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { SessionContext } from '@orbit/core';
-import { crmDiscounts, crmLeads, crmProjects, crmUnits, type Tx } from '@orbit/db';
+import { crmBookings, crmDiscounts, crmLeads, crmProjects, crmUnits, type Tx } from '@orbit/db';
 import { costSheet, DEFAULT_PLAN, fillTemplate, isBoss, listPrice, planTotal, unitStatus, waLink, type CrmRole } from '../config';
+import { layTower } from '../tower';
 import { inProjects, myAccess, saleAccess } from './access';
 import { marketOf, isDuplicate, lockLead, log, myRole, names, requireRole, settings, touched } from './shared';
 
@@ -39,26 +40,113 @@ export async function saveProject(tx: Tx, ctx: SessionContext, raw: z.input<type
   }
 }
 
-const genInput = z.object({
+const facing = z.string().trim().max(30).default('');
+const flats = z.array(z.object({ type: z.string().trim().min(1, 'Choose the type of every unit').max(40), area: z.coerce.number().positive('Enter the area of every unit').max(1e6) })).max(90);
+const floorNo = z.coerce.number().int().min(0).max(200, 'Use floors 0 to 200');
+const towerInput = z.object({
   projectId: z.uuid(),
   tower: z.string().trim().min(1, 'Enter the tower or block').max(12).regex(/^[\w -]+$/, 'Use letters and numbers for the tower'),
-  from: z.coerce.number().int().min(0).max(100),
-  to: z.coerce.number().int().min(0).max(100),
-  stack: z.array(z.object({ type: z.string().trim().min(1).max(40), area: z.coerce.number().positive('Enter the area of every unit').max(1e6), facing: z.string().trim().max(30).default('') })).min(1, 'Add the units on one floor').max(40),
+  frontFacing: facing, backFacing: facing,
+  floors: z.array(z.object({ from: floorNo, to: floorNo, front: flats, back: flats })).min(1).max(60),
+  /** Places without a unit, as floor:number. */
+  skip: z.array(z.string().max(12)).max(1500).default([]),
 });
-/** Makes a whole tower at once: the same units on every floor (A-0101, A-0102...). Units that exist are kept. */
-export async function generateUnits(tx: Tx, ctx: SessionContext, raw: z.input<typeof genInput>) {
+/** Makes a whole tower at once, from the same plan the page draws. Units that exist are kept. */
+export async function addTower(tx: Tx, ctx: SessionContext, raw: z.input<typeof towerInput>) {
   requireRole(await myRole(tx, ctx), 'admin');
-  const v = genInput.parse(raw);
-  if (v.to < v.from) throw new Error('The last floor must be above the first');
-  const [p] = await tx.select({ id: crmProjects.id }).from(crmProjects).where(and(eq(crmProjects.companyId, ctx.companyId), eq(crmProjects.id, v.projectId)));
+  const v = towerInput.parse(raw);
+  const sorted = [...v.floors].sort((a, b) => a.from - b.from);
+  if (sorted.some((f) => f.to < f.from)) throw new Error('The last floor must be above the first');
+  if (sorted.some((f, i) => i > 0 && f.from <= sorted[i - 1].to)) throw new Error('A floor is in two layouts. Change the floor numbers.');
+  if (v.floors.some((f) => f.front.length + f.back.length > 90)) throw new Error('Add up to 90 units on one floor');
+  await ownProject(tx, ctx, v.projectId);
+  const made = layTower(v);
+  if (!made.length) throw new Error('Add the units on one floor');
+  if (made.length > 1500) throw new Error('Add up to 1,500 units at a time');
+  const rows = await tx.insert(crmUnits).values(made.map((u) => ({ companyId: ctx.companyId, projectId: v.projectId, tower: v.tower, floor: u.floor, unitNo: u.unitNo, type: u.type, area: Number(u.area), facing: u.facing || null }))).onConflictDoNothing().returning({ id: crmUnits.id });
+  return { added: rows.length, kept: made.length - rows.length };
+}
+
+async function ownProject(tx: Tx, ctx: SessionContext, id: string) {
+  const [p] = await tx.select().from(crmProjects).where(and(eq(crmProjects.companyId, ctx.companyId), eq(crmProjects.id, id), inProjects(await myAccess(tx, ctx), crmProjects.id)));
   if (!p) throw new Error('Project not found');
-  const pad = (n: number) => String(n).padStart(2, '0');
-  const values = [];
-  for (let floor = v.from; floor <= v.to; floor++) for (const [i, u] of v.stack.entries()) values.push({ companyId: ctx.companyId, projectId: p.id, tower: v.tower, floor, unitNo: `${v.tower}-${pad(floor)}${pad(i + 1)}`, type: u.type, area: u.area, facing: u.facing || null });
-  if (values.length > 1500) throw new Error('Add up to 1,500 units at a time');
-  const made = await tx.insert(crmUnits).values(values).onConflictDoNothing().returning({ id: crmUnits.id });
-  return { added: made.length, kept: values.length - made.length };
+  return p;
+}
+
+/** Everything on the page where the admin sets up one project. */
+export async function setup(tx: Tx, ctx: SessionContext, id: string) {
+  requireRole(await myRole(tx, ctx), 'admin');
+  const project = z.uuid().safeParse(id).success ? (await projects(tx, ctx)).find((p) => p.id === id) : undefined;
+  if (!project) return null;
+  const rows = await tx.select().from(crmUnits).where(and(eq(crmUnits.companyId, ctx.companyId), eq(crmUnits.projectId, id))).orderBy(asc(crmUnits.tower), asc(crmUnits.unitNo));
+  return { project, units: rows.map((u) => ({ id: u.id, tower: u.tower, floor: u.floor, unitNo: u.unitNo, type: u.type, area: u.area, facing: u.facing, price: u.price, status: unitStatus(u), list: listPrice(u, project) })) };
+}
+export type Setup = NonNullable<Awaited<ReturnType<typeof setup>>>;
+
+const picked = { projectId: z.uuid(), ids: z.array(z.uuid()).min(1, 'Choose the units first').max(5000) };
+/** The chosen units, locked in one order so two people changing many units never wait for each other. */
+const lockUnits = (tx: Tx, ctx: SessionContext, v: { projectId: string; ids: string[] }) =>
+  tx.select().from(crmUnits).where(and(eq(crmUnits.companyId, ctx.companyId), eq(crmUnits.projectId, v.projectId), inArray(crmUnits.id, v.ids))).orderBy(asc(crmUnits.id)).for('update');
+
+const changeInput = z.object({
+  ...picked,
+  type: z.string().trim().max(40).default(''),
+  area: z.union([z.literal(''), z.coerce.number().positive('Enter an area above zero').max(1e6)]).default(''),
+  facing,
+  sale: z.enum(['', 'open', 'closed']).default(''),
+  /** project: from the project's rate. rate: per sq ft. fixed: one price. percent and amount: more or less than now. */
+  price: z.object({ how: z.enum(['project', 'rate', 'fixed', 'percent', 'amount']), value: z.coerce.number().min(-1e11).max(1e11).default(0) }).nullable().default(null),
+});
+/** Changes many units at once. Sold units stay as they are: their price is in the booking. */
+export async function changeUnits(tx: Tx, ctx: SessionContext, raw: z.input<typeof changeInput>) {
+  requireRole(await myRole(tx, ctx), 'admin');
+  const v = changeInput.parse(raw);
+  const p = await ownProject(tx, ctx, v.projectId);
+  if (!v.type && v.area === '' && !v.facing && !v.sale && !v.price) throw new Error('Choose what to change');
+  if (v.price && ['rate', 'fixed'].includes(v.price.how) && v.price.value <= 0) throw new Error('Enter a price above zero');
+  const all = await lockUnits(tx, ctx, v);
+  const rows = all.filter((u) => u.status !== 'booked' && !(v.sale === 'closed' && unitStatus(u) === 'held'));
+  if (!rows.length) throw new Error('These units are sold or on hold, so they cannot be changed');
+  const ids = rows.map((u) => u.id);
+  if (v.type || v.area !== '' || v.facing) await tx.update(crmUnits).set({ ...(v.type ? { type: v.type } : {}), ...(v.area !== '' ? { area: v.area } : {}), ...(v.facing ? { facing: v.facing } : {}) }).where(inArray(crmUnits.id, ids));
+  if (v.sale) {
+    const free = rows.filter((u) => unitStatus(u) !== 'held').map((u) => u.id);
+    if (free.length) await tx.update(crmUnits).set({ status: v.sale === 'closed' ? 'blocked' : 'available', leadId: null, heldBy: null, holdUntil: null }).where(inArray(crmUnits.id, free));
+  }
+  if (v.price) {
+    const { how, value } = v.price;
+    const byPrice = new Map<number | null, string[]>();
+    for (const u of rows) {
+      const now = { ...u, area: v.area === '' ? u.area : v.area };
+      const price = how === 'project' ? null : how === 'fixed' ? Math.round(value) : how === 'rate' ? listPrice({ ...now, price: null }, { ...p, rate: value }) : Math.round(how === 'percent' ? listPrice(now, p) * (1 + value / 100) : listPrice(now, p) + value);
+      if (price !== null && (price <= 0 || price > 1e11)) throw new Error(`${u.unitNo} would have no valid price. Check the amount.`);
+      byPrice.set(price, [...(byPrice.get(price) ?? []), u.id]);
+    }
+    const prices = [...byPrice];
+    if (prices.length === 1) await tx.update(crmUnits).set({ price: prices[0][0] }).where(inArray(crmUnits.id, prices[0][1]));
+    else for (let i = 0; i < prices.length; i += 500) {
+      const part = prices.slice(i, i + 500);
+      await tx.update(crmUnits).set({ price: sql`case ${sql.join(part.map(([price, list]) => sql`when ${inArray(crmUnits.id, list)} then ${price}::numeric`), sql` `)} end` }).where(inArray(crmUnits.id, part.flatMap(([, list]) => list)));
+    }
+  }
+  return { changed: rows.length, skipped: all.length - rows.length };
+}
+
+/** Takes units away that were added by mistake. A unit that was ever sold or asked a discount for stays. */
+export async function removeUnits(tx: Tx, ctx: SessionContext, raw: { projectId: string; ids: string[] }) {
+  requireRole(await myRole(tx, ctx), 'admin');
+  const v = z.object(picked).parse(raw);
+  await ownProject(tx, ctx, v.projectId);
+  const all = await lockUnits(tx, ctx, v);
+  const free = all.filter((u) => !['booked', 'held'].includes(unitStatus(u))).map((u) => u.id);
+  const used = free.length ? new Set([
+    ...(await tx.select({ id: crmBookings.unitId }).from(crmBookings).where(inArray(crmBookings.unitId, free))),
+    ...(await tx.select({ id: crmDiscounts.unitId }).from(crmDiscounts).where(inArray(crmDiscounts.unitId, free))),
+  ].map((r) => r.id)) : new Set();
+  const go = free.filter((id) => !used.has(id));
+  if (!go.length) throw new Error('These units are on hold or have sales history, so they stay. Mark them not for sale instead.');
+  await tx.delete(crmUnits).where(inArray(crmUnits.id, go));
+  return { removed: go.length, kept: all.length - go.length };
 }
 
 export async function updateUnit(tx: Tx, ctx: SessionContext, raw: { id: string; type: string; area: number | string; facing: string; price: number | string | null; blocked: boolean }) {

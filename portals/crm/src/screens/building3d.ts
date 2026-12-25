@@ -6,7 +6,7 @@ import {
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { UNIT_COLOR, type UnitStatus } from '../config';
-import { columnsOf } from './tower-plan';
+import { columnsOf, frontOf } from '../tower';
 
 export type Flat = { id: string; tower: string; floor: number; unitNo: string; status: UnitStatus };
 export type View = { units: Flat[]; selected: string | null; faded: (u: Flat) => boolean; floor: number | null };
@@ -17,7 +17,7 @@ const W = 5, D = 6, H = 3.1, SLAB = 0.28, CORE = 2.4, GAP = 11;
 /** Seconds: how long a floor takes to land, the whole build-up, and how long the scene moves with nobody there. */
 const LAND = 0.55, BUILD = 1.9, IDLE = 120;
 const out3 = (k: number) => 1 - (1 - Math.min(1, Math.max(0, k))) ** 3;
-type Spot = { u: Flat; at: Vector3; back: boolean; step: number };
+type Spot = { u: Flat; at: Vector3; back: boolean; step: number; /** The side with fewer units has wider ones, so both sides are full. */ k: number };
 
 /**
  * One WebGL scene per page. While it is moving it draws every frame; paused, out of sight or left
@@ -118,7 +118,7 @@ export function createBuilding(host: HTMLElement, on: { hover: (id: string | nul
     clear();
     spots = []; hit = []; tops = []; parts = []; blocks = []; marks = []; cars = []; held = []; steps = 1;
     const names = [...new Set(v.units.map((u) => u.tower))];
-    const plans = names.map((t) => { const p = columnsOf(v.units.filter((u) => u.tower === t)); const deep = p.columns > 2; const front = deep ? Math.ceil(p.columns / 2) : p.columns; return { t, p, deep, front, w: front * W, d: deep ? D * 2 + CORE : D }; });
+    const plans = names.map((t) => { const p = columnsOf(v.units.filter((u) => u.tower === t)); const front = frontOf(p), deep = front < p.columns; const most = Math.max(front, p.columns - front); return { t, p, deep, front, most, w: most * W, d: deep ? D * 2 + CORE : D }; });
     const perRow = Math.max(1, Math.ceil(Math.sqrt(plans.length * 1.6)));
     const rows = Array.from({ length: Math.ceil(plans.length / perRow) }, (_, i) => plans.slice(i * perRow, (i + 1) * perRow));
     const wide = Math.max(1, ...rows.map((r) => r.reduce((n, p) => n + p.w + GAP, -GAP)));
@@ -138,8 +138,8 @@ export function createBuilding(host: HTMLElement, on: { hover: (id: string | nul
           block(glassy ? M.slabGhost : M.slab, p.w + 0.5, SLAB, p.d + 0.5, cx, y + SLAB / 2, z, !glassy, i);
           for (const { unit, column } of p.p.rows.get(f)!) {
             const back = column >= p.front;
-            const c = back ? column - p.front : column;
-            spots.push({ u: unit, back, step: i, at: new Vector3(x + (c + 0.5) * W, y + SLAB + (H - SLAB) / 2, z + (p.deep ? (back ? -1 : 1) * (CORE + D) / 2 : 0)) });
+            const c = back ? column - p.front : column, k = p.most / Math.max(1, back ? p.p.columns - p.front : p.front);
+            spots.push({ u: unit, back, step: i, k, at: new Vector3(x + (c + 0.5) * W * k, y + SLAB + (H - SLAB) / 2, z + (p.deep ? (back ? -1 : 1) * (CORE + D) / 2 : 0)) });
           }
         });
         steps = Math.max(steps, shown.length + 1);
@@ -158,7 +158,7 @@ export function createBuilding(host: HTMLElement, on: { hover: (id: string | nul
       }
     });
 
-    const place = (s: Spot, x = 0, y = 0, z = 0) => { const m = new Matrix4(); if (s.back) m.makeRotationY(Math.PI); return m.setPosition(s.at.x + (s.back ? -x : x), s.at.y + y, s.at.z + (s.back ? -z : z)); };
+    const place = (s: Spot, x = 0, y = 0, z = 0) => { const m = new Matrix4(); if (s.back) m.makeRotationY(Math.PI); m.scale(new Vector3(s.k, 1, 1)); return m.setPosition(s.at.x + (s.back ? -x : x) * s.k, s.at.y + y, s.at.z + (s.back ? -z : z)); };
     const solid = spots.filter((s) => !v.faded(s.u)), ghosts = spots.filter((s) => v.faded(s.u));
     const face = D / 2 - 0.05;
     for (const [list, m] of [[solid, M.unit], [ghosts, M.ghost]] as const) {
@@ -178,11 +178,11 @@ export function createBuilding(host: HTMLElement, on: { hover: (id: string | nul
       instances(G.rail, M.rail, solid.map((s) => place(s, 1.15, -(H - SLAB) / 2 + 0.55, face + 1.27)), false, solid);
       // Windows on the outside end walls.
       const taken = new Set(spots.map((s) => key(s.at.x, s.at.y, s.at.z)));
-      const ends = solid.flatMap((s) => [-1, 1].filter((e) => !taken.has(key(s.at.x + e * W, s.at.y, s.at.z))).map((e) => ({ s, m: new Matrix4().setPosition(s.at.x + e * (W / 2 - 0.05), s.at.y + 0.1, s.at.z) })));
+      const ends = solid.flatMap((s) => [-1, 1].filter((e) => !taken.has(key(s.at.x + e * W * s.k, s.at.y, s.at.z))).map((e) => ({ s, m: new Matrix4().setPosition(s.at.x + e * ((W * s.k) / 2 - 0.05), s.at.y + 0.1, s.at.z) })));
       for (const lit of [false, true]) { const list = ends.filter((e) => (e.s.u.status === 'booked') === lit); if (list.length) instances(G.side, lit ? M.home : M.glass, list.map((e) => e.m), false, list.map((e) => e.s)); }
     }
     const on1 = spots.find((s) => s.u.id === v.selected);
-    if (on1) for (const g of [0.62, 0.7, 0.78, 0.86]) { const l = new LineSegments(new EdgesGeometry(new BoxGeometry(W + g, H - SLAB + g, D + g)), M.line); l.position.copy(on1.at); l.renderOrder = 2; marks.push({ l, s: on1 }); model.add(l); }
+    if (on1) for (const g of [0.62, 0.7, 0.78, 0.86]) { const l = new LineSegments(new EdgesGeometry(new BoxGeometry(W * on1.k + g, H - SLAB + g, D + g)), M.line); l.position.copy(on1.at); l.renderOrder = 2; marks.push({ l, s: on1 }); model.add(l); }
 
     box = { w: wide, d: depth, h: high };
     const R = Math.hypot(wide, depth) / 2 + 28;

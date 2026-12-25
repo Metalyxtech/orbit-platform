@@ -365,6 +365,34 @@
       "when": 1798096000000,
       "tag": "0051_helpdesk",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1798182400000,
+      "tag": "0052_crm",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1798182500000,
+      "tag": "0053_crm_plans",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1798182600000,
+      "tag": "0054_crm_whatsapp",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1798182700000,
+      "tag": "0055_aed",
+      "breakpoints": true
     }
   ]
 }

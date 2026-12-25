@@ -67,9 +67,9 @@ export default async function PortalLayout({ children, params }: { children: Rea
   // The same sidebar as the Management workspace: Home and portal tiles, the picked one's menu below.
   const modules = workspaceModules(ctx, workspaceFor(ctx), enabled, { waiting: myApprovals, unread, badges, roles, projectDocs: docs, held, locked }, tr);
 
-  return (
+  const shell = (
     <AppShell
-      brand={BRAND}
+      brand={portal === 'estatedesk' ? 'EstateDesk' : BRAND}
       companyName={ctx.companyName}
       portalName={mod.manifest.name}
       portals={enabled.filter((p) => portalModules[p]).map((p) => ({ id: p, name: portalModules[p].manifest.name }))}
@@ -100,4 +100,6 @@ export default async function PortalLayout({ children, params }: { children: Rea
       <HelpChatMount />
     </AppShell>
   );
+  // The CRM has its own colours, sidebar included.
+  return portal === 'estatedesk' ? <div className="crm-theme">{shell}</div> : shell;
 }

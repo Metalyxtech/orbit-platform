@@ -2,9 +2,10 @@ import { and, desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { audit, companyIndustry, type ActionContext, type SessionContext } from '@orbit/core';
 import { billingEvents, companies, companyBilling, companyPortals, companySubscriptions, memberships, type Tx } from '@orbit/db';
-import { BILLING_LAUNCH, CYCLES, crewQuote, isBundle, withGst, TRIAL_DAYS, TRIAL_LIMITS, asCurrency, cycleOf, planId, planNameFor, planOf, portalName, priceFor, type Bundle, type Currency, type Cycle } from './plans';
+import { BILLING_LAUNCH, CYCLES, crewQuote, isBundle, withGst, TRIAL_DAYS, TRIAL_LIMITS, SEPARATE_PORTALS, asCurrency, cycleOf, planId, planNameFor, planOf, portalName, priceFor, type Bundle, type Currency, type Cycle } from './plans';
 import { endCrewAddons, endSeatAddons, headcount, readCrew, readSeats, seatPlanId, seatsTaken, writeMainCrew, writeMainSeats } from './seats';
 import { fitPortalsToPlan } from './portals';
+import { crmPlanOf, writeCrmPlan } from '../crm/limits';
 import { getCustomPlan } from '../custom/plan';
 import { markCreditUsed } from '../custom/plan';
 import * as rz from './razorpay';
@@ -52,9 +53,13 @@ export async function billingStateFor(tx: Tx, companyId: string) {
   const enabled = await tx.select({ p: companyPortals.portal }).from(companyPortals).where(and(eq(companyPortals.companyId, companyId), eq(companyPortals.enabled, true)));
   const portals = enabled.map((p) => p.p);
   // A custom deal (plan "custom"): its own name and people limit; every portal SteelConnect360 switched on.
-  const custom = sub?.plan === 'custom' ? await getCustomPlan(tx, companyId) : null;
+  const custom = sub?.plan === 'custom' || companyType === 'realestate' ? await getCustomPlan(tx, companyId) : null;
+  const crm = companyType === 'realestate' && !plan ? await crmPlanOf(tx, companyId, custom, now) : null;
   const limits =
-    onPlan && plan
+    // A CRM company: its package's people, and the CRM alone (the manufacturing portals are not part of it).
+    crm
+      ? { users: crm.current.people, portals: [...new Set([...SEPARATE_PORTALS, ...portals])] }
+      : onPlan && plan
       ? { users: plan.users, portals: plan.portals }
       : onPlan && sub?.plan === 'custom'
         ? { users: custom?.maxUsers ?? 100_000, portals: [...new Set([...TRIAL_LIMITS.portals, ...portals])] }
@@ -275,6 +280,7 @@ async function finishCheckout(tx: Tx, actor: BillingActor, subId: string, sub: P
     await endCrewAddons(tx, actor.companyId);
   }
   if (sub.credit) await markCreditUsed(tx, actor.companyId);
+  if (sub.crm) await writeCrmPlan(tx, actor.companyId, sub.crm);
   const fit = await fitPortalsToPlan(tx, actor, sub.plan);
   await tx.insert(billingEvents).values({ companyId: actor.companyId, type: 'checkout.completed', razorpayId: paymentId, data: { subscription: subId } });
   await audit(tx, { companyId: actor.companyId, actorId: actor.membershipId, action: 'billing.subscribe', entity: 'company_subscriptions', entityId: actor.companyId, data: { summary: [`Subscribed to ${planNameFor(sub.plan, state.companyType) ?? 'the custom plan'} (${sub.plan === 'custom' ? sub.cycle : cycleOf(sub.cycle).label})`] }, requestId: actor.requestId });

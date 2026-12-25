@@ -45,14 +45,17 @@ export const TRIAL_DAYS = 7;
 /** Companies that signed up before billing launched get their trial counted from this date. */
 export const BILLING_LAUNCH = '2026-11-06T00:00:00Z';
 
-/** India pays in rupees, the UK in pounds, everyone else in US dollars. */
-export type Currency = 'INR' | 'USD' | 'GBP';
-export const CURRENCIES: { id: Currency; label: string; where: string }[] = [
+/** India pays in rupees, the UK in pounds, everyone else in US dollars. CRM clients in the UAE pay in dirhams. */
+export type Currency = 'INR' | 'USD' | 'GBP' | 'AED';
+/** Dirhams for a dollar, fixed by the UAE. Only the CRM is sold in AED; anything else is worked out from its dollar price. */
+const AED_PER_USD = 3.6725;
+/** Currencies the manufacturing plans are listed in. */
+export const CURRENCIES: { id: Exclude<Currency, 'AED'>; label: string; where: string }[] = [
   { id: 'INR', label: 'Indian rupees (₹)', where: 'India' },
   { id: 'GBP', label: 'Pounds sterling (£)', where: 'United Kingdom' },
   { id: 'USD', label: 'US dollars ($)', where: 'USA and the rest of the world' },
 ];
-export const asCurrency = (c: string | null | undefined): Currency => (c === 'USD' || c === 'GBP' ? c : 'INR');
+export const asCurrency = (c: string | null | undefined): Currency => (c === 'USD' || c === 'GBP' || c === 'AED' ? c : 'INR');
 /** Older fixed-size plans: foreign clients pay in US dollars at this rate (rounded up to whole dollars). */
 export const USD_RATE = 90;
 
@@ -126,7 +129,7 @@ export function bundleForPortals(portals: string[]): FixedBundle | undefined {
  * The suite's name follows the company type: machining, moulding and press tool shops see the
  * Production suite, everyone else the Manufacturing suite. Same portals, same price.
  */
-export type CompanyType = 'manufacturing' | 'production';
+export type CompanyType = 'manufacturing' | 'production' | 'realestate';
 export function bundleName(b: Bundle, type: CompanyType = 'manufacturing') {
   if (b === 'factory' && type === 'production') return 'Production suite';
   return bundleOf(b)?.name ?? b;
@@ -181,7 +184,7 @@ const MONTHLY_INR: Partial<Record<FixedBundle, Record<TierId, number>>> = {
 /** Monthly price in the client's currency: rupees, or dollars at USD_RATE rounded up. */
 export function monthly(b: Bundle, t: TierId, cur: Currency = 'INR') {
   const v = MONTHLY_INR[b as FixedBundle]?.[t] ?? 0;
-  return cur === 'INR' ? v : Math.ceil(v / USD_RATE);
+  return cur === 'INR' ? v : Math.ceil((v / USD_RATE) * (cur === 'AED' ? AED_PER_USD : 1));
 }
 
 /** Payment options. Longer terms cost less. `rz` is how Razorpay bills the cycle. */
@@ -197,6 +200,9 @@ export const CYCLES: { id: Cycle; label: string; months: number; discount: numbe
  * plan change. A new portal goes here until it gets bundles and prices above.
  */
 export const UNPRICED_PORTALS: string[] = [];
+
+/** Sold on its own terms, never part of the plans above: the CRM (packages in portals/crm/src/packages.ts). */
+export const SEPARATE_PORTALS = ['estatedesk'];
 
 /** Limits while on the free trial: every portal, Growth team size. */
 export const TRIAL_LIMITS = { users: 40, portals: [...PRICED_PORTALS, ...UNPRICED_PORTALS] };
@@ -233,7 +239,7 @@ export function planOf(id: string) {
 }
 
 /** Display name of a portal id. */
-export const portalName = (p: string) => (({ procurement: 'Purchase', timesheet: 'Timesheet', sales: 'Sales', production: 'Production', quality: 'Quality', hr: 'HR' }) as Record<string, string>)[p] ?? p;
+export const portalName = (p: string) => (({ procurement: 'Purchase', timesheet: 'Timesheet', sales: 'Sales', production: 'Production', quality: 'Quality', hr: 'HR', estatedesk: 'CRM' }) as Record<string, string>)[p] ?? p;
 
 /** Portals in use that a plan does not include: they are paused when the company moves to it. */
 export function portalsOutside(id: string, inUse: string[]) {
@@ -272,22 +278,23 @@ export function money(v: number, cur: Currency = 'INR') {
   const opts = { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 };
   if (cur === 'USD') return `$${v.toLocaleString('en-US', opts)}`;
   if (cur === 'GBP') return `£${v.toLocaleString('en-GB', opts)}`;
+  if (cur === 'AED') return `AED ${v.toLocaleString('en-AE', opts)}`;
   return `₹${v.toLocaleString('en-IN', opts)}`;
 }
 /** Rupees (older callers). */
 export const inr = (v: number) => money(v, 'INR');
 /** Indian clients pay 18% GST on top; foreign clients pay no tax (export of services under LUT). */
-export const taxNote = (cur: Currency) => (cur === 'USD' ? 'Prices in US dollars, no tax added (export of services)' : cur === 'GBP' ? 'Prices in pounds, no tax added (export of services)' : '18% GST added');
-export const currencySymbol = (cur: Currency) => (cur === 'USD' ? '$' : cur === 'GBP' ? '£' : '₹');
+export const taxNote = (cur: Currency) => (cur === 'USD' ? 'Prices in US dollars, no tax added (export of services)' : cur === 'GBP' ? 'Prices in pounds, no tax added (export of services)' : cur === 'AED' ? 'Prices in UAE dirhams, no tax added (export of services)' : '18% GST added');
+export const currencySymbol = (cur: Currency) => (cur === 'USD' ? '$' : cur === 'GBP' ? '£' : cur === 'AED' ? 'AED' : '₹');
 /** "US dollars" etc., for sentences. */
-export const currencyWords = (cur: Currency) => (cur === 'USD' ? 'US dollars' : cur === 'GBP' ? 'pounds sterling' : 'Indian rupees');
+export const currencyWords = (cur: Currency) => (cur === 'USD' ? 'US dollars' : cur === 'GBP' ? 'pounds sterling' : cur === 'AED' ? 'UAE dirhams' : 'Indian rupees');
 
 // ---------------------------------------------------------------------------------------------
 // Per-user pricing (the current plans). Change prices here only.
 // ---------------------------------------------------------------------------------------------
 
 /** Price per person per month, paid monthly, in each currency. */
-export const SEAT_PRICE: Record<FixedBundle, Record<Currency, number>> = {
+export const SEAT_PRICE: Record<FixedBundle, Record<Exclude<Currency, 'AED'>, number>> = {
   timesheet: { INR: 149, USD: 1.99, GBP: 1.99 },
   quality: { INR: 299, USD: 4.99, GBP: 3.99 },
   purchase: { INR: 399, USD: 6.99, GBP: 5.99 },
@@ -325,12 +332,13 @@ export const mixPortals = (id: string): string[] | undefined => mixBundlePortals
 export const mixId = (portals: string[]): Bundle => `mix-${[...new Set(portals)].sort().join('-')}`;
 export const isBundle = (id: string): id is Bundle => !!bundleOf(id);
 
+const seat = (b: FixedBundle, cur: Currency) => (cur === 'AED' ? nicePrice(SEAT_PRICE[b].USD * AED_PER_USD, cur) : SEAT_PRICE[b][cur]);
 /** Price per person per month of any plan, fixed bundle or mix. */
 export function seatPrice(b: Bundle, cur: Currency): number {
   const fixed = SEAT_PRICE[b as FixedBundle];
-  if (fixed) return fixed[cur];
+  if (fixed) return seat(b as FixedBundle, cur);
   const portals = mixPortals(b) ?? [];
-  const sum = portals.reduce((n, p) => n + SEAT_PRICE[SINGLE[p]][cur], 0);
+  const sum = portals.reduce((n, p) => n + seat(SINGLE[p] as FixedBundle, cur), 0);
   return nicePrice(sum * (1 - MIX_DISCOUNT(portals.length)), cur);
 }
 
@@ -344,8 +352,8 @@ export function bestBundleFor(portals: string[]): Bundle {
 /** The cheapest suite that covers these portals and costs no more than `limit`, for a "get the suite" tip. */
 export function suiteCovering(portals: string[], cur: Currency, limit: number): FixedBundle | undefined {
   return bundlesIn('suite')
-    .filter((b) => portals.every((p) => b.portals.includes(p)) && b.portals.length > portals.length && SEAT_PRICE[b.id][cur] <= limit)
-    .sort((a, b) => SEAT_PRICE[a.id][cur] - SEAT_PRICE[b.id][cur])[0]?.id;
+    .filter((b) => portals.every((p) => b.portals.includes(p)) && b.portals.length > portals.length && seat(b.id as FixedBundle, cur) <= limit)
+    .sort((a, b) => seat(a.id as FixedBundle, cur) - seat(b.id as FixedBundle, cur))[0]?.id;
 }
 
 /** Smallest number of seats a company can choose: no minimum, a company pays for the people it has. */
@@ -372,7 +380,7 @@ export const billableSeats = (activePeople: number, managementPeople = 0) => Mat
 // ---------------------------------------------------------------------------------------------
 
 /** Price per crew member (worker without a login) per month, in each currency. */
-export const CREW_PRICE: Record<Currency, number> = { INR: 75, USD: 0.99, GBP: 0.99 };
+export const CREW_PRICE: Record<Currency, number> = { INR: 75, USD: 0.99, GBP: 0.99, AED: 3.49 };
 
 /** The bill for `crew` crew places: a flat price each, then the longer-term discount (no minimum). */
 export function crewQuote(crew: number, cycle: Cycle, cur: Currency) {

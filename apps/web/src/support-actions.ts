@@ -22,6 +22,15 @@ const COOKIE = { httpOnly: true, secure: true, sameSite: 'lax' as const, path: '
 
 /** Opens the company as its company admin (Company admin > Overview). */
 export async function enterCompanyAction(companyId: string) {
+  await enter(companyId, '/manage');
+}
+/** Pages Super Admin can open directly in a CRM client, to set it up. */
+const CRM_PAGES = ['/estatedesk', '/estatedesk/admin/projects', '/estatedesk/admin/connect', '/estatedesk/admin/settings', '/manage/company/people'] as const;
+export async function enterCrmCompanyAction(companyId: string, page: (typeof CRM_PAGES)[number]) {
+  await enter(companyId, z.enum(CRM_PAGES).parse(page));
+}
+
+async function enter(companyId: string, to: string) {
   const userId = await requireSuperAdmin();
   const id = z.uuid().parse(companyId);
   const db = await getDb();
@@ -38,7 +47,7 @@ export async function enterCompanyAction(companyId: string) {
   });
   if (!ok) redirect(`/super-admin/companies/${id}?supportError=1`);
   (await cookies()).set(SUPPORT_COOKIE, id, { ...COOKIE, maxAge: SUPPORT_HOURS * 3600 });
-  redirect('/manage');
+  redirect(to);
 }
 
 /** Leaves the company and goes back to its page in Super Admin. */

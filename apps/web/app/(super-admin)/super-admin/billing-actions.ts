@@ -8,6 +8,8 @@ import { withTenant, type Tx } from '@orbit/db';
 import { endFreePeriodOn, extendFreePeriod, markPaymentsSeen, saveBillingSettings, stopFreePeriod } from '@/billing/admin';
 import { asCurrency } from '@/billing/plans';
 import { billingSettings } from '@/billing/state';
+import { companyIndustry } from '@orbit/core';
+import { crmCurrencyChanged } from '@/crm/admin';
 import { requireSuperAdmin } from './guard';
 import { addCompanyAdmin, createCompany, readNewCompanyForm } from './new-company';
 
@@ -16,11 +18,12 @@ export async function createCompanyAction(form: FormData) {
   const userId = await requireSuperAdmin();
   const db = await getDb();
   let id: string;
+  const type = form.get('industry') === 'production' ? '&type=production' : '';
   try {
     id = await createCompany(db, userId, readNewCompanyForm(form));
   } catch (err) {
     const msg = err instanceof z.ZodError ? (err.issues[0]?.message ?? 'Check the form') : err instanceof Error && !('code' in err) ? err.message : 'Could not add the company. Try again.';
-    redirect(`/super-admin/companies/new?error=${encodeURIComponent(msg)}`);
+    redirect(`/super-admin/companies/new?error=${encodeURIComponent(msg)}${type}`);
   }
   revalidatePath('/super-admin', 'layout');
   redirect(`/super-admin/companies/${id}?added=1`);
@@ -57,14 +60,18 @@ export async function setCompanyBillingAction(companyId: string, form: FormData)
   const userId = await requireSuperAdmin();
   const id = z.uuid().parse(companyId);
   const db = await getDb();
+  try {
   await withTenant(db, { companyId: id, userId }, async (tx) => {
     // The free period is set in its own box (end date, extend, stop); this form keeps it as it is.
     const cur = await billingSettings(tx, id);
+    const crm = (await companyIndustry(tx, id)) === 'realestate';
+    if (!crm && form.get('currency') === 'AED') throw new Error('Dirhams are for CRM clients only');
     const s = await saveBillingSettings(tx, id, {
       currency: asCurrency(String(form.get('currency') ?? '')),
-      showPlans: form.get('showPlans') !== 'hide',
+      showPlans: !crm && form.get('showPlans') !== 'hide',
       trialDays: form.get('trialDays') === null ? cur.trialDays : Number(form.get('trialDays')),
     });
+    if (crm && s.currency !== cur.currency) await crmCurrencyChanged(tx, id, s.currency, cur.currency);
     await audit(tx, {
       companyId: id,
       actorId: null,
@@ -74,6 +81,10 @@ export async function setCompanyBillingAction(companyId: string, form: FormData)
       data: { summary: [`Billing set by SteelConnect360: ${s.currency}, plans ${s.showPlans ? 'released' : 'hidden'}, ${s.trialDays}-day trial`] },
     });
   });
+  } catch (err) {
+    if (!(err instanceof Error) || 'code' in err || err.cause) throw err;
+    redirect(`/super-admin/companies/${id}?freeError=${encodeURIComponent(err.message)}`);
+  }
   revalidatePath('/super-admin', 'layout');
 }
 
@@ -83,6 +94,7 @@ export async function setPlansShownAction(companyId: string, showPlans: boolean)
   const id = z.uuid().parse(companyId);
   const db = await getDb();
   await withTenant(db, { companyId: id, userId }, async (tx) => {
+    if (showPlans && (await companyIndustry(tx, id)) === 'realestate') throw new Error('A CRM company has its own plan, not these');
     const cur = await billingSettings(tx, id);
     await saveBillingSettings(tx, id, { ...cur, showPlans });
     await audit(tx, { companyId: id, actorId: null, action: 'billing.settings', entity: 'company_billing', entityId: id, data: { summary: [`Plans ${showPlans ? 'released' : 'hidden'} by SteelConnect360`] } });

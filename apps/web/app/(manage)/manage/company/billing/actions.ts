@@ -6,6 +6,8 @@ import { confirmCrewCheckout, confirmSeatsCheckout, startCrewCheckout, startSeat
 import { saveBuyer } from '@/billing/invoices';
 import { cancelPlan, confirmCheckout, startCheckout } from '@/billing/state';
 
+import { startCrmCheckout } from '@/crm/plan';
+
 type In<F> = F extends (tx: never, ctx: never, input: infer I) => unknown ? I : never;
 
 export async function startCheckoutAction(input: In<typeof startCheckout>) {
@@ -23,6 +25,9 @@ export async function cancelPlanAction() {
 }
 export async function startCustomCheckoutAction(input: In<typeof startCustomCheckout>) {
   return runAction((tx, ctx) => startCustomCheckout(tx, ctx, input), { always: true });
+}
+export async function startCrmCheckoutAction(input: In<typeof startCrmCheckout>) {
+  return runAction((tx, ctx) => startCrmCheckout(tx, ctx, input), { always: true });
 }
 export async function startSeatsCheckoutAction(input: { add: number }) {
   return runAction((tx, ctx) => startSeatsCheckout(tx, ctx, input), { always: true });

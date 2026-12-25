@@ -132,12 +132,12 @@ export async function requestFile(tx: Tx, companyId: string, fileId: string) {
 }
 
 /** Sign-up with "a custom portal built for us": the company's first request, waiting for SteelConnect360. */
-export async function requestFromSignUp(tx: Tx, v: { companyId: string; membershipId: string; name: string; details: string }) {
+export async function requestFromSignUp(tx: Tx, v: { companyId: string; membershipId: string; name: string; details: string; title?: string }) {
   await tx.insert(customRequests).values({
     companyId: v.companyId,
     requestedBy: v.membershipId,
     requestedName: v.name,
-    title: 'Custom portal (asked at sign-up)',
+    title: v.title ?? 'Custom portal (asked at sign-up)',
     details: v.details.trim().slice(0, 8000) || 'Asked for a custom portal when registering. Forms to follow.',
     area: 'new',
   });

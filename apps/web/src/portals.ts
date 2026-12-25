@@ -2,6 +2,9 @@ import type { ReactNode } from 'react';
 import type { SessionContext } from '@orbit/core';
 import type { ApprovalFlow, PortalManifest } from '@orbit/core/portals';
 import type { Tx } from '@orbit/db';
+import { crmManifest } from '@orbit/portal-crm/manifest';
+import { crmRoutes } from '@orbit/portal-crm/routes';
+import { approvalFlows as crmFlows, queue as crmQueue } from '@orbit/portal-crm/server';
 import { custom1Manifest } from '@orbit/portal-custom-1/manifest';
 import { custom1Routes } from '@orbit/portal-custom-1/routes';
 import { procurementManifest } from '@orbit/portal-procurement/manifest';
@@ -126,6 +129,14 @@ export const portalModules: Record<string, PortalModule> = {
         detail: `${r.type}, ${r.days} ${r.days === 1 ? 'day' : 'days'} from ${r.from}`,
         href: '/hr/leave',
       })),
+  },
+  // The separate CRM for property companies (landing page /crm, app at /estatedesk).
+  estatedesk: {
+    approvalFlows: crmFlows,
+    manifest: crmManifest,
+    routes: crmRoutes,
+    queueCount: (tx, ctx) => crmQueue.countMyQueue(tx, ctx),
+    inboxItems: async (tx, ctx) => (await crmQueue.myQueue(tx, ctx)).map((i) => ({ ...i, id: `crm:${i.id}`, portal: 'CRM' })),
   },
   // Custom portals: one per custom customer, each in its own folder (portals/custom-*).
   'custom-1': { manifest: custom1Manifest, routes: custom1Routes },

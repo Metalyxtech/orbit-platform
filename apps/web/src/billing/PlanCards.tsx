@@ -473,14 +473,14 @@ export const seatRules = (currency: Currency) => [
   'Bigger teams pay less: 15% off seats 26 to 100, 25% off from the 101st',
   'Someone leaves? Their seat stays yours: give it to someone else at no extra cost',
   'Need more? Buy extra seats any time: pay only for the rest of the current period, then they renew with your plan',
-  `Prices in ${currency === 'INR' ? 'rupees' : currency === 'GBP' ? 'pounds' : 'US dollars'}`,
+  `Prices in ${currency === 'INR' ? 'rupees' : currency === 'GBP' ? 'pounds' : currency === 'AED' ? 'dirhams' : 'US dollars'}`,
 ];
 
 /** Reassurance list under the plans; payment methods and tax differ for India and abroad. */
 export const trustFor = (currency: Currency = 'INR', trialDays = TRIAL_DAYS) => [
   `${trialDays}-day free trial, no card needed`,
   'Pay monthly, quarterly, half-yearly or yearly',
-  currency === 'INR' ? 'UPI, cards, net banking and UPI AutoPay through Razorpay' : `International cards through Razorpay, charged in ${currency === 'GBP' ? 'pounds' : 'US dollars'}`,
+  currency === 'INR' ? 'UPI, cards, net banking and UPI AutoPay through Razorpay' : `International cards through Razorpay, charged in ${currency === 'GBP' ? 'pounds' : currency === 'AED' ? 'dirhams' : 'US dollars'}`,
   'Change plan or cancel any time',
   currency === 'INR' ? 'GST invoice every cycle' : currency === 'GBP' ? 'VAT invoice every cycle' : 'Invoice every cycle',
 ];

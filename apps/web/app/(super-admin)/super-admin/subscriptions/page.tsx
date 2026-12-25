@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { KpiStrip } from '@orbit/ui';
 import { eventCurrency } from '@/billing/admin';
-import { CURRENCIES, cycleOf, money, type Currency } from '@/billing/plans';
+import { CURRENCIES, currencyWords, cycleOf, money, type Currency } from '@/billing/plans';
 import { customCycleLabel } from '@/custom/plan';
 import { markPaymentsSeenAction, setPlansShownAction, extendFreePeriodAction } from '../billing-actions';
 import { loadSubscriptions } from '../billing-data';
@@ -43,6 +43,7 @@ export default async function Subscriptions() {
             { value: String(rows.filter((r) => r.state.status === 'trial').length), label: 'On free trial' },
             { value: money(Math.round(monthly('INR')), 'INR'), label: 'Monthly revenue (India)' },
             { value: money(Math.round(monthly('GBP')), 'GBP'), label: 'Monthly revenue (UK)' },
+            { value: money(Math.round(monthly('AED')), 'AED'), label: 'Monthly revenue (UAE)' },
             { value: money(Math.round(monthly('USD')), 'USD'), label: 'Monthly revenue (USA and others)' },
           ]}
         />
@@ -79,14 +80,14 @@ export default async function Subscriptions() {
                           </span>
                         )}
                       </td>
-                      <td>{cur === 'USD' ? 'US dollars ($)' : 'Rupees (₹)'}</td>
+                      <td>{currencyWords(cur)}</td>
                       <td>
-                        <form action={setPlansShownAction.bind(null, r.company.id, !r.settings.showPlans)} className="o-row" style={{ gap: 6 }}>
+                        {r.state.companyType === 'realestate' ? <span className="o-chip">CRM plan</span> : <form action={setPlansShownAction.bind(null, r.company.id, !r.settings.showPlans)} className="o-row" style={{ gap: 6 }}>
                           <span className={`o-chip ${r.settings.showPlans ? 'ok' : ''}`}>{r.settings.showPlans ? 'Released' : 'Hidden'}</span>
                           <button className="o-btn small" type="submit">
                             {r.settings.showPlans ? 'Hide' : 'Release'}
                           </button>
-                        </form>
+                        </form>}
                       </td>
                       <td>
                         <span className={`o-chip ${st.tone}`}>{st.label}</span>

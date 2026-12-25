@@ -1,0 +1,94 @@
+import { redirect } from 'next/navigation';
+import { getSession } from '@orbit/core/next';
+import { DEFAULT_PICK, parsePick } from '@orbit/portal-crm/packages';
+import { TRIAL_DAYS } from '@/billing/plans';
+import { joinableCompanies } from '@/company-directory';
+import { crmChoice } from '@/crm/entry';
+import { requireAgreement } from '@/legal/gate';
+import { joinCompanyAction, registerCompanyAction } from '@/session-actions';
+import { CrmFrame } from '../CrmFrame';
+import { CountryPlan } from './CountryPlan';
+
+export const metadata = { title: 'Set up your company · EstateDesk CRM' };
+export const dynamic = 'force-dynamic';
+
+const ERRORS: Record<string, string> = {
+  exists: 'A company with that name is already registered. Join it instead, or check the name.',
+  not_found: 'That company cannot be joined right now. Ask your company admin.',
+  choose: 'Choose your company from the list.',
+  no_portal: 'That company does not use the CRM. Check the name with your company admin.',
+};
+
+/** After the first sign-in: register a new company with its plan, or ask to join one. */
+export default async function CrmRegister({ searchParams }: { searchParams: Promise<{ error?: string; mode?: string }> }) {
+  const s = await getSession();
+  if (s.state === 'signed_out') redirect('/crm/start');
+  if (s.state !== 'no_company') redirect('/');
+  await requireAgreement(s);
+  const sp = await searchParams;
+  const choice = await crmChoice();
+  const join = sp.mode ? sp.mode === 'join' : choice === 'join';
+  const picked = parsePick(choice) ?? DEFAULT_PICK;
+  const error = ERRORS[sp.error ?? ''];
+  const list = join ? await joinableCompanies() : [];
+  return (
+    <CrmFrame>
+      <h1>{join ? 'Join your company' : 'Set up your company'}</h1>
+      <p>Signed in as {s.email}.</p>
+      {error && (
+        <p className="err" role="alert">
+          {error}
+        </p>
+      )}
+      {join ? (
+        <form action={joinCompanyAction}>
+          <input type="hidden" name="from" value="crm" />
+          <input type="hidden" name="portals" value="estatedesk" />
+          <label>
+            Company
+            <select name="companyId" required defaultValue="">
+              <option value="" disabled>
+                {list.length ? 'Choose your company' : 'No companies to join yet'}
+              </option>
+              {list.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button className="btn main" type="submit">
+            Ask to join
+          </button>
+          <p>Your company admin approves you and sets your role.</p>
+        </form>
+      ) : (
+        <form action={registerCompanyAction}>
+          <input type="hidden" name="industry" value="realestate" />
+          <label>
+            Company name
+            <input name="name" required minLength={2} maxLength={120} autoComplete="organization" />
+          </label>
+          <label>
+            Your job title
+            <input name="title" maxLength={100} placeholder="Owner" autoComplete="organization-title" />
+          </label>
+          <CountryPlan picked={picked} />
+          <label>
+            Anything else you need? (optional)
+            <textarea name="crmNeeds" rows={3} maxLength={2000} placeholder="For example: our own booking form, or another site to connect" />
+          </label>
+          <p>
+            Nothing to pay now. SteelConnect360 checks your registration, then you have {TRIAL_DAYS} free days. You choose monthly or yearly when you pay, and can change the numbers any time.
+          </p>
+          <button className="btn main" type="submit">
+            Register company
+          </button>
+        </form>
+      )}
+      <p>
+        <a href={`/crm/register?mode=${join ? 'new' : 'join'}`}>{join ? 'Register a new company instead' : 'My company already uses it'}</a> · <a href="/auth/sign-out">Sign out</a>
+      </p>
+    </CrmFrame>
+  );
+}

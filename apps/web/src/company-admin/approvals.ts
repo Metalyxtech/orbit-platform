@@ -18,7 +18,7 @@ import { peopleAndPortals } from './people';
 // so a change in one portal never touches another.
 
 /** Timesheet and HR first: the routes every company uses most. */
-const ORDER = ['timesheet', 'hr', 'procurement', 'sales', 'production', 'quality'];
+const ORDER = ['timesheet', 'hr', 'procurement', 'sales', 'production', 'quality', 'estatedesk'];
 
 export type ApprovalPortal = { id: string; name: string; flows: ApprovalFlow[]; error?: string };
 

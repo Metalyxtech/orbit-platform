@@ -23,7 +23,7 @@ export type WorkspaceCounts = {
   locked?: string[];
 };
 
-const PORTAL_ICON: Record<string, string> = { timesheet: 'calendar', procurement: 'cart', sales: 'trend', production: 'wrench', quality: 'badge', hr: 'team' };
+const PORTAL_ICON: Record<string, string> = { timesheet: 'calendar', procurement: 'cart', sales: 'trend', production: 'wrench', quality: 'badge', hr: 'team', estatedesk: 'building' };
 
 // Who sees Cost rates (the same people costing.canFillRates lets fill one).
 const COST_ROLES = new Set(['project_manager', 'management', 'company_admin']);

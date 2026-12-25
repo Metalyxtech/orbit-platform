@@ -105,6 +105,13 @@
 .crm-legend .crm-view { margin: 0; } .crm-legend .o-select { width: auto; } .crm-legend .crm-link { align-self: center; }
 .crm-3d-box { overflow: hidden; min-width: 0; } .crm .crm-3d-box > p { margin: 0; padding: 10px 16px; font-size: 13px; color: var(--ink-2); border-top: 1px solid var(--line); }
 .crm-3d { position: relative; height: clamp(420px, calc(100vh - 300px), 760px); overflow: hidden; background: linear-gradient(#cfe0e6, #edf3f2 62%, #e6ecea); }
+.crm-3d::before { content: ''; position: absolute; inset: 0; background: linear-gradient(#101c3c, #3c4a78 52%, #b98078 86%, #6d6c7c); opacity: 0; transition: opacity 0.9s; } .crm-3d.evening::before { opacity: 1; }
+.crm-3d-sky { position: absolute; inset: 0; overflow: hidden; pointer-events: none; transition: opacity 0.9s; } .crm-3d.evening .crm-3d-sky { opacity: 0.16; }
+.crm-3d-sky i { position: absolute; left: -320px; top: 9%; width: 300px; height: 46px; border-radius: 50%; background: #fff; opacity: 0.75; filter: blur(16px); animation: crm-drift 70s linear infinite; }
+.crm-3d-sky i:nth-child(2) { top: 24%; width: 210px; height: 32px; animation-duration: 95s; animation-delay: -48s; } .crm-3d-sky i:nth-child(3) { top: 15%; width: 260px; height: 38px; animation-duration: 82s; animation-delay: -22s; }
+.crm-3d.still .crm-3d-sky i { animation-play-state: paused; }
+@keyframes crm-drift { to { transform: translateX(2200px); } }
+.crm-3d-mode { position: absolute; left: 12px; top: 12px; display: flex; gap: 1px; background: var(--line); border: 1px solid var(--line); } .crm-3d-mode button { height: 40px; min-width: 76px; padding: 0 14px; border: 0; background: #fff; color: #0b3b34; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; } .crm-3d-mode button:hover { background: var(--steel-tint); }
 .crm-3d.wait { display: grid; place-items: center; color: var(--ink-2); }
 .crm-3d-stage, .crm-3d-stage canvas { position: absolute; inset: 0; } .crm-3d-stage canvas { display: block; cursor: grab; } .crm-3d-stage canvas:active { cursor: grabbing; }
 .crm-3d-pins { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
@@ -115,7 +122,7 @@
 .crm-3d-tip em { display: inline-flex; align-items: center; gap: 6px; font-style: normal; font-size: 12px; font-weight: 500; } .crm-3d-tip em::before { content: ''; width: 10px; height: 10px; background: var(--u-available); }
 .crm-3d-tip em.held::before { background: var(--u-held); } .crm-3d-tip em.booked::before { background: var(--u-booked); } .crm-3d-tip em.blocked::before { background: var(--u-blocked); }
 .crm-3d-tools { position: absolute; right: 12px; top: 12px; display: grid; gap: 1px; background: var(--line); border: 1px solid var(--line); }
-.crm-3d-tools button { width: 40px; height: 40px; display: grid; place-items: center; padding: 0; border: 0; background: #fff; color: #0b3b34; font-family: inherit; font-size: 20px; font-weight: 500; cursor: pointer; } .crm-3d-tools button:hover { background: var(--steel-tint); } .crm-3d-tools button:focus-visible, .crm-stats button:focus-visible { outline: 3px solid var(--steel); outline-offset: -3px; }
+.crm-3d-tools button { width: 40px; height: 40px; display: grid; place-items: center; padding: 0; border: 0; background: #fff; color: #0b3b34; font-family: inherit; font-size: 20px; font-weight: 500; cursor: pointer; } .crm-3d-tools button:hover { background: var(--steel-tint); } .crm-3d-tools button:focus-visible, .crm-3d-mode button:focus-visible, .crm-stats button:focus-visible { outline: 3px solid var(--steel); outline-offset: -3px; }
 .crm-units.open { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 18px; align-items: start; }
 .crm-towers { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; min-width: 0; }
 .crm-tower { max-width: 100%; }

@@ -16,6 +16,8 @@ export default function Building({ units, selected, faded, floor, tz, onPick, on
   const api = useRef<ReturnType<typeof createBuilding> | null>(null);
   const [over, setOver] = useState<{ id: string; x: number; y: number } | null>(null);
   const [pins, setPins] = useState<Pin[]>([]);
+  const [evening, setEvening] = useState(false);
+  const [moving, setMoving] = useState(() => !matchMedia('(prefers-reduced-motion: reduce)').matches);
   const cb = useRef({ onPick, onFail });
   cb.current = { onPick, onFail };
   useEffect(() => {
@@ -27,11 +29,14 @@ export default function Building({ units, selected, faded, floor, tz, onPick, on
     return () => { api.current?.destroy(); api.current = null; };
   }, []);
   useEffect(() => { api.current?.show({ units, selected, faded, floor }); }, [units, selected, faded, floor]);
+  useEffect(() => { api.current?.evening(evening); }, [evening]);
+  useEffect(() => { api.current?.play(moving); }, [moving]);
   const byId = useMemo(() => new Map(units.map((u) => [u.id, u])), [units]);
   const u = over && byId.get(over.id);
   const tool = (label: string, act: () => void, face: React.ReactNode) => <button type="button" title={label} aria-label={label} onClick={act}>{face}</button>;
   return (
-    <div className="crm-3d">
+    <div className={`crm-3d${evening ? ' evening' : ''}${moving ? '' : ' still'}`}>
+      <div className="crm-3d-sky" aria-hidden="true"><i /><i /><i /></div>
       <div ref={host} className="crm-3d-stage" role="img" aria-label="The building in 3D. Every unit is also in the floor chart." />
       <div className="crm-3d-pins" aria-hidden="true">{pins.map((p) => <span key={p.key} className={`${p.kind}${p.key === selected ? ' on' : ''}`} style={{ transform: `translate(${p.x}px, ${p.y}px) translate(-50%, -50%)` }}>{p.text}</span>)}</div>
       {u && over && (
@@ -43,6 +48,10 @@ export default function Building({ units, selected, faded, floor, tz, onPick, on
           {u.holdUntil && <span>Held until {dateTime(u.holdUntil, tz)}</span>}
         </div>
       )}
+      <div className="crm-3d-mode">
+        <button type="button" onClick={() => setEvening(!evening)}>{evening ? 'Day' : 'Evening'}</button>
+        <button type="button" onClick={() => setMoving(!moving)}>{moving ? 'Pause' : 'Play'}</button>
+      </div>
       <div className="crm-3d-tools">
         {tool('Turn left', () => api.current?.turn(-1), <Icon name="left" size={18} />)}
         {tool('Turn right', () => api.current?.turn(1), <Icon name="right" size={18} />)}

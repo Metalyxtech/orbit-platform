@@ -70,6 +70,20 @@ yet. Prices are in `portals/crm/src/packages.ts`, GST extra:
 - On a company's page: change its plan, its working rules and its property sites, or press **Do it for them** to
   open the right page inside their CRM.
 
+### 7. Add projects, units and prices (each client's admin)
+Inside the CRM: Settings, **Projects and price list**, **Add project**. A new project stays hidden from the sales team
+until it has units and prices and the admin chooses **Show to sales team**.
+
+1. **Project details:** name, place, ready by.
+2. **Towers and units:** draw one floor, front side and back side, for example 2BHK in front and 3BHK at the back. All
+   floors are made from it. **Some floors are different** adds another layout, for example for the top floor. The next
+   tower can start as a copy of one that exists.
+3. **Prices:** a rate for the whole project, then for a type, a floor, a line or single units if they differ. A unit with
+   its own price does not follow the project rate until it is set to **Use the project rate** again.
+4. **Payment stages:** when the buyer pays. They must add up to 100%.
+
+Sold units are never changed. Units on hold or with sales history cannot be removed, only marked not for sale.
+
 ## Part B. Connect lead sources (each client)
 
 The same steps, with the client's own address and key ready to copy, are inside the CRM under

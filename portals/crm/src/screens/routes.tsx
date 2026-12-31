@@ -5,11 +5,12 @@ import { query } from '@orbit/core/next';
 import { Chip, ColumnChart, DownloadMenu, EmptyState, Icon, KpiStrip, Pager, TopBar, type IconName, type KpiItem } from '@orbit/ui';
 import { canBill, isBoss, sourcesIn, stageOf, STAGES } from '../config';
 import { admin, attendance, bookings, dashboard, leads, marketOf, notReady, NOT_READY, sellers, tasks, team, today, units, whatsapp } from '../server';
-import { ConnectAdmin, ProjectsAdmin, SampleButtons, SettingsAdmin } from './AdminClients';
+import { ConnectAdmin, SampleButtons, SettingsAdmin } from './AdminClients';
 import { ChatView } from './ChatClients';
 import { clock, date, day, plus, weekday } from './format';
 import { ImportButton, LeadBoard, LeadTable, LeadView, NewLeadButton } from './LeadClients';
 import { MarketProvider } from './market';
+import { ProjectList, ProjectSetup } from './ProjectSetup';
 import { CancelBooking, PrintButton, StagesTable } from './MoneyClients';
 import { AgendaView, DoneButton, TaskButton } from './TaskClients';
 import { CheckIn, TargetRow } from './TeamClients';
@@ -308,7 +309,12 @@ const Projects = screen(async () => {
     const s = await units.stock(tx, ctx);
     return (await units.projects(tx, ctx)).map((p) => ({ ...p, units: s.get(p.id)?.total ?? 0, available: s.get(p.id)?.available ?? 0, booked: s.get(p.id)?.booked ?? 0 }));
   });
-  return <Page crumb="Projects" title="Projects and price list" lead="Add a project, set its rate, then add its units tower by tower."><ProjectsAdmin projects={d} /></Page>;
+  return <Page crumb="Projects" title="Projects and price list" lead="Open a project to change its units, prices or payment stages." actions={<Link className="o-btn primary" href="/estatedesk/admin/projects/setup">Add project</Link>}><ProjectList projects={d} /></Page>;
+});
+const ProjectSetupPage = screen(async (sp) => {
+  const id = one(sp.id), d = id ? await query((tx, ctx) => units.setup(tx, ctx, id)) : null;
+  if (id && !d) return missing('Projects', 'This project was not found', '/estatedesk/admin/projects');
+  return <Page crumb="Projects" title={d?.project.name ?? 'Add a project'} actions={<Link className="o-btn" href="/estatedesk/admin/projects">All projects</Link>}><ProjectSetup key={id ?? 'new'} d={d} start={one(sp.step)} /></Page>;
 });
 const Connect = screen(async () => {
   const d = await query((tx, ctx) => admin.connectPage(tx, ctx));
@@ -322,5 +328,5 @@ const Settings = screen(async () => {
 
 export const crmRoutes: Record<string, Screen> = {
   '': Dashboard, leads: Leads, 'leads/view': Lead, units: Units, calendar: Calendar, whatsapp: WhatsApp, approvals: Approvals, bookings: Bookings, 'bookings/view': Booking, 'bookings/invoice': Invoice, attendance: Attendance, targets: Targets,
-  'admin/projects': Projects, 'admin/connect': Connect, 'admin/settings': Settings,
+  'admin/projects': Projects, 'admin/projects/setup': ProjectSetupPage, 'admin/connect': Connect, 'admin/settings': Settings,
 };
